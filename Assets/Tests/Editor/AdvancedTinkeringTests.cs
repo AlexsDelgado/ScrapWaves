@@ -406,7 +406,7 @@ public sealed class AdvancedTinkeringTests
             var seen=new HashSet<MaterialType>();
             foreach(var entry in readout.Entries){Assert.That(seen.Add(entry.Type),Is.True);Assert.That(entry.Root,Is.Not.Null);Assert.That(entry.Quantity,Is.Not.Null);Assert.That(entry.Icon.sprite,Is.EqualTo(UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/Art/UI/Icons/Materials/Material_{entry.Type}.png")));}
         }
-        foreach(var slot in view.Slots){Assert.That(slot.Availability,Is.Not.Null);Assert.That(slot.Availability.Glow,Is.Not.Null);Assert.That(slot.Availability.Marker,Is.Not.Null);}
+        foreach(var slot in view.Slots){Assert.That(slot.Availability,Is.Not.Null);Assert.That(slot.SelectionPointer,Is.Not.Null);Assert.That(slot.Availability.Marker,Is.Not.Null);}
         root=UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/GameplayHud V2.prefab");
         Assert.That(root.GetComponentsInChildren<CraftingAvailabilityView>(true).Length,Is.EqualTo(3));
     }
@@ -456,8 +456,8 @@ public sealed class AdvancedTinkeringTests
     [Test]
     public void AvailabilityPulse_IsTranslucentAndKeepsSymbolsSteadyWhilePaused()
     {
-        GameObject root=Track(Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/RunMenus/CraftingMenu.prefab")));
-        CraftingAvailabilityView view=root.GetComponent<CraftingMenuView>().Slots[0].Availability;
+        GameObject root=Track(Object.Instantiate(UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/GameplayHud V2.prefab")));
+        CraftingAvailabilityView view=root.GetComponentInChildren<CraftingAvailabilityView>(true);
         Assert.That(view.OutlineEdges.Length,Is.EqualTo(4));
         view.Bind(CraftingActionKind.UpgradeLevel);Color marker=view.Marker.color;float previous=Time.timeScale;
         try

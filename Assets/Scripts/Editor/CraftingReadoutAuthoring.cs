@@ -21,7 +21,8 @@ public static class CraftingReadoutAuthoring
     {
         foreach (string path in new[] { RunMenuPrefabBuilder.CraftingPrefabPath, HudPath })
             Modify(path, root => {
-                foreach (CraftingAvailabilityView view in root.GetComponentsInChildren<CraftingAvailabilityView>(true)) Tune(view);
+                foreach (CraftingAvailabilityView view in root.GetComponentsInChildren<CraftingAvailabilityView>(true))
+                    if (!view.MarkerOnly) Tune(view);
             });
         AssetDatabase.SaveAssets();
     }
@@ -42,6 +43,50 @@ public static class CraftingReadoutAuthoring
             edge.rectTransform.sizeDelta = horizontal ? new Vector2(0, 5) : new Vector2(5, 0);
         }
     }
+    [MenuItem("ScrapWaves/UI/Author Crafting Slot Indicators")]
+    public static void AuthorCraftingSlotIndicators()
+    {
+        Modify(RunMenuPrefabBuilder.CraftingPrefabPath, root =>
+        {
+            foreach (CraftingWeaponSlotView slot in root.GetComponent<CraftingMenuView>().Slots)
+                AuthorSlotIndicators(slot);
+        });
+    }
+
+    private static void AuthorSlotIndicators(CraftingWeaponSlotView slot)
+    {
+        CraftingAvailabilityView availability = slot.Availability;
+        availability.MarkerOnly = true;
+        availability.Glow.gameObject.SetActive(false);
+        TMP_Text marker = availability.Marker;
+        marker.fontSize = 52f;
+        marker.fontStyle = FontStyles.Bold;
+        marker.text = "!";
+        marker.raycastTarget = false;
+        RectTransform mark = marker.rectTransform;
+        mark.anchorMin = mark.anchorMax = new Vector2(1f, 0.5f);
+        mark.pivot = new Vector2(0.5f, 0.5f);
+        mark.anchoredPosition = new Vector2(-38f, 0f);
+        mark.sizeDelta = new Vector2(44f, 64f);
+        mark.SetAsLastSibling();
+
+        if (slot.SelectionPointer == null)
+        {
+            RectTransform pointer = Rect(slot.transform, "Selected Slot Triangle", Vector2.zero, new Vector2(18f, 32f));
+            pointer.anchorMin = pointer.anchorMax = new Vector2(0f, 0.5f);
+            pointer.pivot = new Vector2(0.5f, 0.5f);
+            pointer.anchoredPosition = new Vector2(-21f, 0f);
+            pointer.gameObject.layer = slot.gameObject.layer;
+            slot.SelectionPointer = pointer.gameObject.AddComponent<CraftingSelectionTriangle>();
+        }
+        if (!slot.SelectionPointer.TryGetComponent<CanvasRenderer>(out _))
+            slot.SelectionPointer.gameObject.AddComponent<CanvasRenderer>();
+        slot.SelectionPointer.color = availability.MarkerColor;
+        slot.SelectionPointer.raycastTarget = false;
+        slot.SelectionPointer.gameObject.SetActive(false);
+        slot.Border.gameObject.SetActive(false);
+    }
+
     private static void Modify(string path, Action<GameObject> author)
     {
         GameObject root = PrefabUtility.LoadPrefabContents(path);
@@ -83,7 +128,10 @@ public static class CraftingReadoutAuthoring
         EnsureLayout(view.TinkerReadout, false);
         EnsureLayout(view.AdvancedReadout, false);
         foreach (CraftingWeaponSlotView slot in view.Slots)
+        {
             if (slot.Availability == null) slot.Availability = Availability(slot.transform, slot.NameText.font);
+            AuthorSlotIndicators(slot);
+        }
     }
     public static void AuthorHud(GameObject root)
     {

@@ -132,7 +132,7 @@ public sealed class CraftingAuthoredPriceTests
             Assert.That(h.Inventory.TrySpend(new[] { new MaterialCost(material, 1) }), Is.True);
             Assert.That(h.Service.CanTinkerNewWeapon(), Is.False, material + " must independently meet the authored price.");
             Assert.That(h.View.TinkerButton.interactable, Is.False);
-            Assert.That(h.View.Slots[targetSlot - 1].Availability.Glow.gameObject.activeSelf, Is.False);
+            Assert.That(h.View.Slots[targetSlot - 1].Availability.Marker.gameObject.activeSelf, Is.False);
             AssertReadout(h.View.TinkerReadout, h.Inventory, Common, price);
             Assert.That(h.Service.TryBeginTinkering().Success, Is.False);
             Assert.That(h.Service.HasPendingTinkeringChoice, Is.False);
@@ -140,7 +140,7 @@ public sealed class CraftingAuthoredPriceTests
         }
         Assert.That(h.Service.CanTinkerNewWeapon(), Is.True);
         Assert.That(h.View.TinkerButton.interactable, Is.True);
-        Assert.That(h.View.Slots[targetSlot - 1].Availability.Glow.gameObject.activeSelf, Is.True);
+        Assert.That(h.View.Slots[targetSlot - 1].Availability.Marker.gameObject.activeSelf, Is.True);
         AssertReadout(h.View.TinkerReadout, h.Inventory, Common, price);
 
         int transactions = 0;
@@ -429,7 +429,7 @@ public sealed class CraftingAuthoredPriceTests
             Assert.That(h.Inventory.TrySpend(new[] { new MaterialCost(material, 1) }), Is.True);
             Assert.That(h.Service.GetAvailableAction(weapon), Is.Null, material + " must independently meet the configured price.");
             Assert.That(h.View.AdvancedPurchaseButton.interactable, Is.False);
-            Assert.That(h.View.Slots[0].Availability.Glow.gameObject.activeSelf, Is.False);
+            Assert.That(h.View.Slots[0].Availability.Marker.gameObject.activeSelf, Is.False);
             AssertReadout(h.View.AdvancedReadout, h.Inventory, Rare, price);
             Random.State before = Random.state;
             Assert.That(h.Service.TryBeginAdvancedTinkering(weapon.Data).Success, Is.False);
@@ -440,7 +440,7 @@ public sealed class CraftingAuthoredPriceTests
         }
         Assert.That(h.Service.GetAvailableAction(weapon), Is.EqualTo(CraftingActionKind.AdvancedTinkering));
         Assert.That(h.View.AdvancedPurchaseButton.interactable, Is.True);
-        Assert.That(h.View.Slots[0].Availability.Glow.gameObject.activeSelf, Is.True);
+        Assert.That(h.View.Slots[0].Availability.Marker.gameObject.activeSelf, Is.True);
         AssertReadout(h.View.AdvancedReadout, h.Inventory, Rare, price);
     }
 

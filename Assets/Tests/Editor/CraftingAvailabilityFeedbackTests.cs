@@ -38,7 +38,6 @@ public sealed class CraftingAvailabilityFeedbackTests
         SetSaveManager(_previousSave);
     }
 
-    [TestCase("Assets/Prefabs/UI/RunMenus/CraftingMenu.prefab")]
     [TestCase("Assets/Prefabs/UI/GameplayHud V2.prefab")]
     public void AuthoredPulse_HasStrongPerimeterAndStableReadableContentWhilePaused(string path)
     {
@@ -90,6 +89,54 @@ public sealed class CraftingAvailabilityFeedbackTests
         Assert.That(root.GetComponentsInChildren<Transform>(true).Select(item => item.GetInstanceID()), Is.EqualTo(hierarchy));
     }
 
+    [Test]
+    public void Menu_PulsesOnlyTheLargeUpgradeMarker_AndHasAnIndependentSelectionPointer()
+    {
+        Harness harness = CreateHarness(1);
+        foreach (MaterialType type in Enum.GetValues(typeof(MaterialType))) harness.Inventory.Add(type, 100);
+        Open(harness);
+        var slots = harness.View.Slots;
+        var indicator = slots[0].Availability;
+        Assert.That(indicator.MarkerOnly, Is.True);
+        Assert.That(indicator.Marker.text, Is.EqualTo("!"));
+        Assert.That(indicator.Marker.fontSize, Is.GreaterThan(40f));
+        Assert.That(indicator.Marker.raycastTarget, Is.False);
+        Assert.That(indicator.Glow.gameObject.activeSelf, Is.False);
+        Assert.That(slots[0].SelectionPointer.gameObject.activeSelf, Is.True);
+        Assert.That(slots[0].SelectionPointer.raycastTarget, Is.False);
+        Assert.That(slots[0].SelectionPointer.rectTransform.anchoredPosition.x, Is.LessThan(0f));
+        Assert.That(slots[1].SelectionPointer.gameObject.activeSelf, Is.False);
+
+        float period = 2f * Mathf.PI / indicator.PulseSpeed;
+        Time.timeScale = 0f;
+        indicator.RefreshPulse(period * .25f);
+        Color dim = indicator.Marker.color;
+        float small = indicator.Marker.rectTransform.localScale.x;
+        Assert.That(slots[0].SelectionPointer.color, Is.EqualTo(dim));
+        Assert.That(slots[0].SelectionPointer.rectTransform.localScale.x, Is.EqualTo(small));
+        indicator.RefreshPulse(period * .75f);
+        Assert.That(indicator.Marker.color.a, Is.GreaterThan(dim.a + .4f));
+        Assert.That(indicator.Marker.color.r, Is.GreaterThan(dim.r));
+        Assert.That(indicator.Marker.rectTransform.localScale.x, Is.GreaterThan(small + .1f));
+        Assert.That(slots[0].SelectionPointer.color, Is.EqualTo(indicator.Marker.color));
+        Assert.That(slots[0].SelectionPointer.rectTransform.localScale, Is.EqualTo(indicator.Marker.rectTransform.localScale));
+        Assert.That(indicator.Glow.gameObject.activeSelf, Is.False);
+
+        slots[1].Button.onClick.Invoke();
+        Assert.That(slots[0].SelectionPointer.gameObject.activeSelf, Is.False);
+        Assert.That(slots[1].SelectionPointer.gameObject.activeSelf, Is.True);
+        Assert.That(indicator.Marker.gameObject.activeSelf, Is.True, "Upgrade availability is independent of selection.");
+        Assert.That(slots[1].Availability.Marker.text, Is.EqualTo("!"), "Affordable tinkering uses the same marker as upgrades.");
+        Assert.That(slots[1].LevelText.text, Is.EqualTo("Tinker"));
+        slots[1].Availability.Bind(null);
+        slots[1].Availability.RefreshPulse(period * .25f);
+        Color pointerDim = slots[1].SelectionPointer.color;
+        slots[1].Availability.RefreshPulse(period * .75f);
+        Assert.That(slots[1].SelectionPointer.color.a, Is.GreaterThan(pointerDim.a));
+        Assert.That(slots[1].SelectionPointer.gameObject.activeSelf, Is.True);
+        Assert.That(slots[1].Availability.Marker.gameObject.activeSelf, Is.False);
+    }
+
     [TestCase(1)]
     [TestCase(5)]
     public void MenuAffordability_TracksEveryCostAndReopenWithoutCreatingUi(int level)
@@ -102,29 +149,27 @@ public sealed class CraftingAvailabilityFeedbackTests
         Open(harness);
         int childCount = harness.View.GetComponentsInChildren<Transform>(true).Length;
         CraftingAvailabilityView indicator = harness.View.Slots[0].Availability;
-        Assert.That(indicator.Glow.gameObject.activeSelf, Is.False);
+        Assert.That(indicator.Marker.gameObject.activeSelf, Is.False);
         for (int i = 0; i < costs.Count; i++)
             harness.Inventory.Add(costs[i].Material, costs[i].Amount - (i == costs.Count - 1 ? 1 : 0));
-        Assert.That(indicator.Glow.gameObject.activeSelf, Is.False, "Every material must meet the price.");
+        Assert.That(indicator.Marker.gameObject.activeSelf, Is.False, "Every material must meet the price.");
         harness.Inventory.Add(costs[costs.Count - 1].Material, 1);
-        Assert.That(indicator.Glow.gameObject.activeSelf, Is.True);
+        Assert.That(indicator.Marker.gameObject.activeSelf, Is.True);
         Assert.That((level == 5 ? harness.View.AdvancedPurchaseButton : harness.View.UpgradeButton).interactable, Is.True);
         foreach (MaterialCost cost in costs)
         {
             Assert.That(harness.Inventory.TrySpend(new[] { new MaterialCost(cost.Material, 1) }), Is.True);
-            Assert.That(indicator.Glow.gameObject.activeSelf, Is.False, cost.Material + " must independently meet the price.");
-            Assert.That(indicator.Marker.gameObject.activeSelf, Is.False);
+            Assert.That(indicator.Marker.gameObject.activeSelf, Is.False, cost.Material + " must independently meet the price.");
             Assert.That((level == 5 ? harness.View.AdvancedPurchaseButton : harness.View.UpgradeButton).interactable, Is.False);
             harness.Inventory.Add(cost.Material, 1);
-            Assert.That(indicator.Glow.gameObject.activeSelf, Is.True);
+            Assert.That(indicator.Marker.gameObject.activeSelf, Is.True);
         }
         Assert.That(harness.Inventory.TrySpend(new[] { new MaterialCost(costs[0].Material, 1) }), Is.True);
-        Assert.That(indicator.Glow.gameObject.activeSelf, Is.False);
         Assert.That(indicator.Marker.gameObject.activeSelf, Is.False);
         harness.View.CloseButton.onClick.Invoke();
         harness.Inventory.Add(costs[0].Material, 1);
         Open(harness);
-        Assert.That(indicator.Glow.gameObject.activeSelf, Is.True);
+        Assert.That(indicator.Marker.gameObject.activeSelf, Is.True);
         Assert.That(harness.View.GetComponentsInChildren<Transform>(true).Length, Is.EqualTo(childCount));
     }
 
@@ -135,9 +180,9 @@ public sealed class CraftingAvailabilityFeedbackTests
         Harness harness = CreateHarness(level);
         foreach (MaterialType type in Enum.GetValues(typeof(MaterialType))) harness.Inventory.Add(type, 100);
         Open(harness);
-        Assert.That(harness.View.Slots[0].Availability.Glow.gameObject.activeSelf, Is.True);
-        Assert.That(harness.View.Slots[1].Availability.Glow.gameObject.activeSelf, Is.True);
-        Assert.That(harness.View.Slots[2].Availability.Glow.gameObject.activeSelf, Is.False, "Only the next empty slot is actionable.");
+        Assert.That(harness.View.Slots[0].Availability.Marker.gameObject.activeSelf, Is.True);
+        Assert.That(harness.View.Slots[1].Availability.Marker.gameObject.activeSelf, Is.True);
+        Assert.That(harness.View.Slots[2].Availability.Marker.gameObject.activeSelf, Is.False, "Only the next empty slot is actionable.");
         harness.View.Slots[1].Button.onClick.Invoke();
         harness.View.TinkerButton.onClick.Invoke();
         Assert.That(harness.Service.HasPendingTinkeringChoice, Is.True);
@@ -159,7 +204,7 @@ public sealed class CraftingAvailabilityFeedbackTests
         Harness harness = CreateHarness(10);
         foreach (MaterialType type in Enum.GetValues(typeof(MaterialType))) harness.Inventory.Add(type, 100);
         Open(harness);
-        Assert.That(harness.View.Slots[0].Availability.Glow.gameObject.activeSelf, Is.False);
+        Assert.That(harness.View.Slots[0].Availability.Marker.gameObject.activeSelf, Is.False);
         Assert.That(harness.View.UpgradeButton.interactable, Is.False);
         Assert.That(harness.Service.GetAvailableAction(new WeaponInstance { Data = harness.Weapon.Data, Level = 1 }), Is.Null);
     }
@@ -170,7 +215,6 @@ public sealed class CraftingAvailabilityFeedbackTests
         Assert.That(harness.Service.HasAnyAvailableCraftingAction(), Is.False);
         foreach (CraftingWeaponSlotView slot in harness.View.Slots)
         {
-            Assert.That(slot.Availability.Glow.gameObject.activeSelf, Is.False);
             Assert.That(slot.Availability.Marker.gameObject.activeSelf, Is.False);
             Assert.That(slot.Button.interactable, Is.False);
         }

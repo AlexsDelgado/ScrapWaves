@@ -8,6 +8,7 @@ public sealed class CraftingWeaponSlotView : MonoBehaviour
     public Button Button;
     public Image Background;
     public Image Border;
+    public CraftingSelectionTriangle SelectionPointer;
     public Image Icon;
     public TMP_Text NameText;
     public TMP_Text LevelText;
@@ -18,12 +19,17 @@ public sealed class CraftingWeaponSlotView : MonoBehaviour
     {
         bool occupied = weapon?.Data != null;
         NameText.text = occupied ? weapon.Data.DisplayName : "Empty slot";
-        LevelText.text = occupied ? $"LV {weapon.Level}" : "+ Tinker";
+        LevelText.text = occupied ? $"LV {weapon.Level}" : "Tinker";
         Icon.sprite = occupied ? WeaponUiIcons.Resolve(weapon.Data, selected: true) : null;
         Icon.gameObject.SetActive(Icon.sprite != null);
         Icon.color = Color.white;
         Background.color = selected ? SelectedColor : NormalColor;
-        Border.gameObject.SetActive(selected);
+        Border.gameObject.SetActive(selected && SelectionPointer == null);
+        if (SelectionPointer != null)
+        {
+            SelectionPointer.gameObject.SetActive(selected);
+            Availability?.BindSelectionPointer(SelectionPointer);
+        }
         Button.interactable = interactable;
     }
 }

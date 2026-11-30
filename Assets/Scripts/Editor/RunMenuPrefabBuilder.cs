@@ -276,7 +276,7 @@ public static class RunMenuPrefabBuilder
         view.Icon.preserveAspect = true;
         view.NameText = Label(root, "Name", "Empty slot", 25f, FontStyles.Bold);
         Top(view.NameText.rectTransform, 106f, 345f, 17f, 36f);
-        view.LevelText = Label(root, "Level", "+ Tinker", 23f, FontStyles.Normal, TextAlignmentOptions.Left, MutedSteel);
+        view.LevelText = Label(root, "Level", "Tinker", 23f, FontStyles.Normal, TextAlignmentOptions.Left, MutedSteel);
         Top(view.LevelText.rectTransform, 106f, 345f, 57f, 32f);
         return view;
     }
