@@ -356,7 +356,7 @@ public static class HudArtApplier
         MaterialInventoryDisplayView view = MaterialInventoryDisplayView.Create(rt, MaterialDisplayLayout.Horizontal,
             showEmpty: true, showNames: false, iconSize: 40f, fontSize: 22f, spacing: 22f,
             iconLookup: t => AssetDatabase.LoadAssetAtPath<Sprite>($"{MaterialIconFolder}/Material_{t}.png"));
-        rt.gameObject.AddComponent<MaterialInventoryHUD>().UseDisplay(view);
+        rt.gameObject.AddComponent<MaterialInventoryHUD>().UseDisplay(view, showPickupFeedback: true);
     }
 
     /// <summary>"Batteries: x/y" arriba a la derecha, para dejarle el centro de arriba al diálogo.</summary>

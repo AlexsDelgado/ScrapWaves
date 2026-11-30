@@ -18,23 +18,45 @@ public class MaterialInventoryHUD : MonoBehaviour
 
     [SerializeField] private MaterialInventoryDisplayView _display;
     [SerializeField] private Canvas _canvas;
+    [SerializeField] private bool _showPickupFeedback;
+
+    private MaterialInventory _subscribedInventory;
 
     private void Awake() => ResolveInventory();
 
-    private void OnEnable()
+    private void OnEnable() => BindInventory();
+    private void Start() => BindInventory();
+
+    private void BindInventory()
     {
         ResolveInventory();
-        if (_inventory != null)
-        {
-            _inventory.OnInventoryChanged += Refresh;
-            Refresh();
-        }
+        if (_inventory == null || _inventory == _subscribedInventory)
+            return;
+
+        _subscribedInventory = _inventory;
+        _subscribedInventory.OnInventoryChanged += Refresh;
+        if (_showPickupFeedback)
+            _subscribedInventory.OnMaterialPickedUp += PlayPickupFeedback;
+        Refresh();
     }
 
     private void OnDisable()
     {
-        if (_inventory != null)
-            _inventory.OnInventoryChanged -= Refresh;
+        if (_subscribedInventory != null)
+        {
+            _subscribedInventory.OnInventoryChanged -= Refresh;
+            _subscribedInventory.OnMaterialPickedUp -= PlayPickupFeedback;
+        }
+
+        _subscribedInventory = null;
+        if (_display != null)
+            _display.ResetPickupFeedback();
+    }
+
+    private void PlayPickupFeedback(MaterialType type, int amount)
+    {
+        if (_display != null)
+            _display.ShowPickup(type, amount);
     }
 
     private void ResolveInventory()
@@ -54,9 +76,10 @@ public class MaterialInventoryHUD : MonoBehaviour
 
 #if UNITY_EDITOR
     /// <summary>Usa una vista ya armada (p. ej. la tira de íconos del HUD de gameplay) en vez de su propio canvas.</summary>
-    public void UseDisplay(MaterialInventoryDisplayView display)
+    public void UseDisplay(MaterialInventoryDisplayView display, bool showPickupFeedback = false)
     {
         _display = display;
+        _showPickupFeedback = showPickupFeedback;
         _canvas = null;
         UnityEditor.EditorUtility.SetDirty(this);
     }

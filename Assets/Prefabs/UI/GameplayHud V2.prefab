@@ -7646,6 +7646,7 @@ MonoBehaviour:
   _showEmpty: 1
   _display: {fileID: 5784650041056290089}
   _canvas: {fileID: 0}
+  _showPickupFeedback: 1
 --- !u!1 &6152994253378025427
 GameObject:
   m_ObjectHideFlags: 0

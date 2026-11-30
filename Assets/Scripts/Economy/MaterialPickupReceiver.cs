@@ -34,7 +34,7 @@ public class MaterialPickupReceiver : MonoBehaviour
         if (amount <= 0)
             return;
 
-        _inventory?.Add(type, amount);
+        _inventory?.AddPickup(type, amount);
 
         int xp = _xpPerDropOverride > 0
             ? _xpPerDropOverride

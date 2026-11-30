@@ -74,21 +74,146 @@ public class MaterialInventoryDisplayView : MonoBehaviour
     }
 #endif
 
+    private const float PickupDuration = .55f;
+    private const float PickupMergeWindow = .15f;
+    private const float PickupPulseDuration = .20f;
+    private static readonly Color PickupColor = new(1f, .89f, .58f, 1f);
+
+    private sealed class PickupFeedback
+    {
+        public TextMeshProUGUI Label;
+        public RectTransform Icon;
+        public Vector3 RestScale;
+        public int Amount;
+        public float Age;
+        public float SincePickup;
+    }
+
+    private readonly Dictionary<MaterialType, PickupFeedback> _pickupFeedback = new();
+
+    public void ShowPickup(MaterialType type, int amount)
+    {
+        if (amount <= 0 || !isActiveAndEnabled)
+            return;
+
+        if (!_pickupFeedback.TryGetValue(type, out PickupFeedback feedback))
+        {
+            foreach (Entry entry in _entries)
+            {
+                if (entry.Type != type || entry.AmountLabel == null || entry.Root == null)
+                    continue;
+
+                // A child of the number follows it without participating in the row layout.
+                TextMeshProUGUI label = CreateAmountLabel(entry.AmountLabel.transform, "PickupGain");
+                label.font = entry.AmountLabel.font;
+                label.fontSharedMaterial = entry.AmountLabel.fontSharedMaterial;
+                label.fontStyle = FontStyles.Bold;
+                label.fontSize = Mathf.Max(16f, entry.AmountLabel.fontSize);
+                label.alignment = TextAlignmentOptions.BottomLeft;
+                label.textWrappingMode = TextWrappingModes.NoWrap;
+                label.overflowMode = TextOverflowModes.Overflow;
+                label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0f, .5f);
+                label.rectTransform.pivot = new Vector2(0f, 0f);
+                label.rectTransform.sizeDelta = new Vector2(100f, label.fontSize * 1.3f);
+                RectTransform icon = entry.Root.transform.Find("Icon") as RectTransform;
+                feedback = new PickupFeedback { Label = label, Icon = icon,
+                    RestScale = icon != null ? icon.localScale : Vector3.one };
+                _pickupFeedback.Add(type, feedback);
+                break;
+            }
+        }
+
+        if (feedback == null)
+            return;
+
+        bool merge = feedback.Amount > 0 && feedback.SincePickup <= PickupMergeWindow;
+        feedback.Amount = merge ? feedback.Amount + amount : amount;
+        // Keep the rise and pulse smooth while the new count is added to a burst.
+        if (!merge)
+            feedback.Age = 0f;
+        else
+            feedback.Age = Mathf.Min(feedback.Age, .25f);
+        feedback.SincePickup = 0f;
+        feedback.Label.text = "+" + feedback.Amount;
+        feedback.Label.gameObject.SetActive(true);
+        PaintPickup(feedback, HudVfxAccessibility.StaticEffects);
+    }
+
+    private void LateUpdate() => AdvancePickupFeedback(HudVfxAccessibility.DeltaTime);
+
+    private void AdvancePickupFeedback(float delta)
+    {
+        if (delta <= 0f || _pickupFeedback.Count == 0)
+            return;
+
+        bool staticEffect = HudVfxAccessibility.StaticEffects;
+        foreach (PickupFeedback feedback in _pickupFeedback.Values)
+        {
+            if (feedback.Amount <= 0)
+                continue;
+            feedback.Age += delta;
+            feedback.SincePickup += delta;
+            if (feedback.Age >= PickupDuration)
+                ClearPickup(feedback);
+            else
+                PaintPickup(feedback, staticEffect);
+        }
+    }
+
+    private static void PaintPickup(PickupFeedback feedback, bool staticEffect)
+    {
+        float rise = Mathf.SmoothStep(0f, 14f, feedback.Age / .16f);
+        float fall = Mathf.SmoothStep(0f, 1f, (feedback.Age - .31f) / (PickupDuration - .31f));
+        feedback.Label.rectTransform.anchoredPosition = new Vector2(0f,
+            12f + (staticEffect ? 8f : rise - 14f * fall));
+        Color color = PickupColor;
+        color.a = staticEffect ? 1f : 1f - fall;
+        feedback.Label.color = color;
+
+        if (feedback.Icon != null)
+        {
+            float pulse = staticEffect ? 0f : Mathf.Sin(Mathf.PI * Mathf.Clamp01(feedback.Age / PickupPulseDuration));
+            feedback.Icon.localScale = feedback.RestScale * (1f + .12f * pulse);
+        }
+    }
+
+    private static void ClearPickup(PickupFeedback feedback)
+    {
+        feedback.Amount = 0;
+        if (feedback.Label != null)
+            feedback.Label.gameObject.SetActive(false);
+        if (feedback.Icon != null)
+            feedback.Icon.localScale = feedback.RestScale;
+    }
+
+    internal void ResetPickupFeedback()
+    {
+        foreach (PickupFeedback feedback in _pickupFeedback.Values)
+            ClearPickup(feedback);
+    }
+
+    private void OnDisable() => ResetPickupFeedback();
+
     public void Refresh(MaterialInventory inventory)
     {
+        bool visibilityChanged = false;
         foreach (Entry entry in _entries)
         {
             if (entry.Root == null || entry.AmountLabel == null) continue;
             int amount = inventory != null ? inventory.GetAmount(entry.Type) : 0;
             bool visible = _showEmpty || amount > 0;
-            entry.Root.SetActive(visible);
+            if (entry.Root.activeSelf != visible)
+            {
+                entry.Root.SetActive(visible);
+                visibilityChanged = true;
+            }
             if (!visible)
                 continue;
 
             entry.AmountLabel.text = amount.ToString();
         }
 
-        if (_contentRoot != null)
+        if (visibilityChanged && _contentRoot != null)
             LayoutRebuilder.ForceRebuildLayoutImmediate(_contentRoot);
     }
 

@@ -33,7 +33,7 @@ public sealed class TutorialPickup : MonoBehaviour
     {
         if (IsCollected || _amount <= 0 || _owner == null || !TutorialDirector.IsActive) return;
         IsCollected = true;
-        _owner.Inventory.Add(_material, _amount);
+        _owner.Inventory.AddPickup(_material, _amount);
         gameObject.SetActive(false);
         _owner.NotifyCollected(this);
     }

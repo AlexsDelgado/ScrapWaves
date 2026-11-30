@@ -11,6 +11,7 @@ public class MaterialInventory : MonoBehaviour
 
     public event Action<MaterialType, int> OnMaterialChanged;
     public event Action OnInventoryChanged;
+    public event Action<MaterialType, int> OnMaterialPickedUp;
     /// <summary>Se dispara cuando se gastan materiales (crafteo, mejoras, tinkering).</summary>
     public event Action OnMaterialsSpent;
 
@@ -31,6 +32,15 @@ public class MaterialInventory : MonoBehaviour
         _amounts[type] = GetAmount(type) + amount;
         OnMaterialChanged?.Invoke(type, _amounts[type]);
         OnInventoryChanged?.Invoke();
+    }
+
+    public void AddPickup(MaterialType type, int amount)
+    {
+        if (amount <= 0)
+            return;
+
+        Add(type, amount);
+        OnMaterialPickedUp?.Invoke(type, amount);
     }
 
     public bool CanAfford(IReadOnlyList<MaterialCost> costs)
