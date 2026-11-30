@@ -499,7 +499,7 @@ public sealed class MortarShellImpact : MonoBehaviour
             _collisionHits,
             distance,
             ~0,
-            QueryTriggerInteraction.Ignore);
+            QueryTriggerInteraction.Collide);
 
         RaycastHit closestHit = default;
         float closestDistance = float.MaxValue;
@@ -561,7 +561,8 @@ public sealed class MortarShellImpact : MonoBehaviour
     private bool ShouldIgnoreCollision(RaycastHit hit)
     {
         Transform hitTransform = hit.transform;
-        if (hitTransform == null)
+        if (hitTransform == null || !EnemyCombatVolumes.IsHurtbox(hit.collider) ||
+            (hit.collider.isTrigger && !EnemyCombatVolumes.IsExplicitHurtbox(hit.collider)))
             return true;
 
         if (hitTransform == transform || hitTransform.IsChildOf(transform))
@@ -762,10 +763,10 @@ public sealed class MortarShellImpact : MonoBehaviour
             WeaponUpgradeVfx.SpawnRing(explosionCenter, _explosionRadius * 1.15f, RepeatExplosionVfxColor, 0.55f, 1.8f, null);
 
         _damagedThisExplosion.Clear();
-        Collider[] hits = Physics.OverlapSphere(explosionCenter, _explosionRadius);
+        Collider[] hits = Physics.OverlapSphere(explosionCenter, _explosionRadius, Physics.AllLayers, QueryTriggerInteraction.Collide);
         for (int i = 0; i < hits.Length; i++)
         {
-            IDamageable damageable = WeaponDamageApplier.GetDamageIdentity(hits[i].GetComponentInParent<IDamageable>());
+            IDamageable damageable = WeaponDamageApplier.GetDamageIdentity(EnemyCombatVolumes.ResolveWeaponReceiver(hits[i]));
             if (damageable == null)
                 continue;
 

@@ -42,7 +42,7 @@ public static class WeaponRadialDamage
             if (hit == null)
                 continue;
             // Area damage belongs to the health owner, as with projectile explosions.
-            IDamageable damageable = WeaponDamageApplier.GetDamageIdentity(hit.GetComponentInParent<IDamageable>());
+            IDamageable damageable = WeaponDamageApplier.GetDamageIdentity(EnemyCombatVolumes.ResolveWeaponReceiver(hit));
             if (damageable == null || s_damaged.Contains(damageable))
                 continue;
 
@@ -110,7 +110,7 @@ public static class WeaponRadialDamage
             Collider hit = hits[i];
             if (hit == null)
                 continue;
-            IDamageable damageable = WeaponDamageApplier.GetDamageIdentity(hit.GetComponentInParent<IDamageable>());
+            IDamageable damageable = WeaponDamageApplier.GetDamageIdentity(EnemyCombatVolumes.ResolveWeaponReceiver(hit));
             if (damageable == null || s_damaged.Contains(damageable))
                 continue;
 
@@ -155,15 +155,15 @@ public static class WeaponRadialDamage
 
     private static Collider[] QueryHits(Vector3 center, float radius, out int hitCount)
     {
-        hitCount = Physics.OverlapSphereNonAlloc(center, radius, s_smallHits);
+        hitCount = Physics.OverlapSphereNonAlloc(center, radius, s_smallHits, Physics.AllLayers, QueryTriggerInteraction.Collide);
         if (hitCount < s_smallHits.Length)
             return s_smallHits;
 
-        hitCount = Physics.OverlapSphereNonAlloc(center, radius, s_mediumHits);
+        hitCount = Physics.OverlapSphereNonAlloc(center, radius, s_mediumHits, Physics.AllLayers, QueryTriggerInteraction.Collide);
         if (hitCount < s_mediumHits.Length)
             return s_mediumHits;
 
-        hitCount = Physics.OverlapSphereNonAlloc(center, radius, s_largeHits);
+        hitCount = Physics.OverlapSphereNonAlloc(center, radius, s_largeHits, Physics.AllLayers, QueryTriggerInteraction.Collide);
         if (hitCount == s_largeHits.Length && !s_reportedLargestBufferSaturation)
         {
             s_reportedLargestBufferSaturation = true;

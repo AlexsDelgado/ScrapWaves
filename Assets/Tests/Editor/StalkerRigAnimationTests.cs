@@ -139,7 +139,7 @@ public sealed class StalkerRigAnimationTests
         Assert.That(rig.Animator.GetComponentsInChildren<Collider>(true), Is.Empty);
         Assert.That(rig.Proxies[0], Is.Null);
         Transform collisionRoot = rig.Root.transform.Find("SegmentColliders");
-        Assert.That(collisionRoot.GetComponentsInChildren<Collider>(true).Length, Is.EqualTo(7));
+        Assert.That(collisionRoot.GetComponentsInChildren<Collider>(true).Count(c => !c.isTrigger), Is.EqualTo(7));
         for (int i = 1; i < 8; i++)
         {
             Assert.That(rig.Proxies[i].parent, Is.SameAs(collisionRoot));

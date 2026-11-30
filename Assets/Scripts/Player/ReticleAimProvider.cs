@@ -16,8 +16,8 @@ public class ReticleAimProvider : MonoBehaviour
     [SerializeField, Min(0f), Tooltip("Maximum distance from the gameplay aim ray to a nearby enemy surface, in metres. Zero disables assistance.")]
     private float _aimAssistRadius = 0.35f;
 
-    private readonly RaycastHit[] _hitBuffer = new RaycastHit[16];
-    private readonly RaycastHit[] _assistHitBuffer = new RaycastHit[32];
+    private readonly RaycastHit[] _hitBuffer = new RaycastHit[64];
+    private readonly RaycastHit[] _assistHitBuffer = new RaycastHit[128];
     private readonly RaycastHit[] _mortarHitBuffer = new RaycastHit[MortarHitBufferSize];
 
     private void Awake()
@@ -199,7 +199,7 @@ public class ReticleAimProvider : MonoBehaviour
 
     private Vector3 GetTargetPoint(Ray ray, Vector3 origin, float fallbackDistance, bool preferDamageableAimPoint, float minimumDistance = 1f, bool rejectBehindOrigin = false)
     {
-        int hitCount = Physics.RaycastNonAlloc(ray, _hitBuffer, _maxAimDistance, _aimMask.value, QueryTriggerInteraction.Ignore);
+        RaycastHit[] hits = CastAimRay(ray, _maxAimDistance, out int hitCount);
         float closestDistance = float.PositiveInfinity;
         Vector3 closestPoint = GetNoHitTargetPoint(ray, origin, fallbackDistance, minimumDistance);
         bool directlyHitsEnemy = false;
@@ -210,7 +210,7 @@ public class ReticleAimProvider : MonoBehaviour
 
         for (int i = 0; i < hitCount; i++)
         {
-            RaycastHit hit = _hitBuffer[i];
+            RaycastHit hit = hits[i];
             if (IsIgnoredHit(hit)
                 || (rejectBehindOrigin && Vector3.Dot(hit.point - origin, ray.direction) <= 0.0001f))
                 continue;
@@ -232,13 +232,20 @@ public class ReticleAimProvider : MonoBehaviour
     private Vector3 GetNearbyEnemyPoint(Ray ray, float maximumDistance, Vector3 fallback)
     {
         int count = Physics.SphereCastNonAlloc(ray, _aimAssistRadius, _assistHitBuffer,
-            maximumDistance, _aimMask.value, QueryTriggerInteraction.Ignore);
+            maximumDistance, _aimMask.value, QueryTriggerInteraction.Collide);
+        RaycastHit[] candidates = _assistHitBuffer;
+        if (count == candidates.Length)
+        {
+            candidates = Physics.SphereCastAll(ray, _aimAssistRadius, maximumDistance,
+                _aimMask.value, QueryTriggerInteraction.Collide);
+            count = candidates.Length;
+        }
         float bestGap = _aimAssistRadius * _aimAssistRadius;
         float bestDepth = float.PositiveInfinity;
         Vector3 result = fallback;
         for (int i = 0; i < count; i++)
         {
-            RaycastHit hit = _assistHitBuffer[i];
+            RaycastHit hit = candidates[i];
             if (IsIgnoredHit(hit)) continue;
             Transform root = ResolveDamageableTargetRoot(hit);
             if (root == null) continue;
@@ -266,12 +273,11 @@ public class ReticleAimProvider : MonoBehaviour
             float gap = (point - onRay).sqrMagnitude;
             if (gap > bestGap || (Mathf.Approximately(gap, bestGap) && depth >= bestDepth)) continue;
             Vector3 delta = point - ray.origin;
-            int blockers = Physics.RaycastNonAlloc(ray.origin, delta.normalized, _hitBuffer,
-                delta.magnitude, _aimMask.value, QueryTriggerInteraction.Ignore);
+            RaycastHit[] obstructionHits = CastAimRay(new Ray(ray.origin, delta.normalized), delta.magnitude, out int blockers);
             bool blocked = false;
             for (int j = 0; j < blockers; j++)
             {
-                if (!IsIgnoredHit(_hitBuffer[j]) && ResolveDamageableTargetRoot(_hitBuffer[j]) != root)
+                if (!IsIgnoredHit(obstructionHits[j]) && ResolveDamageableTargetRoot(obstructionHits[j]) != root)
                 {
                     blocked = true;
                     break;
@@ -328,8 +334,22 @@ public class ReticleAimProvider : MonoBehaviour
         return origin + ray.direction * distance;
     }
 
+    private RaycastHit[] CastAimRay(Ray ray, float distance, out int count)
+    {
+        count = Physics.RaycastNonAlloc(ray, _hitBuffer, distance, _aimMask.value, QueryTriggerInteraction.Collide);
+        if (count < _hitBuffer.Length) return _hitBuffer;
+        // Extra combat triggers must not make the non-alloc query silently omit the nearest target or wall.
+        RaycastHit[] hits = Physics.RaycastAll(ray, distance, _aimMask.value, QueryTriggerInteraction.Collide);
+        count = hits.Length;
+        return hits;
+    }
+
     private bool IsIgnoredHit(RaycastHit hit)
     {
+        Collider collider = hit.collider;
+        if (!EnemyCombatVolumes.IsHurtbox(collider) ||
+            (collider.isTrigger && !EnemyCombatVolumes.IsExplicitHurtbox(collider)))
+            return true;
         if (_ignoredRoot == null || hit.transform == null)
             return false;
 

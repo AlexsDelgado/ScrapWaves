@@ -335,7 +335,7 @@ public static class StalkerRigAuthoring
         Require(boneReferences.arraySize == 8 && collisionReferences.arraySize == 8 && collisionReferences.GetArrayElementAtIndex(0).objectReferenceValue == null,
             "Wrong bone/collision arrays.");
         Transform collisionRoot = root.transform.Find("SegmentColliders");
-        Require(collisionRoot != null && Neutral(collisionRoot) && collisionRoot.childCount == 7 && root.GetComponentsInChildren<Collider>(true).Length == 9,
+        Require(collisionRoot != null && Neutral(collisionRoot) && collisionRoot.childCount == 7 && root.GetComponentsInChildren<Collider>(true).Count(c => !c.isTrigger) == 9,
             "Expected seven independent collision boxes plus Head and CharacterController.");
         for (int i = 0; i < 8; i++)
         {

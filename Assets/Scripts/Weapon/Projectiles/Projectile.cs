@@ -543,7 +543,7 @@ public class Projectile : MonoBehaviour
         if (IsIgnoredCollision(other))
             return;
 
-        IDamageable damageable = other.GetComponentInParent<IDamageable>();
+        IDamageable damageable = EnemyCombatVolumes.ResolveWeaponReceiver(other);
         if (_visualOnly)
         {
             if (_visualOnlyIgnoresCollisions)
@@ -602,6 +602,8 @@ public class Projectile : MonoBehaviour
     // Keeps projectiles from detonating on the player or non-target trigger volumes.
     private bool IsIgnoredCollision(Collider other)
     {
+        if (!EnemyCombatVolumes.IsHurtbox(other))
+            return true;
         if (_launchOwner != null && (other.transform == _launchOwner || other.transform.IsChildOf(_launchOwner)))
             return true;
         int playerLayer = LayerMask.NameToLayer("Player");
@@ -659,7 +661,7 @@ public class Projectile : MonoBehaviour
             if (IsIgnoredCollision(hitCollider))
                 continue;
 
-            bool damageableHit = hitCollider.GetComponentInParent<IDamageable>() != null;
+            bool damageableHit = EnemyCombatVolumes.ResolveWeaponReceiver(hitCollider) != null;
             if (!damageableHit && !IsSolidWorldCollider(hitCollider))
                 continue;
 
@@ -681,7 +683,7 @@ public class Projectile : MonoBehaviour
         _rigidbody.position = impactPosition;
         transform.position = impactPosition;
 
-        IDamageable damageable = closestCollider.GetComponentInParent<IDamageable>();
+        IDamageable damageable = EnemyCombatVolumes.ResolveWeaponReceiver(closestCollider);
         _detonationCollider = closestCollider;
         if (damageable != null)
         {
@@ -781,7 +783,7 @@ public class Projectile : MonoBehaviour
         bool anyKill = false;
         IDamageable feedbackDamageable = null;
         Collider feedbackCollider = null;
-        Collider[] hits = Physics.OverlapSphere(transform.position, _explosionRadius);
+        Collider[] hits = Physics.OverlapSphere(transform.position, _explosionRadius, Physics.AllLayers, QueryTriggerInteraction.Collide);
         for (int i = 0; i < hits.Length; i++)
         {
             IDamageable damageable = GetAreaDamageable(hits[i]);
@@ -899,7 +901,7 @@ public class Projectile : MonoBehaviour
 
         _fragmentConeDamageables.Clear();
         Vector3 forward = GetFragmentForward();
-        Collider[] hits = Physics.OverlapSphere(transform.position, _fragmentConeRange);
+        Collider[] hits = Physics.OverlapSphere(transform.position, _fragmentConeRange, Physics.AllLayers, QueryTriggerInteraction.Collide);
         for (int i = 0; i < hits.Length; i++)
         {
             IDamageable damageable = GetAreaDamageable(hits[i]);
@@ -975,7 +977,7 @@ public class Projectile : MonoBehaviour
 
     private static IDamageable GetAreaDamageable(Collider hitCollider)
     {
-        if (hitCollider == null)
+        if (!EnemyCombatVolumes.IsHurtbox(hitCollider))
             return null;
 
         if (hitCollider.transform.parent != null)

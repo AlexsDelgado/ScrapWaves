@@ -973,11 +973,12 @@ public sealed class AutomaticCannonWeapon : BasicProjectileWeapon
             // Match CollectClosestNearPolyline's transform/collider eligibility, including
             // its fallback to the transform and the closest point on the bounded segment.
             Vector3 closest = ClosestHeadHunterLinePoint(candidate.position);
-            float distanceSqr = (candidate.position - closest).sqrMagnitude;
+            bool split = EnemyCombatVolumes.HasSplitVolumes(candidate);
+            float distanceSqr = split ? float.PositiveInfinity : (candidate.position - closest).sqrMagnitude;
             candidate.GetComponentsInChildren(false, _piercingCandidateColliders);
             foreach (Collider collider in _piercingCandidateColliders)
             {
-                if (collider == null || !collider.enabled) continue;
+                if (collider == null || !collider.enabled || (split && !EnemyCombatVolumes.IsHurtbox(collider))) continue;
                 Vector3 linePoint = ClosestHeadHunterLinePoint(collider.bounds.center);
                 float colliderDistanceSqr = (linePoint - collider.ClosestPoint(linePoint)).sqrMagnitude;
                 if (colliderDistanceSqr >= distanceSqr) continue;

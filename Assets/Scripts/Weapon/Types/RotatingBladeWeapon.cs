@@ -351,11 +351,12 @@ public sealed class RotatingBladeWeapon : BasicProjectileWeapon
         foreach (Transform candidate in _bladeArcCandidates)
         {
             Vector3 closest = ClosestBladeArcPoint(candidate.position, origin, radius, startAngle, sweepDegrees);
-            float distance = (candidate.position - closest).sqrMagnitude;
+            bool split = EnemyCombatVolumes.HasSplitVolumes(candidate);
+            float distance = split ? float.PositiveInfinity : (candidate.position - closest).sqrMagnitude;
             candidate.GetComponentsInChildren(false, _bladeArcColliders);
             foreach (Collider collider in _bladeArcColliders)
             {
-                if (collider == null || !collider.enabled) continue;
+                if (collider == null || !collider.enabled || (split && !EnemyCombatVolumes.IsHurtbox(collider))) continue;
                 Vector3 arcPoint = ClosestBladeArcPoint(collider.bounds.center, origin, radius, startAngle, sweepDegrees);
                 float colliderDistance = (arcPoint - collider.ClosestPoint(arcPoint)).sqrMagnitude;
                 if (colliderDistance >= distance) continue;

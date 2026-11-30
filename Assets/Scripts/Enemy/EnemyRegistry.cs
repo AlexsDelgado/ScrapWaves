@@ -169,6 +169,7 @@ public static class EnemyRegistry
         _candidateColliders.Clear();
         target.GetComponentsInChildren(false, _candidateColliders);
 
+        bool split = EnemyCombatVolumes.HasSplitVolumes(target);
         Bounds bodyBounds = default;
         Bounds fallbackBounds = default;
         bool hasBodyBounds = false;
@@ -178,6 +179,9 @@ public static class EnemyRegistry
         {
             Collider collider = _candidateColliders[i];
             if (collider == null || !collider.enabled)
+                continue;
+
+            if (split && !EnemyCombatVolumes.IsHurtbox(collider))
                 continue;
 
             if (!hasFallbackBounds)
@@ -190,7 +194,7 @@ public static class EnemyRegistry
                 fallbackBounds.Encapsulate(collider.bounds);
             }
 
-            if (collider.isTrigger)
+            if (collider.isTrigger && !split)
                 continue;
 
             if (!hasBodyBounds)
@@ -682,6 +686,8 @@ public static class EnemyRegistry
     private static float DistanceSqrToCandidate(Transform candidate, Vector3[] points, int pointCount, out Vector3 closestPoint)
     {
         float bestSqr = DistanceSqrToPolyline(candidate.position, points, pointCount, out closestPoint);
+        bool split = EnemyCombatVolumes.HasSplitVolumes(candidate);
+        if (split) bestSqr = float.PositiveInfinity;
 
         _candidateColliders.Clear();
         candidate.GetComponentsInChildren(false, _candidateColliders);
@@ -691,6 +697,7 @@ public static class EnemyRegistry
             if (collider == null || !collider.enabled)
                 continue;
 
+            if (split && !EnemyCombatVolumes.IsHurtbox(collider)) continue;
             Vector3 colliderAnchor = collider.bounds.center;
             DistanceSqrToPolyline(colliderAnchor, points, pointCount, out Vector3 linePoint);
             Vector3 colliderPoint = collider.ClosestPoint(linePoint);

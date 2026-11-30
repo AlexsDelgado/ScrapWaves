@@ -26,7 +26,7 @@ public class PlayerContactDamageReceiver : MonoBehaviour
         if (_logContactDebug)
             Debug.Log($"[PlayerContactDamageReceiver] CC hit: {hit.collider.name} (root={hit.collider.transform.root.name})", hit.collider);
 
-        EnemyContactDamage contact = hit.collider.GetComponentInParent<EnemyContactDamage>();
+        EnemyContactDamage contact = EnemyCombatVolumes.ResolveContact(hit.collider);
         if (contact == null)
             return;
 
@@ -51,7 +51,7 @@ public class PlayerContactDamageReceiver : MonoBehaviour
         if (_logContactDebug)
             Debug.Log($"[PlayerContactDamageReceiver] {phase}: {other.name} (root={other.transform.root.name})", other);
 
-        EnemyContactDamage contact = other.GetComponentInParent<EnemyContactDamage>();
+        EnemyContactDamage contact = EnemyCombatVolumes.ResolveContact(other);
         if (contact != null)
             contact.TryApplyContactDamage(_playerHealth);
     }
