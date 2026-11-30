@@ -98,6 +98,7 @@ public class OrbitalSpawner : MonoBehaviour
     public void SetProfile(SpawnBalanceProfile profile) => _profile = profile;
 
     public SpawnBalanceProfile Profile => _profile;
+    public EnemySpawnRouletteConfig SpawnConfig => _config;
 
     /// <summary>Intervalo antes de aplicar el escalado por heat.</summary>
     public float BaseSpawnInterval => _profile != null ? _profile.SpawnInterval : _spawnInterval;

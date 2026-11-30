@@ -60,6 +60,7 @@ public class ZoneSpawner : MonoBehaviour
     private readonly List<GameObject> _spawned = new(16);
 
     public bool IsArmed => _armed;
+    public GameObject ConfiguredEnemyPrefab => _spawnCount > 0 ? _enemyPrefab : null;
 
     /// <summary>Persistent armed-state transitions; temporary gameplay gates do not consume the zone.</summary>
     public event System.Action<bool> ArmedChanged;

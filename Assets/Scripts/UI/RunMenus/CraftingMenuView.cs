@@ -77,6 +77,21 @@ public sealed class CraftingMenuView : MonoBehaviour
     public Button AcceptButton;
     public Button DeclineButton;
 
+    private CraftingMaterialTooltip _materialTooltip;
+
+    private void OnEnable()
+    {
+        if (Canvas == null || _materialTooltip != null) return;
+        _materialTooltip = gameObject.AddComponent<CraftingMaterialTooltip>();
+        _materialTooltip.Configure(Canvas, StatusText != null ? StatusText.font : null);
+        BalanceReadout?.EnableHover(_materialTooltip);
+        UpgradeReadout?.EnableHover(_materialTooltip);
+        TinkerReadout?.EnableHover(_materialTooltip);
+        AdvancedReadout?.EnableHover(_materialTooltip);
+    }
+
+    public void DismissMaterialTooltip() => _materialTooltip?.Hide();
+
     public bool IsConfigured
     {
         get

@@ -195,6 +195,7 @@ public class CraftingUI : MonoBehaviour
     private void SelectSlot(int slot)
     {
         if (!_isVisible || HasPendingChoice || _applyingAction) return;
+        _view.DismissMaterialTooltip();
         // Crafting fills the next free equipment slot; later empty slots are not actionable yet.
         _selectedSlot = Mathf.Clamp(slot, 0, Mathf.Min(2, _weaponManager.GetEquippedWeapons().Count));
         SetStatus(string.Empty);

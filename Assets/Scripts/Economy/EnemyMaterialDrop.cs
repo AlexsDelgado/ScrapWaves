@@ -10,6 +10,8 @@ public class EnemyMaterialDrop : MonoBehaviour
     private EnemyHealth _health;
     private PlayerStats _playerStats;
     private static bool _warnedMissingPool;
+    public MaterialDropConfig DropConfig => _dropConfig;
+    public int DropAmount => _dropAmount;
 
     private void Awake() => _health = GetComponent<EnemyHealth>();
 

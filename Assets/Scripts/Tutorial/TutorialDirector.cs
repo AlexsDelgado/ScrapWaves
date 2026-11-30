@@ -8,6 +8,15 @@ public sealed class TutorialDirector : MonoBehaviour
 {
     public static TutorialDirector Instance { get; private set; }
     public static bool IsActive => Instance != null && Instance._active;
+
+    internal static bool IsEnabledForNormalRun(Behaviour system)
+    {
+        if (system.enabled) return true;
+        if (!IsActive) return false;
+        foreach (var saved in Instance._normalSystems)
+            if (saved.component == system) return saved.enabled;
+        return false;
+    }
     public static bool AbilityAllowed => !IsActive || Instance.Step >= TutorialStep.Heat;
     public static bool ScriptedExperienceAllowed => !IsActive || Instance._grantingLevel;
     private static bool _replayRequested;

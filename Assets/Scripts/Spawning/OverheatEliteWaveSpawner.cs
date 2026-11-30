@@ -100,7 +100,7 @@ public class OverheatEliteWaveSpawner : MonoBehaviour
     public bool IsEliteWaveActive => _waveActive;
     public bool IsWaitingForBase => _spawnPending;
 
-    public void CollectElitePrefabs(System.Collections.Generic.List<GameObject> destination)
+    public void CollectElitePrefabs(System.Collections.Generic.List<GameObject> destination, bool positiveCountsOnly = false)
     {
         if (destination == null || _elites == null)
             return;
@@ -108,7 +108,7 @@ public class OverheatEliteWaveSpawner : MonoBehaviour
         for (int i = 0; i < _elites.Length; i++)
         {
             EliteEntry entry = _elites[i];
-            if (entry != null && entry.Prefab != null)
+            if (entry != null && entry.Prefab != null && (!positiveCountsOnly || entry.Count > 0))
                 destination.Add(entry.Prefab);
         }
     }
