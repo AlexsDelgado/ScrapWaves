@@ -58,6 +58,12 @@ public sealed class MortarShellImpact : MonoBehaviour
     private float _collisionRadius;
     private Transform _ignoredRoot;
     private bool _manualTargeting;
+    private Transform _fallbackLandingDot;
+    private Vector3 _fallbackLandingWorldPoint;
+    private Quaternion _fallbackLandingWorldRotation;
+
+    public bool IsManualFlightFor(WeaponInstance weapon)
+        => weapon != null && _manualTargeting && !_detonated && _feedbackTemplate.Weapon == weapon && gameObject.activeInHierarchy;
     private Vector3 _manualLandingTarget;
     private Vector3 _manualLandingNormal = Vector3.up;
     private LineRenderer _line;
@@ -340,6 +346,8 @@ public sealed class MortarShellImpact : MonoBehaviour
             bool showGroundLanding = showPredictedLanding
                 && MortarPresentationSurface.TryResolveGround(predictedHit, _ignoredRoot,
                     _presentationSupportHits, out landingHit);
+            if (!showGroundLanding && _manualTargeting && _showLandingIndicator)
+                showGroundLanding = TryResolveManualFlightGround(out landingHit);
             _authoredVfx.Configure(
                 style,
                 showGroundLanding ? landingHit.point : presentationTarget,
@@ -350,14 +358,34 @@ public sealed class MortarShellImpact : MonoBehaviour
                 _detailedPresentation,
                 showGroundLanding,
                 _ignoredRoot,
-                collisionRadius: _collisionRadius);
+                collisionRadius: _collisionRadius, dotOnly: _manualTargeting);
         }
         else
         {
             BuildLineRenderer();
             BuildShellVisual();
+            if (_manualTargeting && _showLandingIndicator && TryResolveManualFlightGround(out RaycastHit landing))
+            {
+                var dot = new GameObject("Manual mortar landing dot");
+                _fallbackLandingDot = dot.transform;
+                _fallbackLandingDot.SetParent(transform, false);
+                _fallbackLandingWorldPoint = landing.point + landing.normal * .035f;
+                _fallbackLandingWorldRotation = Quaternion.FromToRotation(Vector3.up, landing.normal);
+                _fallbackLandingDot.localScale = new Vector3(.13f, .022f, .13f);
+                dot.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+                dot.AddComponent<MeshRenderer>().sharedMaterial = GetShellMaterial(UsesGrapeshotVisuals(), UsesRepeatExplosionVisuals());
+                _fallbackLandingDot.SetPositionAndRotation(_fallbackLandingWorldPoint, _fallbackLandingWorldRotation);
+            }
             UpdateArcVisual();
         }
+    }
+
+    private bool TryResolveManualFlightGround(out RaycastHit ground)
+    {
+        ground = default;
+        return MortarTrajectory.TryPredictManualCollision(_start, _target, _arcHeight, _travelTime,
+                   _collisionRadius, _ignoredRoot, _predictionHits, _payload, out RaycastHit hit, _manualLandingNormal)
+               && MortarPresentationSurface.TryResolveGround(hit, _ignoredRoot, _presentationSupportHits, out ground);
     }
 
     private void Update() => Tick(Time.deltaTime);
@@ -403,6 +431,8 @@ public sealed class MortarShellImpact : MonoBehaviour
         }
 
         transform.position = nextPosition;
+        if (_fallbackLandingDot != null)
+            _fallbackLandingDot.SetPositionAndRotation(_fallbackLandingWorldPoint, _fallbackLandingWorldRotation);
         if (_authoredVfx != null)
             _authoredVfx.UpdateFlight(nextPosition - previousPosition, Mathf.Clamp01(t));
         if (t >= MortarTrajectory.GetMaximumNormalizedTime(_travelTime))
@@ -623,6 +653,7 @@ public sealed class MortarShellImpact : MonoBehaviour
     private void Detonate(Vector3 explosionCenter)
     {
         _target = explosionCenter;
+        if (_fallbackLandingDot != null) _fallbackLandingDot.gameObject.SetActive(false);
         // RecordCollision resolved the marker's supporting ground. Do not replace
         // that contact with the physical hit when the shell starts its repeats.
         if (!_hasPresentationImpactSurface)
@@ -692,12 +723,9 @@ public sealed class MortarShellImpact : MonoBehaviour
 
         if (!authoredImpact)
         {
-            if (UsesGrapeshotVisuals())
-                ExplosionRadiusVfx.Spawn(explosionCenter, _explosionRadius, GrapeshotVfxColor);
-            else if (UsesRepeatExplosionVisuals())
-                ExplosionRadiusVfx.Spawn(explosionCenter, _explosionRadius, RepeatExplosionVfxColor);
-            else
-                ExplosionRadiusVfx.Spawn(explosionCenter, _explosionRadius);
+            Color? color = UsesGrapeshotVisuals() ? GrapeshotVfxColor
+                : UsesRepeatExplosionVisuals() ? RepeatExplosionVfxColor : null;
+            ExplosionRadiusVfx.SpawnImpact(explosionCenter, _explosionRadius, ExplosionRadiusVfx.ImpactStyle.Mortar, color);
         }
 
         if (_payload.RepeatExplosionCount > 1 && _authoredVfx == null)

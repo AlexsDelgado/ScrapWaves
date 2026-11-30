@@ -764,12 +764,11 @@ public class Projectile : MonoBehaviour
     {
         if (!_replaceExplosionVfx)
         {
-            if (_applyDamageAmplifierOnExplosion)
-                ExplosionRadiusVfx.Spawn(transform.position, _explosionRadius, AmplifierVfxColor);
-            else if (_useFragmentCone || _useExplosionCluster)
-                ExplosionRadiusVfx.Spawn(transform.position, _explosionRadius, FragmentVfxColor);
-            else
-                ExplosionRadiusVfx.Spawn(transform.position, _explosionRadius);
+            var presentation = _feedbackTemplate.WeaponType == WeaponType.RocketLauncher
+                ? ExplosionRadiusVfx.ImpactStyle.Rocket : ExplosionRadiusVfx.ImpactStyle.Default;
+            Color? color = _applyDamageAmplifierOnExplosion ? AmplifierVfxColor
+                : _useFragmentCone || _useExplosionCluster ? FragmentVfxColor : null;
+            ExplosionRadiusVfx.SpawnImpact(transform.position, _explosionRadius, presentation, color);
             if (_applyDamageAmplifierOnExplosion)
                 WeaponUpgradeVfx.SpawnRing(transform.position, _explosionRadius * 1.15f, AmplifierVfxColor, 0.65f, 2f, "KINETIC");
             if (_useFragmentCone)

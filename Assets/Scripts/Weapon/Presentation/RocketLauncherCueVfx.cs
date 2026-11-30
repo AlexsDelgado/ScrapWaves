@@ -19,6 +19,13 @@ public enum RocketLauncherVfxStyle
 public sealed class RocketLauncherCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxContextReceiver
 {
     private const float DamageFootprintHeightOffset = 0.02f;
+    private const float BlastExpansionSeconds = 0.18f;
+
+    internal static float BlastExpansion(float seconds)
+    {
+        float t = Mathf.Clamp01(seconds / BlastExpansionSeconds);
+        return Mathf.Lerp(0.08f, 1f, t * t * (3f - 2f * t));
+    }
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
     private static readonly int EmissionIntensityId = Shader.PropertyToID("_EmissionIntensity");
@@ -404,9 +411,8 @@ public sealed class RocketLauncherCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWe
             || (_resolvedBlastRadius > 0f && normalizedLife < 1f));
         if (!_usesResolvedBlastVolume) return;
 
-        // Damage is instantaneous. Show its full volume from the first visible frame;
-        // brightness/dissolve provide the animation instead of delayed, undersized growth.
-        Vector3 scale = _mainBlastScalePerMetre * _resolvedBlastRadius;
+        // Cosmetic only: the fired payload still applies its full radius on detonation.
+        Vector3 scale = _mainBlastScalePerMetre * (_resolvedBlastRadius * BlastExpansion(normalizedLife * _lifetime));
         Vector3 parentScale = _mainBlastRenderer.transform.parent.lossyScale;
         _mainBlastRenderer.transform.localScale = new Vector3(
             scale.x / Mathf.Max(0.000001f, Mathf.Abs(parentScale.x)),
@@ -517,6 +523,10 @@ public sealed class RocketLauncherCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWe
             Renderer renderer = _meshLayers[i];
             if (renderer == null || renderer is ParticleSystemRenderer)
                 continue;
+            // These authored rings use unrelated radii. In resolved blasts only the
+            // expanding exterior ring is visible; leave launch and targeting cues alone.
+            if (renderer.name is "Explosion Radius" or "Pressure Front" or "Cross Pressure Front")
+                renderer.forceRenderingOff = _usesResolvedBlastVolume;
             renderer.GetPropertyBlock(_propertyBlock);
             _propertyBlock.SetColor(BaseColorId, color);
             _propertyBlock.SetColor(EmissionColorId,
@@ -539,13 +549,16 @@ public sealed class RocketLauncherCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWe
         ApplyForwardMiniExplosions(normalizedLife);
         if (_damageFootprint != null)
         {
+            const float ringOpacity = 0.16f;
             _damageFootprint.enabled = _showDamageFootprint && normalizedLife < 1f;
+            _damageFootprint.transform.localScale = Vector3.one
+                * (_resolvedBlastRadius * BlastExpansion(normalizedLife * _lifetime) * 1.15f);
             Color footprintColor = color;
-            footprintColor.a *= 1f - Mathf.SmoothStep(0f, 1f, normalizedLife);
+            footprintColor.a *= ringOpacity * (1f - Mathf.SmoothStep(0f, 1f, normalizedLife));
             _damageFootprint.GetPropertyBlock(_propertyBlock);
             _propertyBlock.SetColor(BaseColorId, footprintColor);
-            _propertyBlock.SetColor(EmissionColorId, footprintColor * emission);
-            _propertyBlock.SetFloat(EmissionIntensityId, emission);
+            _propertyBlock.SetColor(EmissionColorId, footprintColor * (emission * ringOpacity));
+            _propertyBlock.SetFloat(EmissionIntensityId, emission * ringOpacity);
             _propertyBlock.SetFloat(PulseId, flashScale);
             _propertyBlock.SetFloat(DissolveId, 0f);
             _propertyBlock.SetFloat(VertexJitterId, 0f);

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
@@ -826,6 +827,36 @@ public sealed class MortarPresentationTests
         Assert.That(maximumRadius, Is.GreaterThan(1.5f), "The impact ring must extend visibly around the model footprint.");
     }
 
+    private static float ExpectedBlastExpansion(float seconds) =>
+        Mathf.Lerp(.08f, 1f, Mathf.SmoothStep(0f, 1f, seconds / .18f));
+
+    [Test]
+    public void ManualShellIndicator_ShowsOnlyThePinnedDotAndRestoresRingsForOtherShots()
+    {
+        var profile = AssetDatabase.LoadAssetAtPath<WeaponPresentationProfile>(ProfilePath);
+        var root = Object.Instantiate(profile.Mortar.ShellPrefab);
+        try
+        {
+            var marker = root.GetComponent<MortarShellVfx>();
+            var contact = new Vector3(12f, 0f, 20f);
+            marker.Configure(MortarShellVisualStyle.Base, contact, Vector3.up, 3f, .5f, 0f, true, true, dotOnly: true);
+            var layers = GetField<Renderer[]>(marker, "_indicatorRenderers");
+            var dot = GetField<Transform>(marker, "_landingCore");
+            Assert.That(layers.Where(renderer => !renderer.forceRenderingOff).Select(renderer => renderer.transform),
+                Is.EqualTo(new[] { dot }));
+            var point = marker.LandingIndicatorPosition;
+            root.transform.position = new Vector3(10, 5, 12);
+            marker.UpdateFlight(Vector3.forward, .4f);
+            Assert.That(Vector3.Distance(marker.LandingIndicatorPosition, point), Is.LessThan(.001f));
+            marker.ShowImpact(false);
+            Assert.That(marker.LandingIndicatorVisible, Is.False);
+            marker.ResetVisuals();
+            marker.Configure(MortarShellVisualStyle.Base, contact, Vector3.up, 3f, .5f, 0f, true, true);
+            Assert.That(layers.Any(renderer => renderer.transform != dot && !renderer.forceRenderingOff), Is.True);
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void AuthoredFlight_UsesResolvedCollisionRadiusAndRestoresSizeAcrossPoolReuse(bool detailed)
@@ -890,7 +921,7 @@ public sealed class MortarPresentationTests
     [TestCase(WeaponPresentationCue.MortarGrapeshotImpact)]
     [TestCase(WeaponPresentationCue.MortarMultiChargedImpact)]
     [TestCase(WeaponPresentationCue.MortarMultiChargedRepeat)]
-    public void ImpactFootprint_UsesExactResolvedRadiusThroughoutLifetimeAndPooledReuse(WeaponPresentationCue cue)
+    public void ImpactCoreAndFaintExteriorRing_ExpandTogetherOnPooledReuse(WeaponPresentationCue cue)
     {
         WeaponPresentationProfile profile = AssetDatabase.LoadAssetAtPath<WeaponPresentationProfile>(ProfilePath);
         Assert.That(profile.TryGetCueData(cue, out WeaponPresentationCueData data), Is.True);
@@ -910,6 +941,9 @@ public sealed class MortarPresentationTests
                 Assert.That(footprint, Is.Not.Null);
                 Assert.That(footprint.enabled, Is.EqualTo(radius > 0f));
                 Assert.That(Vector3.Dot(footprint.transform.up, normal), Is.GreaterThan(.999f));
+                Renderer core = GetField<Renderer>(vfx, "_impactCore");
+                Assert.That(core, Is.Not.Null);
+                Assert.That(core.enabled, Is.EqualTo(radius > 0f));
                 foreach (float age in new[] { 0f, .16f, .5f, .95f })
                 {
                     Invoke(vfx, "ApplyFrame", age);
@@ -920,9 +954,17 @@ public sealed class MortarPresentationTests
                         Vector3 offset = footprint.transform.TransformPoint(vertex) - footprint.transform.position;
                         actualRadius = Mathf.Max(actualRadius, Vector3.ProjectOnPlane(offset, normal).magnitude);
                     }
-                    Assert.That(actualRadius, Is.EqualTo(radius).Within(.001f), "The ring must neither grow past nor understate damage.");
+                    float expectedCore = radius * ExpectedBlastExpansion(age * new SerializedObject(vfx).FindProperty("_lifetime").floatValue);
                     MaterialPropertyBlock properties = new();
                     footprint.GetPropertyBlock(properties);
+                    Assert.That(properties.GetColor("_BaseColor").a, Is.LessThanOrEqualTo(.141f));
+                    float coreRadius = core.GetComponent<MeshFilter>().sharedMesh.vertices.Max(vertex =>
+                        (core.transform.TransformPoint(vertex) - core.transform.position).magnitude);
+                    Assert.That(coreRadius, Is.EqualTo(expectedCore).Within(Mathf.Max(.001f, expectedCore * .015f)));
+                    Assert.That(actualRadius, Is.EqualTo(expectedCore * 1.34f).Within(.001f));
+                    float innerEdge = footprint.GetComponent<MeshFilter>().sharedMesh.vertices.Min(vertex =>
+                        Vector3.ProjectOnPlane(footprint.transform.TransformPoint(vertex) - footprint.transform.position, normal).magnitude);
+                    Assert.That(innerEdge, Is.GreaterThan(coreRadius));
                     Assert.That(properties.GetFloat("_Dissolve"), Is.Zero);
                     Assert.That(properties.GetFloat("_VertexJitter"), Is.Zero);
                 }
@@ -954,7 +996,8 @@ public sealed class MortarPresentationTests
                 for (int i = 0; i < particles.Length; i++)
                 {
                     Assert.That(particles[i].main.scalingMode, Is.EqualTo(ParticleSystemScalingMode.Hierarchy));
-                    Assert.That(particles[i].transform.lossyScale.x, Is.EqualTo(radius * 2f).Within(.001f));
+                    float growth = ExpectedBlastExpansion(.16f * new SerializedObject(vfx).FindProperty("_lifetime").floatValue);
+                    Assert.That(particles[i].transform.lossyScale.x, Is.EqualTo(radius * 2f * growth).Within(.001f));
                     Assert.That(particles[i].main.maxParticles, Is.EqualTo(Mathf.Max(1, Mathf.RoundToInt(budgets[i] * .45f))));
                 }
                 pooled.Release();

@@ -46,6 +46,9 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
     private float _radiusScale = 1f;
     private float _explosionRadius;
     private Renderer _damageFootprint;
+    private Renderer _impactCore;
+    private float _impactCoreMeshRadius;
+    private const float PressureRingOpacity = 0.14f;
     private Vector3 _footprintBaseScale;
     private float _footprintMeshRadius;
     private bool _cached;
@@ -146,6 +149,16 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
             }
         }
         CacheDamageFootprint();
+        foreach (var renderer in _meshLayers)
+        {
+            if (renderer == null || renderer.name != "Impact Flash Core") continue;
+            Mesh mesh = renderer.GetComponent<MeshFilter>()?.sharedMesh;
+            if (mesh == null) continue;
+            _impactCore = renderer;
+            Vector3 extent = mesh.bounds.extents;
+            _impactCoreMeshRadius = Mathf.Max(extent.x, extent.y, extent.z);
+            break;
+        }
     }
 
     private void CacheDamageFootprint()
@@ -164,8 +177,7 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
                 continue;
 
             _damageFootprint = renderer;
-            // The damage boundary must not grow from 20% to 130% with the decorative
-            // response. Keep its authored pose, but remove that animated ancestor.
+            // Drive the decorative pressure ring independently of the animated parent.
             renderer.transform.SetParent(transform, true);
             _footprintBaseScale = renderer.transform.localScale;
             Mesh mesh = filter.sharedMesh;
@@ -207,20 +219,26 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
             if (renderer == null || renderer is ParticleSystemRenderer)
                 continue;
             renderer.GetPropertyBlock(_propertyBlock);
-            _propertyBlock.SetColor(BaseColorId, color);
-            _propertyBlock.SetColor(ColorId, color);
-            _propertyBlock.SetColor(EmissionColorId, color * emission);
-            _propertyBlock.SetFloat(EmissionIntensityId, emission);
+            bool footprint = renderer == _damageFootprint;
+            bool scorch = _impactCore != null && renderer.name == "Persistent Scorch Impression";
+            if (scorch) renderer.forceRenderingOff = normalized < .5f;
+            float layerStrength = footprint ? PressureRingOpacity : scorch ? .18f : 1f;
+            Color layerColor = color;
+            layerColor.a *= layerStrength;
+            _propertyBlock.SetColor(BaseColorId, layerColor);
+            _propertyBlock.SetColor(ColorId, layerColor);
+            _propertyBlock.SetColor(EmissionColorId, layerColor * (emission * layerStrength));
+            _propertyBlock.SetFloat(EmissionIntensityId, emission * layerStrength);
             _propertyBlock.SetFloat(HeatId, _heat);
             _propertyBlock.SetFloat(PulseId, barrage ? rhythmicPulse : Mathf.Lerp(1f, 0.1f, normalized));
-            bool footprint = renderer == _damageFootprint;
             _propertyBlock.SetFloat(DissolveId, footprint ? 0f : dissolve);
-            if (footprint)
+            if (footprint || renderer == _impactCore)
                 _propertyBlock.SetFloat(VertexJitterId, 0f);
             renderer.SetPropertyBlock(_propertyBlock);
         }
 
-        float lifeScale = Mathf.Max(0f, _scaleOverLife.Evaluate(normalized));
+        float growth = RocketLauncherCueVfx.BlastExpansion(normalized * _lifetime);
+        float lifeScale = _impactCore != null ? growth : Mathf.Max(0f, _scaleOverLife.Evaluate(normalized));
         for (int i = 0; i < _animatedRoots.Length; i++)
         {
             if (_animatedRoots[i] == null)
@@ -228,10 +246,23 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
             float radius = _style == MortarCueStyle.Launch ? 1f : _radiusScale;
             _animatedRoots[i].localScale = _baseScales[i] * lifeScale * radius;
         }
-        ApplyDamageFootprint();
+        ApplyDamageFootprint(growth);
+        if (_impactCore != null)
+        {
+            _impactCore.enabled = _explosionRadius > 0f && _impactCoreMeshRadius > 0f;
+            if (_impactCore.enabled)
+            {
+                float size = _explosionRadius * growth / _impactCoreMeshRadius;
+                Transform core = _impactCore.transform;
+                Vector3 parentScale = core.parent.lossyScale;
+                core.localScale = new Vector3(size / Mathf.Max(1e-6f, Mathf.Abs(parentScale.x)),
+                    size / Mathf.Max(1e-6f, Mathf.Abs(parentScale.y)),
+                    size / Mathf.Max(1e-6f, Mathf.Abs(parentScale.z)));
+            }
+        }
     }
 
-    private void ApplyDamageFootprint()
+    private void ApplyDamageFootprint(float growth)
     {
         if (_damageFootprint == null)
             return;
@@ -240,7 +271,8 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
         if (!visible)
             return;
 
-        float scale = _explosionRadius / _footprintMeshRadius;
+        // The authored ring's inner edge is 78% of its outer radius; keep it outside the visible core.
+        float scale = _explosionRadius * growth * 1.34f / _footprintMeshRadius;
         Vector3 parentScale = transform.lossyScale;
         _damageFootprint.transform.localScale = Vector3.Scale(_footprintBaseScale,
             new Vector3(scale / Mathf.Max(0.000001f, Mathf.Abs(parentScale.x)), 1f,

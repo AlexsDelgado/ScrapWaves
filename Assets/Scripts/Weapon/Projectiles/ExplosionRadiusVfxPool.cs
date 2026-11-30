@@ -43,7 +43,7 @@ public class ExplosionRadiusVfxPool : MonoBehaviour
         return TrySpawn(position, radius, DefaultColor, duration);
     }
 
-    public static bool TrySpawn(Vector3 position, float radius, Color color, float duration = 0.42f)
+    public static bool TrySpawn(Vector3 position, float radius, Color color, float duration = 0.42f, ExplosionRadiusVfx.ImpactStyle style = ExplosionRadiusVfx.ImpactStyle.Default)
     {
         if (radius <= 0f)
             return false;
@@ -51,14 +51,14 @@ public class ExplosionRadiusVfxPool : MonoBehaviour
         if (s_Instance == null)
             s_Instance = FindAnyObjectByType<ExplosionRadiusVfxPool>();
 
-        if (s_Instance != null && s_Instance.TrySpawnInternal(position, radius, duration, color))
+        if (s_Instance != null && s_Instance.TrySpawnInternal(position, radius, duration, color, style))
             return true;
 
-        ExplosionRadiusVfx.SpawnRuntime(position, radius, duration, color);
+        ExplosionRadiusVfx.SpawnRuntime(position, radius, duration, color, style);
         return true;
     }
 
-    private bool TrySpawnInternal(Vector3 position, float radius, float duration, Color color)
+    private bool TrySpawnInternal(Vector3 position, float radius, float duration, Color color, ExplosionRadiusVfx.ImpactStyle style)
     {
         ExplosionRadiusVfx vfx;
         if (_inactive.Count > 0)
@@ -68,7 +68,7 @@ public class ExplosionRadiusVfxPool : MonoBehaviour
         else
             return false;
 
-        vfx.ActivateFromPool(position, radius, duration, color, this);
+        vfx.ActivateFromPool(position, radius, duration, color, this, style);
         EnemyPoolProfiler.RegisterPoolGet();
         return true;
     }

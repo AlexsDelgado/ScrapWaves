@@ -160,11 +160,10 @@ internal sealed class FlamethrowerRadialBurst : IDisposable
         _emission = baseEmission * context.HeatEmissionMultiplier;
         _flash = context.ReducedFlash ? Mathf.Max(.18f, context.ReducedFlashIntensity) : 1f;
         _cold = style == FlamethrowerCueStyle.NitrogenActiveBurst;
-        _outer = _cold ? primary : _settings.FireOuterColor;
-        _hot = _cold ? core : _settings.FireHotColor;
+        bool fuel = style == FlamethrowerCueStyle.JellifiedActiveBurst;
+        _outer = _cold || fuel ? primary : _settings.FireOuterColor;
+        _hot = _cold || fuel ? core : _settings.FireHotColor;
         if (context.ReducedFlash) _hot = Color.Lerp(_hot, context.ReducedFlashColor, .35f);
-        // Fuel keeps its existing persistent puddle cue; this one-shot ignition still reads as fire.
-        if (style == FlamethrowerCueStyle.JellifiedActiveBurst) _outer = Color.Lerp(_outer, primary, _settings.FuelTintFraction);
         float budget = context.Quality == GameFeelQualityLevel.Low ? .4f : context.Quality == GameFeelQualityLevel.Medium ? .7f : 1f;
         _tongues = Mathf.Max(4, Mathf.RoundToInt(_settings.FlameTongues * budget));
         _flameInstanceCount = Mathf.Clamp(Mathf.RoundToInt(_settings.FlameInstances * budget), 0, MaximumFlameInstances);

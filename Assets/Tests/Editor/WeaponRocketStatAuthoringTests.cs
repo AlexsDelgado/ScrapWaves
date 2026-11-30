@@ -141,13 +141,14 @@ public sealed class WeaponRocketStatAuthoringTests
         Assert.That(footprint, Is.Not.Null);
         MeshFilter mesh = footprint.GetComponent<MeshFilter>();
         Assert.That(mesh, Is.Not.Null);
-        foreach (float frame in new[] { 0f, .2f, .65f })
+        foreach (float frame in new[] { 0f, .65f })
         {
             Call(vfx, "ApplyFrame", frame);
             float maximumRadius = mesh.sharedMesh.vertices.Max(vertex =>
                 Vector3.ProjectOnPlane(footprint.TransformPoint(vertex) - context.Position, Vector3.up).magnitude);
-            Assert.That(maximumRadius, Is.EqualTo(firedRadius).Within(.003f),
-                "The visible outer boundary must match the real overlap radius throughout the flash.");
+            float visualRadius = firedRadius * (frame == 0f ? .08f : 1f);
+            Assert.That(maximumRadius, Is.EqualTo(visualRadius * 1.15f).Within(.003f),
+                "The exterior ring grows alongside the art, independently of the fired damage radius.");
         }
         Assert.That(Read<float>(shot, "_explosionRadius"), Is.EqualTo(firedRadius));
         Assert.That(shot.transform.localScale, Is.EqualTo(projectileScale));

@@ -55,6 +55,7 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
     private float _spin;
     private float _heat;
     private bool _showLanding;
+    private bool _dotOnly;
     private bool _repeatCountdown;
     private bool _cached;
     private Color _styleColor;
@@ -86,7 +87,7 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
         bool detailed,
         bool showLanding,
         Transform ignoredRoot = null,
-        float collisionRadius = 0.18f)
+        float collisionRadius = 0.18f, bool dotOnly = false)
     {
         CacheLayers();
         _target = target;
@@ -94,6 +95,7 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
         _travelTime = Mathf.Max(0.05f, travelTime);
         _heat = Mathf.Clamp01(normalizedHeat);
         _showLanding = showLanding;
+        _dotOnly = dotOnly;
         _hasGroundContact = showLanding;
         _ignoredRoot = ignoredRoot;
         _groundGeometryDirty = true;
@@ -243,6 +245,7 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
     {
         CacheLayers();
         _showLanding = false;
+        _dotOnly = false;
         _repeatCountdown = false;
         _hasGroundContact = false;
         _ignoredRoot = null;
@@ -389,7 +392,11 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
             _propertyBlock.SetFloat(HeatId, _heat);
             _propertyBlock.SetFloat(PulseId, Mathf.Clamp01(emission / 3f));
             _propertyBlock.SetFloat(DissolveId, 0f);
-            if (groundIndicator) _propertyBlock.SetFloat(_vertexJitterId, 0f);
+            if (groundIndicator)
+            {
+                _propertyBlock.SetFloat(_vertexJitterId, 0f);
+                renderer.forceRenderingOff = _dotOnly && _landingCore != null && renderer.transform != _landingCore;
+            }
             renderer.SetPropertyBlock(_propertyBlock);
         }
     }

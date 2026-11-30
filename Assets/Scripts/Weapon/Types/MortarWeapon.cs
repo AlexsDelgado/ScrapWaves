@@ -88,6 +88,23 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
 
     private const int ActiveShellPlacementAttempts = 4;
     private bool _presentationPoolPrepared;
+    private readonly System.Collections.Generic.List<MortarShellImpact> _manualFlights = new(4);
+
+    public bool HasManualShellInFlight
+    {
+        get
+        {
+            PruneManualFlights();
+            return _manualFlights.Count != 0;
+        }
+    }
+
+    private void PruneManualFlights()
+    {
+        for (int i = _manualFlights.Count - 1; i >= 0; i--)
+            if (_manualFlights[i] == null || !_manualFlights[i].IsManualFlightFor(Runtime))
+                _manualFlights.RemoveAt(i);
+    }
     private readonly RaycastHit[] _barragePredictionHits = new RaycastHit[32];
     private readonly RaycastHit[] _presentationSupportHits = new RaycastHit[16];
     private readonly RaycastHit[] _manualAimHits = new RaycastHit[32];
@@ -515,6 +532,12 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
             completesSequenceContributor: sequenceId != 0,
             manualTargeting: mode == WeaponFeedbackMode.Manual,
             manualLandingNormal: manualLandingNormal);
+
+        if (shell != null && mode == WeaponFeedbackMode.Manual)
+        {
+            PruneManualFlights();
+            if (!_manualFlights.Contains(shell)) _manualFlights.Add(shell);
+        }
 
         if (shell == null && sequenceId != 0)
         {

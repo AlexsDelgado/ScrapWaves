@@ -93,7 +93,7 @@ public sealed class RocketLauncherPresentationTests
     [TestCase(1f, GameFeelQualityLevel.Low, true)]
     [TestCase(4f, GameFeelQualityLevel.Low, true)]
     [TestCase(8f, GameFeelQualityLevel.Low, true)]
-    public void ProductionRocketMainBlast_FillsCapturedDamageSphereWithoutRingOrParticles(
+    public void ProductionRocketMainBlast_ExpandsToCapturedDamageSphereWithoutRingOrParticles(
         float radius, GameFeelQualityLevel quality, bool reducedFlash)
     {
         WeaponPresentationProfile profile = AssetDatabase.LoadAssetAtPath<WeaponPresentationProfile>(ProfilePath);
@@ -118,7 +118,8 @@ public sealed class RocketLauncherPresentationTests
                 Assert.That(core.GetComponent<Renderer>().sharedMaterial,
                     Is.SameAs(authoredCore.GetComponent<Renderer>().sharedMaterial));
 
-                foreach (float age in new[] { 0f, 0.08f, 0.2f, 0.45f })
+                float lifetime = new SerializedObject(vfx).FindProperty("_lifetime").floatValue;
+                foreach (float age in new[] { 0f, 0.06f / lifetime, 0.18f / lifetime, 0.65f })
                 {
                     typeof(RocketLauncherCueVfx).GetMethod("ApplyFrame", BindingFlags.Instance | BindingFlags.NonPublic)
                         .Invoke(vfx, new object[] { age });
@@ -126,7 +127,9 @@ public sealed class RocketLauncherPresentationTests
                     instance.transform.Find("Resolved Damage Footprint").GetComponent<Renderer>().enabled = false;
                     foreach (ParticleSystem particles in instance.GetComponentsInChildren<ParticleSystem>(true))
                         particles.GetComponent<Renderer>().enabled = false;
-                    AssertMainBlast(instance, radius);
+                    float seconds = age * lifetime;
+                    float ratio = seconds < .001f ? .08f : seconds < .1f ? .3185185f : 1f;
+                    AssertMainBlast(instance, radius * ratio);
                 }
 
                 Transform fragments = instance.transform.Find("Forward Mini Explosions");
@@ -160,6 +163,9 @@ public sealed class RocketLauncherPresentationTests
                     new Vector3(1f, 1f, 0.5f), explosionRadius: radius);
                 Assert.That(pool.TryPlay(in context, 0f, false, out PooledWeaponVfx current), Is.True);
                 if (previous != null) Assert.That(current, Is.SameAs(previous));
+                AssertMainBlast(current.gameObject, radius * .08f);
+                typeof(RocketLauncherCueVfx).GetMethod("ApplyFrame", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(current.GetComponent<RocketLauncherCueVfx>(), new object[] { .6f });
                 AssertMainBlast(current.gameObject, radius);
                 pool.Release(current);
                 previous = current;
@@ -197,10 +203,10 @@ public sealed class RocketLauncherPresentationTests
                     instance.transform.forward, explosionRadius: radius, quality: quality,
                     fragmentConeRange: 7.5f, fragmentConeAngle: 30f);
                 vfx.ApplyContext(in context);
-                AssertFootprint(instance, radius);
+                AssertFootprint(instance, radius * .08f * 1.15f);
                 typeof(RocketLauncherCueVfx).GetMethod("ApplyFrame", BindingFlags.Instance | BindingFlags.NonPublic)
                     .Invoke(vfx, new object[] { 0.6f });
-                AssertFootprint(instance, radius);
+                AssertFootprint(instance, radius * 1.15f);
 
                 Transform fragmentRoot = instance.transform.Find("Forward Mini Explosions");
                 if (fragmentRoot != null)
@@ -294,7 +300,7 @@ public sealed class RocketLauncherPresentationTests
                     explosionRadius: 0.5f, quality: GameFeelQualityLevel.High);
                 Assert.That(pool.TryPlay(in small, 1f, false, out PooledWeaponVfx second), Is.True);
                 Assert.That(second, Is.SameAs(first));
-                AssertFootprint(second.gameObject, 0.5f);
+                AssertFootprint(second.gameObject, 0.5f * .08f * 1.15f);
                 ParticleSystem[] authored = production.VfxPrefab.GetComponentsInChildren<ParticleSystem>(true);
                 ParticleSystem[] reused = second.GetComponentsInChildren<ParticleSystem>(true);
                 for (int i = 0; i < authored.Length; i++)
@@ -317,7 +323,7 @@ public sealed class RocketLauncherPresentationTests
                     Assert.That(Vector3.Distance(reusedRoot.localScale, authoredRoot.localScale * expectedScale),
                         Is.LessThan(0.0001f), "Validation/pool reuse must not recapture an animated scale as authored.");
                 }
-                AssertMainBlast(second.gameObject, 0.5f);
+                AssertMainBlast(second.gameObject, 0.5f * .08f);
             }
             finally
             {
@@ -351,12 +357,40 @@ public sealed class RocketLauncherPresentationTests
         }
     }
 
+    [Test]
+    public void FallbackImpactStyles_ResetOnReuse_AndGrowFaintExteriorRings()
+    {
+        GameObject root = new("Fallback impact test");
+        try
+        {
+            var effect = root.AddComponent<ExplosionRadiusVfx>();
+            effect.ActivateFromPool(Vector3.zero, 6f, .42f, Color.white, null, ExplosionRadiusVfx.ImpactStyle.Rocket);
+            var edge = root.transform.Find("Explosion Radius").GetComponent<LineRenderer>();
+            var wave = root.transform.Find("Explosion Shockwave").GetComponent<LineRenderer>();
+            Assert.That(edge.enabled, Is.True);
+            Assert.That(wave.GetPosition(0).x, Is.EqualTo(6f * .08f).Within(.001f));
+            typeof(ExplosionRadiusVfx).GetMethod("UpdateRings", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(effect, new object[] { .2f / .42f });
+            Assert.That(edge.enabled, Is.True);
+            Assert.That(wave.GetPosition(0).x, Is.EqualTo(6f).Within(.001f));
+
+            effect.ActivateFromPool(Vector3.zero, 2f, .42f, Color.white, null, ExplosionRadiusVfx.ImpactStyle.Mortar);
+            Assert.That(edge.enabled, Is.True);
+            Assert.That(edge.startColor.a, Is.EqualTo(.16f).Within(.005f));
+            Assert.That(edge.GetPosition(0).x, Is.EqualTo(2f * .08f * 1.18f).Within(.001f));
+            effect.ActivateFromPool(Vector3.zero, 4f, .42f, Color.white, null);
+            Assert.That(edge.startColor.a, Is.EqualTo(.7f).Within(.005f));
+            Assert.That(edge.GetPosition(0).x, Is.EqualTo(4f).Within(.001f));
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
     private static void AssertFootprint(GameObject instance, float radius)
     {
         Transform footprint = instance.transform.Find("Resolved Damage Footprint");
         Assert.That(footprint, Is.Not.Null);
         MeshRenderer renderer = footprint.GetComponent<MeshRenderer>();
-        Assert.That(renderer.enabled, Is.EqualTo(radius > 0f), "Zero radius must not present a fake damage footprint.");
+        Assert.That(renderer.enabled, Is.EqualTo(radius > 0f), "The expanding ring is visible only for a positive radius.");
         Assert.That(footprint.position.y - instance.transform.position.y, Is.EqualTo(0.02f).Within(0.0001f),
             "The anti-flicker offset must remain a constant world distance, including pooled reuse.");
         if (radius <= 0f) return;
@@ -639,6 +673,15 @@ public sealed class RocketLauncherPresentationTests
     [Test]
     public void AuthoredRocketExplosion_EmitsImpactDamageAndKineticStatusAtDetonation()
     {
+        // EditMode does not run the challenge tracker's gameplay bootstrap.
+        var trackerProperty = typeof(ChallengeProgressTracker).GetProperty(nameof(ChallengeProgressTracker.Instance));
+        var previousTracker = ChallengeProgressTracker.Instance;
+        GameObject trackerOwner = null;
+        if (previousTracker == null)
+        {
+            trackerOwner = new GameObject("Rocket feedback test tracker");
+            trackerProperty.SetValue(null, trackerOwner.AddComponent<ChallengeProgressTracker>());
+        }
         GameObject projectileObject = new("Semantic Rocket");
         GameObject target = GameObject.CreatePrimitive(PrimitiveType.Capsule);
         try
@@ -684,6 +727,11 @@ public sealed class RocketLauncherPresentationTests
         {
             Object.DestroyImmediate(projectileObject);
             Object.DestroyImmediate(target);
+            if (trackerOwner != null)
+            {
+                trackerProperty.SetValue(null, previousTracker);
+                Object.DestroyImmediate(trackerOwner);
+            }
         }
     }
 

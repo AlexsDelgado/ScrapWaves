@@ -88,6 +88,11 @@ public sealed class FlamethrowerCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeap
             cue._primaryColor = new Color(.12f, .68f, 1f, .9f);
             cue._coreColor = new Color(.7f, .95f, 1f, 1f);
         }
+        else if (style == FlamethrowerCueStyle.JellifiedActiveBurst)
+        {
+            cue._primaryColor = new Color(.03f, .24f, .045f, .86f);
+            cue._coreColor = new Color(.67f, .9f, .1f, .95f);
+        }
         cue.ApplyContext(in context);
         return cue;
     }

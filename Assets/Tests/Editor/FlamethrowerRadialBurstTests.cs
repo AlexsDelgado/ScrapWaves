@@ -22,12 +22,12 @@ public sealed class FlamethrowerRadialBurstTests
     T Track<T>(T item) where T:Object { _cleanup.Add(item); return item; }
     static void Set(object target,string field,object value) => target.GetType().GetField(field,BindingFlags.NonPublic|BindingFlags.Instance).SetValue(target,value);
 
-    [TestCase(WeaponUpgradePath.None,1f,6f)]
-    [TestCase(WeaponUpgradePath.None,1.75f,10.5f)]
-    [TestCase(WeaponUpgradePath.PathA,1f,7.2f)]
-    [TestCase(WeaponUpgradePath.PathA,1.5f,10.8f)]
-    [TestCase(WeaponUpgradePath.PathB,1f,5.4f)]
-    [TestCase(WeaponUpgradePath.PathB,2f,10.8f)]
+    [TestCase(WeaponUpgradePath.None,1f,8f)]
+    [TestCase(WeaponUpgradePath.None,1.75f,14f)]
+    [TestCase(WeaponUpgradePath.PathA,1f,15.5f)]
+    [TestCase(WeaponUpgradePath.PathA,1.5f,23.25f)]
+    [TestCase(WeaponUpgradePath.PathB,1f,15.5f)]
+    [TestCase(WeaponUpgradePath.PathB,2f,31f)]
     public void ActualQFeedback_PresentationMatchesDamageRadiusAndCenter(WeaponUpgradePath path,float area,float expectedRadius)
     {
         var owner=Track(new GameObject("Q radius owner")); owner.transform.position=new Vector3(17f,3f,-11f);
@@ -65,6 +65,18 @@ public sealed class FlamethrowerRadialBurstTests
         var pooled=Create(cue.VfxPrefab); pooled.Play(in context,cue.Duration,0f,false);
         var vfx=pooled.GetComponent<FlamethrowerCueVfx>();
         Assert.That(vfx.ActiveMaximumRadius,Is.EqualTo(expectedRadius).Within(.0001f));
+        if (path == WeaponUpgradePath.PathA)
+        {
+            Assert.That(cue.Cue, Is.EqualTo(WeaponPresentationCue.FlamethrowerJellifiedActive));
+            const BindingFlags fields = BindingFlags.NonPublic | BindingFlags.Instance;
+            var radial = typeof(FlamethrowerCueVfx).GetField("_activeBurst", fields).GetValue(vfx);
+            foreach (string colorField in new[] { "_outer", "_hot" })
+            {
+                var tone = (Color)radial.GetType().GetField(colorField, fields).GetValue(radial);
+                Assert.That(tone.g, Is.GreaterThan(tone.r), "Path A uses the green fuel palette for its outer and hot colors.");
+                Assert.That(tone.g, Is.GreaterThan(tone.b));
+            }
+        }
         Assert.That(vfx.ActiveDamageRadius,Is.Zero);
         Assert.That(pooled.transform.position,Is.EqualTo(owner.transform.position));
         // The front starts at the origin and remains horizontal even when the aim is pitched.

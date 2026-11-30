@@ -518,6 +518,12 @@ public class ReticleHud : MonoBehaviour
 
     private void UpdateMortarMarker(WeaponInstance runtime, IMortarReticleStatus mortar)
     {
+        // While a fired shell owns its pinned landing dot, don't draw a second, moving aim ring.
+        if (mortar.HasManualShellInFlight)
+        {
+            SetMortarMarkerVisible(false);
+            return;
+        }
         EnsureAuthoredMortarMarker(runtime);
         // Resolve from the current wearable muzzle every frame, just like manual fire.
         AimSolution aim = ResolveAimSolution();
@@ -548,12 +554,10 @@ public class ReticleHud : MonoBehaviour
         _mortarMarkerRoot.transform.position = markerPosition;
         _mortarCenterDot.position = markerPosition;
 
+        if (_mortarLandingRing != null) _mortarLandingRing.enabled = true;
+        if (_mortarBlastRing != null) _mortarBlastRing.enabled = true;
         UpdateWorldRing(_mortarLandingRing, markerPosition, normal, _mortarLandingRingRadius);
-        UpdateWorldRing(
-            _mortarBlastRing,
-            markerPosition,
-            normal,
-            Mathf.Max(0f, mortar.ManualFootprintRadius));
+        UpdateWorldRing(_mortarBlastRing, markerPosition, normal, Mathf.Max(0f, mortar.ManualFootprintRadius));
         SetMortarMarkerVisible(true);
     }
 

@@ -217,6 +217,9 @@ public sealed class MortarLandingIndicatorVfx : MonoBehaviour, IWeaponVfxPrewarm
             Renderer renderer = _renderers[i];
             if (renderer == null)
                 continue;
+            // This is the pre-fire marker. The shell owns the separate dot-only state.
+            renderer.forceRenderingOff = false;
+            renderer.enabled = true;
             renderer.GetPropertyBlock(_propertyBlock);
             _propertyBlock.SetColor(BaseColorId, color);
             _propertyBlock.SetColor(ColorId, color);

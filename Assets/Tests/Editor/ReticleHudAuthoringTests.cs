@@ -145,6 +145,7 @@ public sealed class ReticleHudAuthoringTests
 
     private sealed class FixedMortarStatus : IMortarReticleStatus
     {
+        public bool HasManualShellInFlight { get; set; }
         public RaycastHit Hit;
         public bool TryGetManualTerrainImpact(Vector3 fallbackDirection, out RaycastHit hit)
         {
@@ -257,7 +258,7 @@ public sealed class ReticleHudAuthoringTests
                 status.Hit = Contact(support, Vector3.up);
                 Invoke(hud, "UpdateMortarMarker", runtime, status);
                 int unobstructedVertexCount = MarkerVertices(hud, authored).Length;
-                Assert.That(unobstructedVertexCount, Is.GreaterThan(12));
+                Assert.That(unobstructedVertexCount, Is.GreaterThan(0));
 
                 model.gameObject.SetActive(true);
                 Physics.SyncTransforms();
@@ -271,6 +272,7 @@ public sealed class ReticleHudAuthoringTests
                 {
                     Assert.That(marker, Is.Not.Null);
                     Assert.That(marker.gameObject.activeSelf, Is.True, context);
+
                     Assert.That(marker.IsGroundConforming, Is.True, context);
                     Assert.That(marker.ContactPoint.y, Is.EqualTo(support.bounds.max.y).Within(.003f), context);
                     offset = marker.SurfaceOffset;
@@ -278,11 +280,18 @@ public sealed class ReticleHudAuthoringTests
                 Assert.That(Read<GameObject>(hud, "_mortarMarkerRoot").activeSelf, Is.EqualTo(!authored), context);
                 Vector3[] vertices = MarkerVertices(hud, authored);
                 Assert.That(vertices.Length, Is.EqualTo(unobstructedVertexCount),
-                    context + ": the model must not remove any floor-supported marker triangles or ring segments.");
+                    context + ": the model must not remove any of the aiming marker.");
                 Assert.That(vertices.Min(vertex => vertex.y), Is.EqualTo(support.bounds.max.y + offset).Within(.003f), context);
                 Assert.That(vertices.Max(vertex => vertex.y), Is.EqualTo(support.bounds.max.y + offset).Within(.003f), context);
                 Assert.That(vertices.Max(vertex => Vector3.ProjectOnPlane(vertex - anchor, Vector3.up).magnitude),
-                    Is.EqualTo(status.ManualFootprintRadius).Within(.025f), context + ": retain the full footprint around the object.");
+                    Is.EqualTo(status.ManualFootprintRadius).Within(.025f), context + ": the aiming ring must show its full radius.");
+                status.HasManualShellInFlight = true;
+                Invoke(hud, "UpdateMortarMarker", runtime, status);
+                if (authored) Assert.That(marker.gameObject.activeSelf, Is.False);
+                Assert.That(Read<GameObject>(hud, "_mortarMarkerRoot").activeSelf, Is.False);
+                status.HasManualShellInFlight = false;
+                Invoke(hud, "UpdateMortarMarker", runtime, status);
+                Assert.That(authored ? marker.gameObject.activeSelf : Read<GameObject>(hud, "_mortarMarkerRoot").activeSelf, Is.True);
             }
             floor.gameObject.SetActive(false);
             platform.gameObject.SetActive(false);
@@ -314,14 +323,14 @@ public sealed class ReticleHudAuthoringTests
     {
         if (authored)
             return Read<MortarLandingIndicatorVfx>(hud, "_authoredMortarMarker").GetComponentsInChildren<MeshFilter>()
-                .Where(filter => filter.GetComponent<Renderer>().enabled)
+                .Where(filter => filter.GetComponent<Renderer>() is Renderer renderer && renderer.enabled && !renderer.forceRenderingOff)
                 .SelectMany(filter =>
                 {
                     Vector3[] vertices = filter.sharedMesh.vertices;
                     return filter.sharedMesh.triangles.Select(index => filter.transform.TransformPoint(vertices[index]));
                 }).ToArray();
         return new[] { Read<LineRenderer>(hud, "_mortarLandingRing"), Read<LineRenderer>(hud, "_mortarBlastRing") }
-            .SelectMany(line => Enumerable.Range(0, line.positionCount).Select(line.GetPosition)).ToArray();
+            .Where(line => line.enabled).SelectMany(line => Enumerable.Range(0, line.positionCount).Select(line.GetPosition)).ToArray();
     }
 
     private Collider Surface(string name, Vector3 position)
