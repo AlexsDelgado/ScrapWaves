@@ -55,7 +55,7 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
     private float _spin;
     private float _heat;
     private bool _showLanding;
-    private bool _dotOnly;
+    private bool _dotOnly, _barrageDot;
     private bool _repeatCountdown;
     private bool _cached;
     private Color _styleColor;
@@ -87,7 +87,7 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
         bool detailed,
         bool showLanding,
         Transform ignoredRoot = null,
-        float collisionRadius = 0.18f, bool dotOnly = false)
+        float collisionRadius = 0.18f, bool dotOnly = false, bool barrageDot = false)
     {
         CacheLayers();
         _target = target;
@@ -96,6 +96,7 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
         _heat = Mathf.Clamp01(normalizedHeat);
         _showLanding = showLanding;
         _dotOnly = dotOnly;
+        _barrageDot = barrageDot;
         _hasGroundContact = showLanding;
         _ignoredRoot = ignoredRoot;
         _groundGeometryDirty = true;
@@ -246,6 +247,7 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
         CacheLayers();
         _showLanding = false;
         _dotOnly = false;
+        _barrageDot = false;
         _repeatCountdown = false;
         _hasGroundContact = false;
         _ignoredRoot = null;
@@ -395,7 +397,8 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
             if (groundIndicator)
             {
                 _propertyBlock.SetFloat(_vertexJitterId, 0f);
-                renderer.forceRenderingOff = _dotOnly && _landingCore != null && renderer.transform != _landingCore;
+                renderer.forceRenderingOff = _dotOnly && !(_barrageDot && _repeatCountdown)
+                    && _landingCore != null && renderer.transform != _landingCore;
             }
             renderer.SetPropertyBlock(_propertyBlock);
         }
@@ -407,6 +410,10 @@ public sealed class MortarShellVfx : MonoBehaviour, IWeaponVfxPrewarm
             return;
         _landingRoot.transform.position = _target + _impactNormal * _surfaceOffset;
         _landingRoot.transform.rotation = Quaternion.FromToRotation(Vector3.up, _impactNormal);
+        // Q can drop hundreds of shells. Only its core renders during flight;
+        // keep it anchored without conforming hidden ring meshes every frame.
+        if (_barrageDot && !_repeatCountdown)
+            return;
         if (!_groundGeometryDirty && _lastGroundRefreshFrame == Time.frameCount)
             return;
         _groundConformer ??= new MortarGroundConformer(_indicatorRenderers, _blastRadiusRing);

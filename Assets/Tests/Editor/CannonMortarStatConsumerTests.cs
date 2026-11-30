@@ -263,7 +263,7 @@ public class CannonMortarStatConsumerTests
         Set(f.Row, "AbilityAmmoCost", F(cost));
         Assert.That(WeaponMath.GetActiveAbilityAmmoCost(f.Runtime), Is.EqualTo(cost));
         Assert.That(Diagnostic(f, "Active Ability", "Ammo / action"), Is.EqualTo(cost.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)));
-        f.Weapon.UseActiveAbility(Vector3.forward);
+        if (type == WeaponType.Mortar) UseMortarQFromClearMuzzle(f); else f.Weapon.UseActiveAbility(Vector3.forward);
         Assert.That(f.Runtime.CurrentAmmo, Is.EqualTo(1000f - cost));
         Set(f.Row, "AbilityAmmoCost", default(WeaponOptionalFloat));
         float inherited = type == WeaponType.AutomaticCannon && path == WeaponUpgradePath.PathA ? 80f : 20f;
@@ -296,13 +296,13 @@ public class CannonMortarStatConsumerTests
         f.Row.Mortar.ActiveShellCount = I(count);
         f.Row.Mortar.BarrageRadiusMeters = F(2.5f);
         f.Row.Ability.ExplosionRadiusMeters = F(0.6f);
-        f.Weapon.UseActiveAbility(Vector3.forward);
+        UseMortarQFromClearMuzzle(f);
         MortarShellImpact[] shells = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None);
         Assert.That(shells.Length, Is.EqualTo(expected));
         foreach (MortarShellImpact shell in shells)
         {
             Vector3 point = Field<Vector3>(shell, "_target");
-            Assert.That(new Vector2(point.x, point.z - f.Data.BaseRange).magnitude, Is.LessThanOrEqualTo(2.501f));
+            Assert.That(new Vector2(point.x, point.z - f.Data.Mortar.MortarManualLevelRange).magnitude, Is.LessThanOrEqualTo(2.501f));
             Assert.That(Field<float>(shell, "_explosionRadius"), Is.EqualTo(0.6f));
         }
         Assert.That(f.Runtime.AbilityCooldownTimer, Is.GreaterThan(0f));
@@ -315,7 +315,7 @@ public class CannonMortarStatConsumerTests
         Floor(); f.Runtime.State = WeaponState.Manual;
         f.Row.Mortar.GrapeshotAbilityProjectilesPerSecond = F(rate);
         f.Row.Mortar.GrapeshotAbilityDurationSeconds = F(duration);
-        f.Weapon.UseActiveAbility(Vector3.forward);
+        UseMortarQFromClearMuzzle(f);
         MortarShellImpact[] shells = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None);
         Assert.That(shells.Length, Is.EqualTo(expected));
         float[] arrivals = shells.Select(s => Field<float>(s, "_travelTime")).OrderBy(v => v).ToArray();
@@ -464,7 +464,7 @@ public class CannonMortarStatConsumerTests
         Assert.That(guides.Single(g => g.Mode == WeaponStatMode.Automatic && g.Anchor == WeaponGeometryAnchor.Muzzle).RadiusMeters, Is.EqualTo(8f));
         Assert.That(guides.Single(g => g.Mode == WeaponStatMode.Ability && g.Purpose == WeaponGeometryPurpose.Targeting).RadiusMeters, Is.EqualTo(4f));
         Assert.That(guides.Single(g => g.Mode == WeaponStatMode.Ability && g.Purpose == WeaponGeometryPurpose.Explosion).RadiusMeters, Is.EqualTo(0.5f));
-        Assert.That(guides.Where(g => g.Mode == WeaponStatMode.Ability).All(g => g.ForwardOffsetMeters == f.Data.BaseRange), Is.True);
+        Assert.That(guides.Where(g => g.Mode == WeaponStatMode.Ability).All(g => g.ForwardOffsetMeters == f.Data.Mortar.MortarManualLevelRange), Is.True);
     }
 
     [TestCase(-20f, 5f)] [TestCase(0f, 18f)] [TestCase(7.5f, 22f)]
@@ -712,7 +712,7 @@ public class CannonMortarStatConsumerTests
         f.Row.Mortar.GrapeshotAbilityDurationSeconds = F(2f);
         f.Row.Mortar.GrapeshotAbilityHeatProjectilesPerSecond = F(5f);
         f.Row.Mortar.GrapeshotPelletCount = I(1);
-        f.Weapon.UseActiveAbility(Vector3.forward);
+        UseMortarQFromClearMuzzle(f);
         Assert.That(LaunchCount(f), Is.EqualTo(10));
         DestroyTransient<MortarShellImpact>();
         MortarShellImpact parent = EmitMortar(f, WeaponStatMode.Manual, Vector3.forward * 4f);
@@ -818,11 +818,104 @@ public class CannonMortarStatConsumerTests
         f.Row.Mortar.ActiveShellCount = I(2);
         f.Row.Mortar.AbilityHeatShellBonus = F(bonus);
         f.Row.Mortar.BarrageRadiusMeters = F(0f);
-        f.Weapon.UseActiveAbility(Vector3.forward);
+        UseMortarQFromClearMuzzle(f);
         Assert.That(LaunchCount(f), Is.EqualTo(expected));
         DestroyTransient<MortarShellImpact>();
         f.Weapon.TickManual(0f, Vector3.forward, true);
         Assert.That(LaunchCount(f), Is.EqualTo(1), "The Q heat count cannot multiply an ordinary manual action.");
+    }
+
+    [TestCase(WeaponUpgradePath.None, -12f, 0f)]
+    [TestCase(WeaponUpgradePath.PathA, 5f, 12f)]
+    [TestCase(WeaponUpgradePath.PathB, 0f, 0f)]
+    public void MortarQ_LocksTargeterGroundAndBoundsDetailedImpacts(
+        WeaponUpgradePath path, float pitch, float slope)
+    {
+        Fixture f = Create(WeaponType.Mortar, path == WeaponUpgradePath.None ? 1 : 6, path);
+        f.AimCamera.transform.rotation = Quaternion.Euler(-pitch, 90f, 0f);
+        Field<Transform>(f.Weapon, "Owner").position = Vector3.up * 5f;
+        GameObject platform = Keep(GameObject.CreatePrimitive(PrimitiveType.Cube));
+        platform.transform.SetPositionAndRotation(new Vector3(15f, 2f, 0f), Quaternion.Euler(0f, 0f, slope));
+        platform.transform.localScale = new Vector3(40f, .5f, 16f);
+        Physics.SyncTransforms();
+        f.Row.Mortar.BarrageRadiusMeters = F(0f);
+        if (path == WeaponUpgradePath.PathA)
+        {
+            f.Row.Mortar.GrapeshotAbilityProjectilesPerSecond = F(3f);
+            f.Row.Mortar.GrapeshotAbilityHeatProjectilesPerSecond = F(10f);
+            f.Row.Mortar.GrapeshotAbilityDurationSeconds = F(5f);
+        }
+        else
+        {
+            f.Row.Mortar.ActiveShellCount = I(10);
+            f.Row.Mortar.AbilityHeatShellBonus = F(0f);
+        }
+        SetHeat(f, 1f);
+
+        var mortar = (IMortarReticleStatus)f.Weapon;
+        Assert.That(mortar.TryGetManualTerrainImpact(Vector3.forward, out RaycastHit terrain), Is.True);
+        Assert.That(MortarPresentationSurface.TryResolveGround(terrain, Field<Transform>(f.Weapon, "Owner"),
+            new RaycastHit[16], out RaycastHit targeter), Is.True);
+        Assert.That(targeter.collider, Is.SameAs(platform.GetComponent<Collider>()));
+        f.Weapon.UseActiveAbility(Vector3.forward);
+        f.AimCamera.transform.rotation = Quaternion.Euler(25f, 180f, 0f);
+
+        MortarShellImpact[] shells = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None);
+        Assert.That(shells, Has.Length.EqualTo(path == WeaponUpgradePath.PathA ? 65 : 10));
+        Assert.That(shells.Count(shell => !Field<bool>(shell, "_suppressImpactParticles")),
+            Is.EqualTo(path == WeaponUpgradePath.PathA ? 10 : 2));
+        Assert.That(mortar.HasBarrageShellsInFlight, Is.True);
+        foreach (MortarShellImpact shell in shells)
+        {
+            Assert.That(Vector3.Distance(Field<Vector3>(shell, "_target"), targeter.point), Is.LessThan(.001f));
+            Assert.That(Field<Transform>(shell, "_fallbackLandingDot"), Is.Not.Null);
+        }
+        for (int i = 0; i < shells.Length; i++)
+        {
+            Call(shells[i], "Detonate", targeter.point);
+            Assert.That(mortar.HasBarrageShellsInFlight, Is.EqualTo(i < shells.Length - 1),
+                "The dot lasts through the final landing, not the Multi-Charged repeats.");
+        }
+        Assert.That(f.Runtime.AbilityCooldownTimer, Is.GreaterThan(0f));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MortarQ_ShowsOneWorldPinnedDotAtEachPredictedLanding(bool authored)
+    {
+        Fixture f = Create(WeaponType.Mortar, 1, WeaponUpgradePath.None);
+        Floor();
+        if (authored)
+            f.Data.PresentationProfile = UnityEditor.AssetDatabase.LoadAssetAtPath<WeaponPresentationProfile>(
+                "Assets/ScriptableObjects/WeaponPresentation/MortarPresentation.asset");
+        f.Row.Mortar.ActiveShellCount = I(5);
+        f.Row.Mortar.AbilityHeatShellBonus = F(0f);
+        f.Row.Mortar.BarrageRadiusMeters = F(4f);
+        UseMortarQFromClearMuzzle(f);
+        var shells = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None);
+        Assert.That(shells, Has.Length.EqualTo(5));
+        Assert.That(shells.Select(shell => Field<Vector3>(shell, "_target")).Distinct().Count(), Is.GreaterThan(1));
+        foreach (MortarShellImpact shell in shells)
+        {
+            Vector3 target = Field<Vector3>(shell, "_target");
+            var vfx = shell.GetComponent<MortarShellVfx>();
+            Transform marker = authored ? Field<GameObject>(vfx, "_landingRoot").transform
+                : Field<Transform>(shell, "_fallbackLandingDot");
+            Assert.That(marker.gameObject.activeInHierarchy, Is.True);
+            Assert.That(Vector3.ProjectOnPlane(marker.position - target, Vector3.up).magnitude, Is.LessThan(.001f));
+            Assert.That(marker.GetComponentsInChildren<Renderer>(true)
+                .Count(renderer => renderer.enabled && !renderer.forceRenderingOff), Is.EqualTo(1));
+            Vector3 point = marker.position;
+            AdvanceMortarTo(shell, Field<float>(shell, "_travelTime") * .5f);
+            Assert.That(Vector3.Distance(marker.position, point), Is.LessThan(.001f));
+        }
+        Transform first = authored ? Field<GameObject>(shells[0].GetComponent<MortarShellVfx>(), "_landingRoot").transform
+            : Field<Transform>(shells[0], "_fallbackLandingDot");
+        Transform second = authored ? Field<GameObject>(shells[1].GetComponent<MortarShellVfx>(), "_landingRoot").transform
+            : Field<Transform>(shells[1], "_fallbackLandingDot");
+        Call(shells[0], "Detonate", Field<Vector3>(shells[0], "_target"));
+        Assert.That(first == null || !first.gameObject.activeInHierarchy, Is.True);
+        Assert.That(second.gameObject.activeInHierarchy, Is.True);
     }
 
     [TestCase(0f, 3)] [TestCase(0.4f, 1)] [TestCase(2f, 1)]
@@ -833,8 +926,8 @@ public class CannonMortarStatConsumerTests
         f.Row.Mortar.AbilityHeatShellBonus = F(0f); f.Row.Mortar.BarrageRadiusMeters = F(0f);
         f.Row.Mortar.BasicAbilityShellSpacingSeconds = F(spacing);
         f.Data.Mortar.MortarActiveDropHeight = 10f; f.Data.Mortar.MortarActiveTravelTime = 0.8f;
-        TestTarget target = Target(Vector3.forward * f.Data.BaseRange);
-        f.Weapon.UseActiveAbility(Vector3.forward);
+        TestTarget target = Target(Vector3.forward * f.Data.Mortar.MortarManualLevelRange);
+        UseMortarQFromClearMuzzle(f);
         MortarShellImpact[] shells = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None);
         Assert.That(shells.Length, Is.EqualTo(3));
         foreach (MortarShellImpact shell in shells)
@@ -889,8 +982,8 @@ public class CannonMortarStatConsumerTests
         f.Row.Ability.Damage = F(10f); f.Row.Mortar.ActiveShellCount = I(1);
         f.Row.Mortar.BarrageRadiusMeters = F(0f);
         f.Data.Mortar.MortarActiveDropHeight = dropHeight; f.Data.Mortar.MortarActiveTravelTime = travelTime;
-        TestTarget target = Target(Vector3.forward * f.Data.BaseRange);
-        f.Weapon.UseActiveAbility(Vector3.forward);
+        TestTarget target = Target(Vector3.forward * f.Data.Mortar.MortarManualLevelRange);
+        UseMortarQFromClearMuzzle(f);
         MortarShellImpact shell = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None).Single();
         Assert.That(shell.transform.position.y - Field<Vector3>(shell, "_target").y, Is.EqualTo(dropHeight).Within(0.0001f));
         AdvanceMortarTo(shell, travelTime * 0.25f);
@@ -942,7 +1035,7 @@ public class CannonMortarStatConsumerTests
             f.Data.Mortar.MortarActiveExplosionRadius = radius;
             f.Data.Mortar.MortarAutoExplosionRadius = 7f;
             f.Row.Mortar.ActiveShellCount = I(1); f.Row.Mortar.BarrageRadiusMeters = F(0f);
-            Floor(); f.Weapon.UseActiveAbility(Vector3.forward);
+            Floor(); UseMortarQFromClearMuzzle(f);
         }
         MortarShellImpact shell = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None).Single();
         Vector3 center = Field<Vector3>(shell, "_target");
@@ -960,14 +1053,14 @@ public class CannonMortarStatConsumerTests
         Fixture f = Create(WeaponType.Mortar, 1, WeaponUpgradePath.None); Floor();
         f.Data.Mortar.MortarBarrageRadius = radius; f.Data.Mortar.MortarActiveExplosionRadius = 0.5f;
         f.Row.Mortar.ActiveShellCount = I(8);
-        f.Weapon.UseActiveAbility(Vector3.forward);
+        UseMortarQFromClearMuzzle(f);
         MortarShellImpact[] shells = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None);
         Assert.That(shells.Length, Is.EqualTo(8));
         float maximumDistance = 0f;
         foreach (MortarShellImpact shell in shells)
         {
             Vector3 target = Field<Vector3>(shell, "_target");
-            float distance = new Vector2(target.x, target.z - f.Data.BaseRange).magnitude;
+            float distance = new Vector2(target.x, target.z - f.Data.Mortar.MortarManualLevelRange).magnitude;
             maximumDistance = Mathf.Max(maximumDistance, distance);
             Assert.That(distance, Is.LessThanOrEqualTo(radius + 0.0001f));
             Assert.That(Field<float>(shell, "_explosionRadius"), Is.EqualTo(0.5f));
@@ -1133,7 +1226,7 @@ public class CannonMortarStatConsumerTests
         Assert.That(shell.transform.position.z, Is.EqualTo((start.z + end.z) * 0.5f).Within(0.0001f));
         DestroyTransient<MortarShellImpact>(); Floor();
         f.Runtime.State = WeaponState.Manual; f.Row.Mortar.ActiveShellCount = I(1); f.Row.Mortar.BarrageRadiusMeters = F(0f);
-        f.Weapon.UseActiveAbility(Vector3.forward);
+        UseMortarQFromClearMuzzle(f);
         MortarShellImpact ability = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None).Single();
         start = Field<Vector3>(ability, "_start"); end = Field<Vector3>(ability, "_target");
         AdvanceMortarTo(ability, Field<float>(ability, "_travelTime") * 0.5f);
@@ -1224,7 +1317,7 @@ public class CannonMortarStatConsumerTests
         else
         {
             Floor(); f.Row.Mortar.ActiveShellCount = I(1); f.Row.Mortar.BarrageRadiusMeters = F(0f);
-            f.Weapon.UseActiveAbility(Vector3.forward);
+            UseMortarQFromClearMuzzle(f);
         }
         MortarShellImpact shell = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None).Single();
         Vector3 target = Field<Vector3>(shell, "_target");
@@ -1240,18 +1333,18 @@ public class CannonMortarStatConsumerTests
     {
         Fixture f = Create(WeaponType.Mortar, 1, WeaponUpgradePath.None); Floor();
         f.Row.Mortar.ActiveShellCount = I(1); f.Row.Mortar.BarrageRadiusMeters = F(0f);
-        TestTarget target = Target(Vector3.forward * f.Data.BaseRange);
+        TestTarget target = Target(Vector3.forward * f.Data.Mortar.MortarManualLevelRange);
         foreach (float scale in new[] { 1f, 3f })
         {
             f.Data.Mortar.MortarActiveDamageScale = scale; f.Runtime.AbilityCooldownTimer = 0f;
-            int previous = target.TotalDamage; f.Weapon.UseActiveAbility(Vector3.forward);
+            int previous = target.TotalDamage; UseMortarQFromClearMuzzle(f);
             MortarShellImpact shell = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None).Single();
             Call(shell, "Detonate", Field<Vector3>(shell, "_target"));
             Assert.That(target.TotalDamage - previous, Is.EqualTo(20f * scale));
             DestroyTransient<MortarShellImpact>();
         }
         f.Row.Ability.Damage = F(23f); f.Data.Mortar.MortarActiveDamageScale = 99f; f.Runtime.AbilityCooldownTimer = 0f;
-        int beforeAuthored = target.TotalDamage; f.Weapon.UseActiveAbility(Vector3.forward);
+        int beforeAuthored = target.TotalDamage; UseMortarQFromClearMuzzle(f);
         MortarShellImpact authored = Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None).Single();
         Call(authored, "Detonate", Field<Vector3>(authored, "_target")); DestroyTransient<MortarShellImpact>();
         Assert.That(target.TotalDamage - beforeAuthored, Is.EqualTo(23));
@@ -1497,6 +1590,17 @@ public class CannonMortarStatConsumerTests
         TestTarget target = go.AddComponent<TestTarget>();
         EnemyRegistry.Register(go.transform); _registered.Add(go.transform); Physics.SyncTransforms(); return target;
     }
+    private static void UseMortarQFromClearMuzzle(Fixture f)
+    {
+        // Older stat fixtures place the muzzle right on the floor. Q now uses the
+        // manual collision prediction, so give the cast a clear launch as in gameplay.
+        Transform owner = Field<Transform>(f.Weapon, "Owner");
+        Vector3 original = owner.position;
+        owner.position += Vector3.up;
+        try { f.Weapon.UseActiveAbility(Vector3.forward); }
+        finally { owner.position = original; }
+    }
+
     private void Floor()
     {
         GameObject floor = Keep(GameObject.CreatePrimitive(PrimitiveType.Cube)); floor.name = "Stat test terrain";

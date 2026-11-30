@@ -16,6 +16,7 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
         MortarTuning tuning = Runtime.Data.Mortar;
         float automaticRange = GetModeRange(WeaponStatMode.Automatic);
         float manualRange = ManualRange;
+        float levelAimRange = MortarManualAim.EvaluateDistance(0f, tuning);
         bool grapeshot = IsGrapeshotPath();
         WeaponGeometryPurpose ordinaryPurpose = grapeshot ? WeaponGeometryPurpose.Targeting : WeaponGeometryPurpose.Explosion;
         WeaponGeometryShape ordinaryShape = grapeshot ? WeaponGeometryShape.Circle : WeaponGeometryShape.Sphere;
@@ -31,11 +32,11 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
                 radiusMeters: ManualFootprintRadius, forwardOffsetMeters: manualRange),
             new(WeaponStatMode.Ability, WeaponGeometryPurpose.Targeting, WeaponGeometryShape.Circle,
                 WeaponGeometryAnchor.Muzzle, radiusMeters: GetBarrageRadius(tuning) * GetAreaSizeMultiplier(),
-                forwardOffsetMeters: Runtime.Data.BaseRange),
+                forwardOffsetMeters: levelAimRange),
             new(WeaponStatMode.Ability, WeaponGeometryPurpose.Explosion, WeaponGeometryShape.Sphere,
                 WeaponGeometryAnchor.Muzzle,
                 radiusMeters: GetExplosionRadius(WeaponStatMode.Ability, tuning.MortarActiveExplosionRadius) * GetAreaSizeMultiplier(),
-                forwardOffsetMeters: Runtime.Data.BaseRange));
+                forwardOffsetMeters: levelAimRange));
     }
 
     protected override void CollectDiagnostics(System.Collections.Generic.List<WeaponDiagnosticSection> sections)
@@ -48,7 +49,7 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
         var manual = DiagnosticMode("Manual", pelletScale, GetManualFireInterval(), ManualRange, 1, 1f,
             knockbackScale: grapeshot ? 0.2f : -1f);
         int count = IsGrapeshotPath() ? GetGrapeshotRainShellCount(t) : GetActiveShellCount(t);
-        var active = DiagnosticMode("Active Ability", 1f, 0f, Runtime.Data.BaseRange,
+        var active = DiagnosticMode("Active Ability", 1f, 0f, ManualRange,
             count, WeaponMath.GetActiveAbilityAmmoCost(Runtime), true, weaponDamageScale: t.MortarActiveDamageScale);
         automatic.Add(IsGrapeshotPath() ? "Grapeshot target spread" : "Explosion radius",
                 GetModeFootprintRadius(WeaponStatMode.Automatic, t.MortarAutoExplosionRadius), " m")
@@ -58,7 +59,8 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
             .Add("Minimum aim range", t.MortarManualMinimumRange, " m")
             .Add("Level aim range", t.MortarManualLevelRange, " m")
             .Add("Maximum aim range", t.MortarManualMaximumRange, " m");
-        active.Add("Explosion radius", GetExplosionRadius(WeaponStatMode.Ability, t.MortarActiveExplosionRadius) * GetAreaSizeMultiplier(), " m")
+        active.Add("Level aim range", MortarManualAim.EvaluateDistance(0f, t), " m")
+            .Add("Explosion radius", GetExplosionRadius(WeaponStatMode.Ability, t.MortarActiveExplosionRadius) * GetAreaSizeMultiplier(), " m")
             .Add("Barrage radius", GetBarrageRadius(t) * GetAreaSizeMultiplier(), " m")
             .Add("First shell travel time", GetActiveShellTravelTime(t, 0), " s")
             .Add("Last shell travel time", GetActiveShellTravelTime(t, count - 1), " s");
@@ -87,8 +89,24 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
     }
 
     private const int ActiveShellPlacementAttempts = 4;
+    private const int MinimumImpactParticleShellSpacing = 5;
+    private const int MaximumImpactParticleShells = 10;
     private bool _presentationPoolPrepared;
     private readonly System.Collections.Generic.List<MortarShellImpact> _manualFlights = new(4);
+    private readonly System.Collections.Generic.List<MortarShellImpact> _barrageFlights = new(16);
+    public bool HasBarrageShellsInFlight
+    {
+        get
+        {
+            for (int i = _barrageFlights.Count - 1; i >= 0; i--)
+            {
+                if (_barrageFlights[i] != null && _barrageFlights[i].IsBarrageFlightFor(Runtime))
+                    return true;
+                _barrageFlights.RemoveAt(i);
+            }
+            return false;
+        }
+    }
 
     public bool HasManualShellInFlight
     {
@@ -259,15 +277,16 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
             return;
 
         MortarTuning tuning = Runtime.Data.Mortar;
-        Vector3 aimedCenter = Spawn.position + aimDirection.normalized * Runtime.Data.BaseRange;
-        if (!TryResolveActiveBarrageSurface(
-                aimedCenter,
-                tuning,
-                out Vector3 center,
-                out Vector3 presentationNormal))
-        {
+        if (!MortarPresentationSurface.TryResolveTargeterGround(this, aimDirection, Owner,
+                _presentationSupportHits, out RaycastHit groundHit))
             return;
-        }
+
+        // Do not silently move the cast onto another storey if the downward path is blocked.
+        Vector3 center = groundHit.point;
+        if (!TryGetActiveBarrageCollision(center, tuning, out RaycastHit dropHit)
+            || !ReticleAimProvider.IsValidMortarGroundHit(dropHit, Owner)
+            || Mathf.Abs(dropHit.point.y - center.y) > ShellCollisionRadius * 2f + 0.01f)
+            return;
 
         if (!TrySpendManualAmmo(WeaponMath.GetActiveAbilityAmmoCost(Runtime), requireFullAmount: false))
             return;
@@ -280,8 +299,11 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
             center,
             barrageRadius,
             true,
-            presentationNormal);
+            groundHit.normal);
         int shellsPerSubVolley = GetActiveDamageFeedbackSubVolleyShellCount();
+        // Dense rain gets the same visual budget without changing any shell or damage sequence.
+        int particleShellSpacing = Mathf.Max(MinimumImpactParticleShellSpacing,
+            Mathf.CeilToInt(shellCount / (float)MaximumImpactParticleShells));
         int subVolleySequenceId = 0;
         MortarUpgradePayload activePayload = GetUpgradePayload(activeAbility: true);
         int contributorsPerShell = GetDamageFeedbackContributorCount(activePayload);
@@ -312,7 +334,8 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
                 shellIndex: i,
                 shellCount: shellCount,
                 actionSequenceId: subVolleySequenceId,
-                manageSequenceLifecycle: false);
+                manageSequenceLifecycle: false,
+                suppressImpactParticles: i % particleShellSpacing != 0);
 
             bool subVolleyComplete = i + 1 >= shellCount || (i + 1) % shellsPerSubVolley == 0;
             if (subVolleyComplete)
@@ -474,7 +497,8 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
         int shellCount = 1,
         int actionSequenceId = 0,
         bool manageSequenceLifecycle = true,
-        Vector3 manualLandingNormal = default)
+        Vector3 manualLandingNormal = default,
+        bool suppressImpactParticles = false)
     {
         MortarTuning tuning = Runtime.Data.Mortar;
         float area = GetAreaSizeMultiplier();
@@ -494,7 +518,6 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
         float knockback = damageContext.CalculateKnockback(damage);
         MortarPresentationSettings presentation = Runtime.Data.PresentationProfile?.Mortar;
         bool detailed = ShouldUseDetailedPresentation(presentation, shellIndex, shellCount);
-        bool showLanding = !activeAbility || detailed;
         Vector3 direction = impactPosition - launchPosition;
         WeaponFeedbackContext feedback = new(
             Runtime,
@@ -526,18 +549,22 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
             presentation?.ShellPrefab,
             presentation?.ShellPoolCapacity ?? 1,
             detailed,
-            showLanding,
+            true,
             Presentation,
             feedback,
             completesSequenceContributor: sequenceId != 0,
             manualTargeting: mode == WeaponFeedbackMode.Manual,
-            manualLandingNormal: manualLandingNormal);
+            manualLandingNormal: manualLandingNormal,
+            suppressImpactParticles: suppressImpactParticles);
 
         if (shell != null && mode == WeaponFeedbackMode.Manual)
         {
             PruneManualFlights();
             if (!_manualFlights.Contains(shell)) _manualFlights.Add(shell);
         }
+
+        if (shell != null && activeAbility && !_barrageFlights.Contains(shell))
+            _barrageFlights.Add(shell);
 
         if (shell == null && sequenceId != 0)
         {
@@ -630,32 +657,14 @@ public sealed class MortarWeapon : BasicProjectileWeapon, IMortarReticleStatus
             out terrainHit);
     }
 
-    private bool TryResolveActiveBarrageSurface(
-        Vector3 aimedCenter,
-        MortarTuning tuning,
-        out Vector3 surfacePoint,
-        out Vector3 surfaceNormal)
-    {
-        surfacePoint = default;
-        surfaceNormal = Vector3.up;
-        if (!TryGetActiveBarrageCollision(aimedCenter, tuning, out RaycastHit terrainHit))
-            return false;
-
-        MortarPresentationSurface.Resolve(
-            terrainHit,
-            GetExplosionRadius(WeaponStatMode.Ability, tuning.MortarActiveExplosionRadius) * GetAreaSizeMultiplier(),
-            Owner,
-            _presentationSupportHits,
-            out surfacePoint,
-            out surfaceNormal);
-        return true;
-    }
-
     private Vector3 ResolveActiveShellImpact(
         Vector3 resolvedCenter,
         float barrageRadius,
         MortarTuning tuning)
     {
+        if (barrageRadius <= 0f)
+            return resolvedCenter;
+
         for (int attempt = 0; attempt < ActiveShellPlacementAttempts; attempt++)
         {
             Vector3 candidate = resolvedCenter + RandomPlanarOffset(barrageRadius);

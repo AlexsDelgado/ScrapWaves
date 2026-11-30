@@ -175,7 +175,7 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 59
-    VfxPrefab: {fileID: 5269839290297389898, guid: 30767636f33888d458b1e9cbc0470199, type: 3}
+    VfxPrefab: {fileID: 0}
     AudioClips: []
     LayerAudioClips: 0
     MechanicalLayerVolume: 0.7

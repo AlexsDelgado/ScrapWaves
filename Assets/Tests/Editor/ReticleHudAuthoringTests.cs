@@ -147,6 +147,7 @@ public sealed class ReticleHudAuthoringTests
     {
         public bool HasManualShellInFlight { get; set; }
         public RaycastHit Hit;
+        public bool HasBarrageShellsInFlight { get; set; }
         public bool TryGetManualTerrainImpact(Vector3 fallbackDirection, out RaycastHit hit)
         {
             hit = Hit;
@@ -285,6 +286,11 @@ public sealed class ReticleHudAuthoringTests
                 Assert.That(vertices.Max(vertex => vertex.y), Is.EqualTo(support.bounds.max.y + offset).Within(.003f), context);
                 Assert.That(vertices.Max(vertex => Vector3.ProjectOnPlane(vertex - anchor, Vector3.up).magnitude),
                     Is.EqualTo(status.ManualFootprintRadius).Within(.025f), context + ": the aiming ring must show its full radius.");
+                status.HasBarrageShellsInFlight = true;
+                Invoke(hud, "UpdateMortarMarker", runtime, status);
+                if (authored) Assert.That(marker.gameObject.activeSelf, Is.False);
+                else Assert.That(Read<GameObject>(hud, "_mortarMarkerRoot").activeSelf, Is.False);
+                status.HasBarrageShellsInFlight = false;
                 status.HasManualShellInFlight = true;
                 Invoke(hud, "UpdateMortarMarker", runtime, status);
                 if (authored) Assert.That(marker.gameObject.activeSelf, Is.False);

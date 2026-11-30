@@ -44,6 +44,7 @@ public readonly struct WeaponPresentationContext
     public readonly float HeatSparkMultiplier;
     public readonly Color ReducedFlashColor;
     public readonly float ReducedFlashIntensity;
+    public readonly bool SuppressMortarImpactParticles;
 
     public WeaponPresentationContext(
         WeaponPresentationCue cue,
@@ -74,7 +75,8 @@ public readonly struct WeaponPresentationContext
         Color reducedFlashColor = default,
         float reducedFlashIntensity = 0.35f,
         float fragmentConeRange = -1f,
-        float fragmentConeAngle = 0f)
+        float fragmentConeAngle = 0f,
+        bool suppressMortarImpactParticles = false)
     {
         Cue = cue;
         Weapon = weapon;
@@ -106,6 +108,7 @@ public readonly struct WeaponPresentationContext
         HeatSparkMultiplier = Mathf.Max(0f, heatSparkMultiplier);
         ReducedFlashColor = reducedFlashColor;
         ReducedFlashIntensity = Mathf.Clamp01(reducedFlashIntensity);
+        SuppressMortarImpactParticles = suppressMortarImpactParticles;
     }
 
     public static WeaponPresentationContext FromFeedback(
@@ -153,6 +156,7 @@ public readonly struct WeaponPresentationContext
                 ? (profile != null ? profile.ReducedFlashIntensity : 0.35f)
                 : 0f,
             context.HasFragmentGeometry ? context.FragmentConeRange : -1f,
-            context.FragmentConeAngle);
+            context.FragmentConeAngle,
+            context.SuppressMortarImpactParticles);
     }
 }

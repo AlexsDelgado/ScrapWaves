@@ -233,7 +233,8 @@ public static class MortarAssetBuilder
     {
         Dictionary<MortarCueStyle, GameObject> result = new();
         foreach (MortarCueStyle style in Enum.GetValues(typeof(MortarCueStyle)))
-            result[style] = BuildCuePrefab(assets, style);
+            if (style != MortarCueStyle.BarrageWarning)
+                result[style] = BuildCuePrefab(assets, style);
         return result;
     }
 
@@ -276,7 +277,6 @@ public static class MortarAssetBuilder
     {
         bool grapeshot = style == MortarCueStyle.GrapeshotAirburst || style == MortarCueStyle.GrapeshotImpact;
         bool charged = style == MortarCueStyle.MultiChargedImpact || style == MortarCueStyle.MultiChargedRepeat;
-        bool barrage = style == MortarCueStyle.BarrageWarning;
         bool launch = style == MortarCueStyle.Launch;
         Color primary = grapeshot
             ? new Color(1f, 0.84f, 0.08f, 0.95f)
@@ -300,17 +300,6 @@ public static class MortarAssetBuilder
             renderers.Add(flash.GetComponent<Renderer>());
             particles.Add(CreateParticles("Launch Smoke", animated.transform, assets.Sphere, assets.Smoke, 18, ParticleSystemShapeType.Cone, 0.12f, 2.1f, 0.58f, 18f, new Color(0.34f, 0.25f, 0.19f, 0.72f), new Color(0.09f, 0.08f, 0.075f, 0f)));
             particles.Add(CreateParticles("Uneven Ignition Sparks", animated.transform, assets.Shard, assets.Charge, 12, ParticleSystemShapeType.Cone, 0.08f, 4.5f, 0.34f, 25f, primary, coreColor));
-        }
-        else if (barrage)
-        {
-            ParticleSystem rain = CreateParticles("Zone Projectile Rain Ambience", animated.transform, assets.Shard, assets.Charge, 72, ParticleSystemShapeType.Circle, 0.9f, 0f, 0.72f, 0f, primary, coreColor, burst: false, rate: 14f);
-            rain.transform.localPosition = Vector3.up * 1.2f;
-            ParticleSystem.VelocityOverLifetimeModule velocity = rain.velocityOverLifetime;
-            velocity.enabled = true;
-            velocity.x = new ParticleSystem.MinMaxCurve(0f, 0f);
-            velocity.y = new ParticleSystem.MinMaxCurve(-3.4f, -6.8f);
-            velocity.z = new ParticleSystem.MinMaxCurve(0f, 0f);
-            particles.Add(rain);
         }
         else
         {
@@ -347,7 +336,7 @@ public static class MortarAssetBuilder
                 coreColor));
         }
 
-        float lifetime = barrage ? 5.8f : launch ? 0.62f : style == MortarCueStyle.Impact ? 1.25f : 0.82f;
+        float lifetime = launch ? 0.62f : style == MortarCueStyle.Impact ? 1.25f : 0.82f;
         SerializedObject serialized = new(vfx);
         serialized.FindProperty("_style").enumValueIndex = (int)style;
         serialized.FindProperty("_primaryColor").colorValue = primary;
@@ -357,7 +346,7 @@ public static class MortarAssetBuilder
         SetObjectArray(serialized.FindProperty("_animatedRoots"), new UnityEngine.Object[] { animated.transform });
         serialized.FindProperty("_lifetime").floatValue = lifetime;
         serialized.FindProperty("_baseEmission").floatValue = charged ? 4.4f : grapeshot ? 3.8f : 3.5f;
-        serialized.FindProperty("_rotationDegreesPerSecond").floatValue = barrage ? 22f : airburstRotation(style);
+        serialized.FindProperty("_rotationDegreesPerSecond").floatValue = airburstRotation(style);
         serialized.ApplyModifiedPropertiesWithoutUndo();
         return SavePrefab(root, "GF_Mortar_" + style);
     }
@@ -382,7 +371,7 @@ public static class MortarAssetBuilder
         {
             Cue(WeaponPresentationCue.MortarAutomaticLaunch, prefabs[MortarCueStyle.Launch], 0.62f, 0f, 0.055f, 0.08f, 0f, 12, 0.025f, 0),
             Cue(WeaponPresentationCue.MortarManualLaunch, prefabs[MortarCueStyle.Launch], 0.62f, 0f, 0.075f, 0.12f, 0.2f, 12, 0.025f, 0),
-            Cue(WeaponPresentationCue.MortarActiveBarrage, prefabs[MortarCueStyle.BarrageWarning], 5.8f, 0f, 0.09f, 0.14f, 0.35f, 2, 0.15f, 0),
+            Cue(WeaponPresentationCue.MortarActiveBarrage, null, 5.8f, 0f, 0.09f, 0.14f, 0.35f, 2, 0.15f, 0),
             Cue(WeaponPresentationCue.MortarImpact, prefabs[MortarCueStyle.Impact], 1.25f, 0.018f, 0.15f, 0.2f, 0.32f, 28, 0.045f, 1),
             Cue(WeaponPresentationCue.MortarGrapeshotAirburst, prefabs[MortarCueStyle.GrapeshotAirburst], 0.82f, 0.006f, 0.05f, 0.07f, 0.12f, 18, 0.025f, 1),
             Cue(WeaponPresentationCue.MortarGrapeshotImpact, prefabs[MortarCueStyle.GrapeshotImpact], 0.72f, 0f, 0f, 0f, 0f, 52, 0f, 0),

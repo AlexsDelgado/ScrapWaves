@@ -64,6 +64,9 @@ public sealed class MortarShellImpact : MonoBehaviour
 
     public bool IsManualFlightFor(WeaponInstance weapon)
         => weapon != null && _manualTargeting && !_detonated && _feedbackTemplate.Weapon == weapon && gameObject.activeInHierarchy;
+    internal bool IsBarrageFlightFor(WeaponInstance weapon)
+        => weapon != null && _hasFeedbackTemplate && _feedbackTemplate.Mode == WeaponFeedbackMode.Active
+            && !_detonated && _feedbackTemplate.Weapon == weapon && gameObject.activeInHierarchy;
     private Vector3 _manualLandingTarget;
     private Vector3 _manualLandingNormal = Vector3.up;
     private LineRenderer _line;
@@ -86,6 +89,7 @@ public sealed class MortarShellImpact : MonoBehaviour
     private int _poolCapacity;
     private bool _usesAuthoredPool;
     private bool _detailedPresentation = true;
+    private bool _suppressImpactParticles;
     private bool _showLandingIndicator = true;
     private IWeaponPresentationSink _presentationSink = NullWeaponPresentationSink.Instance;
     private IWeaponFeedbackSink _feedbackSink = NullWeaponPresentationSink.Instance;
@@ -216,7 +220,8 @@ public sealed class MortarShellImpact : MonoBehaviour
         WeaponFeedbackContext feedbackTemplate,
         bool completesSequenceContributor = false,
         bool manualTargeting = false,
-        Vector3 manualLandingNormal = default)
+        Vector3 manualLandingNormal = default,
+        bool suppressImpactParticles = false)
     {
         MortarShellImpact shell = Acquire(authoredPrefab, poolCapacity);
         shell._payload = payload;
@@ -230,6 +235,7 @@ public sealed class MortarShellImpact : MonoBehaviour
             completesSequenceContributor && ResolveSequenceId(in damageContext, in feedbackTemplate) != 0;
         shell._damageSequenceContributorCompleted = false;
         shell._detailedPresentation = detailedPresentation;
+        shell._suppressImpactParticles = suppressImpactParticles;
         shell._showLandingIndicator = showLandingIndicator;
         shell._presentationSink = presentationSink ?? NullWeaponPresentationSink.Instance;
         shell._feedbackSink = WeaponFeedbackEmitter.Resolve(shell._presentationSink);
@@ -298,6 +304,8 @@ public sealed class MortarShellImpact : MonoBehaviour
             : -1f;
         transform.position = _start;
         _authoredVfx ??= GetComponent<MortarShellVfx>();
+        bool barrageDot = _showLandingIndicator && _hasFeedbackTemplate
+            && _feedbackTemplate.Mode == WeaponFeedbackMode.Active;
         if (_authoredVfx != null)
         {
             MortarShellVisualStyle style = UsesRepeatExplosionVisuals()
@@ -327,7 +335,7 @@ public sealed class MortarShellImpact : MonoBehaviour
                     presentationTarget = predictedHit.point;
                     presentationNormal = predictedHit.normal;
                 }
-                else
+                else if (!barrageDot)
                 {
                     MortarPresentationSurface.Resolve(
                         predictedHit,
@@ -348,6 +356,11 @@ public sealed class MortarShellImpact : MonoBehaviour
                     _presentationSupportHits, out landingHit);
             if (!showGroundLanding && _manualTargeting && _showLandingIndicator)
                 showGroundLanding = TryResolveManualFlightGround(out landingHit);
+            if (barrageDot && !showGroundLanding && showPredictedLanding)
+            {
+                presentationTarget = predictedHit.point;
+                presentationNormal = predictedHit.normal;
+            }
             _authoredVfx.Configure(
                 style,
                 showGroundLanding ? landingHit.point : presentationTarget,
@@ -356,28 +369,44 @@ public sealed class MortarShellImpact : MonoBehaviour
                 _travelTime,
                 _feedbackTemplate.NormalizedHeat,
                 _detailedPresentation,
-                showGroundLanding,
+                showGroundLanding || barrageDot,
                 _ignoredRoot,
-                collisionRadius: _collisionRadius, dotOnly: _manualTargeting);
+                collisionRadius: _collisionRadius, dotOnly: _manualTargeting || barrageDot, barrageDot: barrageDot);
         }
         else
         {
             BuildLineRenderer();
             BuildShellVisual();
-            if (_manualTargeting && _showLandingIndicator && TryResolveManualFlightGround(out RaycastHit landing))
+            if (barrageDot)
             {
-                var dot = new GameObject("Manual mortar landing dot");
-                _fallbackLandingDot = dot.transform;
-                _fallbackLandingDot.SetParent(transform, false);
-                _fallbackLandingWorldPoint = landing.point + landing.normal * .035f;
-                _fallbackLandingWorldRotation = Quaternion.FromToRotation(Vector3.up, landing.normal);
-                _fallbackLandingDot.localScale = new Vector3(.13f, .022f, .13f);
-                dot.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
-                dot.AddComponent<MeshRenderer>().sharedMaterial = GetShellMaterial(UsesGrapeshotVisuals(), UsesRepeatExplosionVisuals());
-                _fallbackLandingDot.SetPositionAndRotation(_fallbackLandingWorldPoint, _fallbackLandingWorldRotation);
+                Vector3 point = _target, normal = Vector3.up;
+                if (MortarTrajectory.TryPredictCollision(_start, _target, _arcHeight, _travelTime,
+                    _collisionRadius, _ignoredRoot, _predictionHits, _payload.RepeatExplosionCount <= 1, out RaycastHit hit))
+                {
+                    if (MortarPresentationSurface.TryResolveGround(hit, _ignoredRoot, _presentationSupportHits, out RaycastHit support))
+                        hit = support;
+                    point = hit.point;
+                    normal = hit.normal;
+                }
+                ShowFallbackLandingDot(point, normal);
             }
+            else if (_manualTargeting && _showLandingIndicator && TryResolveManualFlightGround(out RaycastHit landing))
+                ShowFallbackLandingDot(landing.point, landing.normal);
             UpdateArcVisual();
         }
+    }
+
+    private void ShowFallbackLandingDot(Vector3 point, Vector3 normal)
+    {
+        var dot = new GameObject("Mortar landing dot");
+        _fallbackLandingDot = dot.transform;
+        _fallbackLandingDot.SetParent(transform, false);
+        _fallbackLandingWorldPoint = point + normal * .035f;
+        _fallbackLandingWorldRotation = Quaternion.FromToRotation(Vector3.up, normal);
+        _fallbackLandingDot.localScale = new Vector3(.13f, .022f, .13f);
+        dot.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+        dot.AddComponent<MeshRenderer>().sharedMaterial = GetShellMaterial(UsesGrapeshotVisuals(), UsesRepeatExplosionVisuals());
+        _fallbackLandingDot.SetPositionAndRotation(_fallbackLandingWorldPoint, _fallbackLandingWorldRotation);
     }
 
     private bool TryResolveManualFlightGround(out RaycastHit ground)
@@ -521,7 +550,8 @@ public sealed class MortarShellImpact : MonoBehaviour
         if (_authoredVfx != null)
         {
             RaycastHit landingHit = default;
-            bool hasGround = _showLandingIndicator
+            // The charged repeat warning starts after touchdown, independently of the flight marker.
+            bool hasGround = (_showLandingIndicator || _payload.RepeatExplosionCount > 1)
                 && MortarPresentationSurface.TryResolveGround(closestHit, _ignoredRoot,
                     _presentationSupportHits, out landingHit);
             _authoredVfx.SetImpactPoint(landingHit.point, landingHit.normal, hasGround, _ignoredRoot);
@@ -1045,7 +1075,8 @@ public sealed class MortarShellImpact : MonoBehaviour
             impactNormal: presentationNormal,
             damageAmount: _damage,
             surfaceType: ImpactSurfaceResolver.Resolve(_impactCollider, null),
-            explosionRadius: explosionRadius);
+            explosionRadius: explosionRadius,
+            suppressMortarImpactParticles: _suppressImpactParticles);
         _presentationSink.Emit(in context);
         return true;
     }

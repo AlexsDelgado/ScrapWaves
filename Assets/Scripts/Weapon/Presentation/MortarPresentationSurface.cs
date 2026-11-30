@@ -14,6 +14,15 @@ public static class MortarPresentationSurface
     private const float RequiredSlopeCoverage = 0.5f;
     private const float GoldenAngle = 2.39996323f;
 
+    // Shared center of the on-screen manual targeter and the active barrage.
+    internal static bool TryResolveTargeterGround(IMortarReticleStatus mortar, Vector3 aimDirection,
+        Transform ignoredRoot, RaycastHit[] supportHits, out RaycastHit groundHit)
+    {
+        groundHit = default;
+        return mortar.TryGetManualTerrainImpact(aimDirection, out RaycastHit terrainHit)
+            && TryResolveGround(terrainHit, ignoredRoot, supportHits, out groundHit);
+    }
+
     /// <summary>
     /// Projects an impact footprint onto the nearest walkable ground beneath it.
     /// Actors and props do not support the marker; physical collision stays separate.

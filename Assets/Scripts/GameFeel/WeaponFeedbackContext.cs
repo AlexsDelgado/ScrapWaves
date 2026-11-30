@@ -33,6 +33,7 @@ public readonly struct WeaponFeedbackContext
     public readonly int StatusInstanceId;
     public readonly WeaponStatusKind StatusKind;
     public readonly int SegmentIndex;
+    public readonly bool SuppressMortarImpactParticles;
 
     public WeaponFeedbackContext(
         WeaponInstance weapon,
@@ -62,7 +63,8 @@ public readonly struct WeaponFeedbackContext
         float fragmentConeRange = -1f,
         float fragmentConeAngle = 0f,
         WeaponUpgradePath? upgradePath = null,
-        int? weaponLevel = null)
+        int? weaponLevel = null,
+        bool suppressMortarImpactParticles = false)
     {
         Weapon = weapon;
         WeaponType = weapon?.Data != null ? weapon.Data.WeaponType : WeaponType.AutomaticCannon;
@@ -94,6 +96,7 @@ public readonly struct WeaponFeedbackContext
         StatusInstanceId = Mathf.Max(0, statusInstanceId);
         StatusKind = statusKind;
         SegmentIndex = Mathf.Max(0, segmentIndex);
+        SuppressMortarImpactParticles = suppressMortarImpactParticles;
     }
 
     public WeaponFeedbackContext WithImpact(
@@ -131,7 +134,7 @@ public readonly struct WeaponFeedbackContext
             DamageKind,
             StatusInstanceId,
             StatusKind,
-            SegmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel);
+            SegmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel, SuppressMortarImpactParticles);
     }
 
     public WeaponFeedbackContext WithAppliedDamage(
@@ -183,7 +186,7 @@ public readonly struct WeaponFeedbackContext
             DamageKind,
             StatusInstanceId,
             StatusKind,
-            SegmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel);
+            SegmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel, SuppressMortarImpactParticles);
     }
 
     public WeaponFeedbackContext WithExplosionRadius(float explosionRadius)
@@ -212,7 +215,7 @@ public readonly struct WeaponFeedbackContext
             DamageKind,
             StatusInstanceId,
             StatusKind,
-            SegmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel);
+            SegmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel, SuppressMortarImpactParticles);
     }
 
     public WeaponFeedbackContext WithDirection(Vector3 direction)
@@ -241,7 +244,7 @@ public readonly struct WeaponFeedbackContext
             DamageKind,
             StatusInstanceId,
             StatusKind,
-            SegmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel);
+            SegmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel, SuppressMortarImpactParticles);
     }
 
     public WeaponFeedbackContext WithDamageMetadata(
@@ -276,7 +279,7 @@ public readonly struct WeaponFeedbackContext
             damageKind,
             statusInstanceId,
             statusKind,
-            segmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel);
+            segmentIndex, HasFragmentGeometry ? FragmentConeRange : -1f, FragmentConeAngle, UpgradePath, WeaponLevel, SuppressMortarImpactParticles);
     }
 
     public WeaponFeedbackContext WithSequence(int actionSequenceId, DamageFeedbackKind damageKind)
@@ -313,6 +316,6 @@ public readonly struct WeaponFeedbackContext
             ImpactPosition, ImpactNormal, DamageAmount, IsCritical, IsWeakPoint, IsKill,
             IsAbilityDamage, TargetClass, SurfaceType, ExplosionRadius, EventIntensity,
             Target, Anchor, ReferenceDamage, ActionSequenceId, DamageKind, StatusInstanceId,
-            StatusKind, SegmentIndex, range, angle, UpgradePath, WeaponLevel);
+            StatusKind, SegmentIndex, range, angle, UpgradePath, WeaponLevel, SuppressMortarImpactParticles);
     }
 }

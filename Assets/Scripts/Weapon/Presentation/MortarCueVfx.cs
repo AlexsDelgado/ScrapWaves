@@ -40,6 +40,7 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
     private MaterialPropertyBlock _propertyBlock;
     private Vector3[] _baseScales;
     private int[] _baseMaxParticles;
+    private bool[] _baseParticleEmission;
     private float _elapsed;
     private float _intensity = 1f;
     private float _heat;
@@ -77,7 +78,8 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
         _heat = context.NormalizedHeat;
         _explosionRadius = Mathf.Max(0f, context.ExplosionRadius);
         _radiusScale = ResolveRadiusScale(context.ExplosionRadius);
-        ApplyParticleBudget(context.HeatSmokeMultiplier, context.HeatSparkMultiplier, context.Quality);
+        ApplyParticleBudget(context.HeatSmokeMultiplier, context.HeatSparkMultiplier, context.Quality,
+            context.SuppressMortarImpactParticles);
         ApplyFrame(0f);
     }
 
@@ -134,11 +136,13 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
                 _baseScales[i] = _animatedRoots[i].localScale;
         }
         _baseMaxParticles = new int[_particleLayers.Length];
+        _baseParticleEmission = new bool[_particleLayers.Length];
         for (int i = 0; i < _particleLayers.Length; i++)
         {
             if (_particleLayers[i] != null)
             {
                 _baseMaxParticles[i] = _particleLayers[i].main.maxParticles;
+                _baseParticleEmission[i] = _particleLayers[i].emission.enabled;
                 // Authored Local-mode particles ignore the animated parent. Hierarchy
                 // applies its radius once to particle size, motion and emitter shape.
                 if (_style != MortarCueStyle.Launch)
@@ -290,7 +294,8 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
         return Mathf.Max(0f, explosionRadius) * 2f;
     }
 
-    private void ApplyParticleBudget(float smokeMultiplier, float sparkMultiplier, GameFeelQualityLevel quality)
+    private void ApplyParticleBudget(float smokeMultiplier, float sparkMultiplier, GameFeelQualityLevel quality,
+        bool suppressParticles)
     {
         float qualityScale = quality switch
         {
@@ -302,6 +307,10 @@ public sealed class MortarCueVfx : MonoBehaviour, IWeaponVfxPrewarm, IWeaponVfxC
         {
             ParticleSystem particles = _particleLayers[i];
             if (particles == null)
+                continue;
+            var emission = particles.emission;
+            emission.enabled = _baseParticleEmission[i] && !suppressParticles;
+            if (suppressParticles)
                 continue;
             float response = particles.gameObject.name.Contains("Smoke") || particles.gameObject.name.Contains("Dirt")
                 ? smokeMultiplier

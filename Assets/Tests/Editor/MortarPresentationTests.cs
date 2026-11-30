@@ -379,30 +379,12 @@ public sealed class MortarPresentationTests
     }
 
     [Test]
-    public void ActiveBarrageWarning_KeepsRainButHasNoLargeCircularMesh()
+    public void ActiveBarrageWarning_KeepsFeedbackCueWithoutDecorativeRain()
     {
         WeaponPresentationProfile profile = AssetDatabase.LoadAssetAtPath<WeaponPresentationProfile>(ProfilePath);
         Assert.That(profile.TryGetCueData(WeaponPresentationCue.MortarActiveBarrage, out WeaponPresentationCueData data), Is.True);
-        Assert.That(data.VfxPrefab, Is.Not.Null);
-        MortarCueVfx vfx = data.VfxPrefab.GetComponent<MortarCueVfx>();
-        Assert.That(vfx, Is.Not.Null);
-        Assert.That(vfx.Style, Is.EqualTo(MortarCueStyle.BarrageWarning));
-        Assert.That(vfx.RuntimeMeshLayerCount, Is.Zero);
-        Assert.That(vfx.RuntimeParticleSystemCount, Is.GreaterThanOrEqualTo(1));
-    }
-
-    [Test]
-    public void ActiveBarrageRain_UsesMatchingVelocityCurveModes()
-    {
-        WeaponPresentationProfile profile = AssetDatabase.LoadAssetAtPath<WeaponPresentationProfile>(ProfilePath);
-        Assert.That(profile.TryGetCueData(WeaponPresentationCue.MortarActiveBarrage, out WeaponPresentationCueData data), Is.True);
-        ParticleSystem[] particles = data.VfxPrefab.GetComponentsInChildren<ParticleSystem>(true);
-        Assert.That(particles, Has.Length.GreaterThanOrEqualTo(1));
-
-        ParticleSystem.VelocityOverLifetimeModule velocity = particles[0].velocityOverLifetime;
-        Assert.That(velocity.enabled, Is.True);
-        Assert.That(velocity.x.mode, Is.EqualTo(velocity.y.mode));
-        Assert.That(velocity.z.mode, Is.EqualTo(velocity.y.mode));
+        Assert.That(data.VfxPrefab, Is.Null);
+        AssertResolved(profile, WeaponFeedbackMode.Active, WeaponPresentationCue.MortarActiveBarrage);
     }
 
     [Test]
@@ -545,39 +527,24 @@ public sealed class MortarPresentationTests
     }
 
     [Test]
-    public void ActiveBarrageSurface_ClampsBelowGroundAimToTerrain()
+    public void ActiveBarrage_WithoutTargeterGroundDoesNotSpendOrStartCooldown()
     {
         WeaponData data = AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/ScriptableObjects/WeaponSO/Mortar.asset");
         GameObject owner = new("Mortar Active Surface Owner");
-        GameObject floor = null;
         try
         {
             MortarWeapon weapon = new(null, null, owner.transform);
-            WeaponInstance runtime = new() { Data = data, Level = 1, State = WeaponState.Manual };
+            WeaponInstance runtime = new() { Data = data, Level = 1, State = WeaponState.Manual, CurrentAmmo = 100f };
+            owner.transform.position = new Vector3(0f, 1000f, 0f);
             weapon.Setup(runtime, owner.transform, null, null);
-            floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            floor.transform.position = new Vector3(0f, -0.05f, 4f);
-            floor.transform.localScale = new Vector3(20f, 0.1f, 20f);
-            Physics.SyncTransforms();
 
-            MethodInfo method = typeof(MortarWeapon).GetMethod(
-                "TryResolveActiveBarrageSurface",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.That(method, Is.Not.Null);
-            object[] arguments = { new Vector3(0f, -8f, 4f), data.Mortar, null, null };
-            Assert.That((bool)method.Invoke(weapon, arguments), Is.True);
-
-            Vector3 surfacePoint = (Vector3)arguments[2];
-            Vector3 surfaceNormal = (Vector3)arguments[3];
-            Assert.That(surfacePoint.y, Is.EqualTo(0f).Within(0.02f));
-            Assert.That(Vector3.Dot(surfaceNormal, Vector3.up), Is.GreaterThan(0.999f));
+            Assert.That(weapon.TryGetManualTerrainImpact(Vector3.forward, out _), Is.False);
+            weapon.UseActiveAbility(Vector3.forward);
+            Assert.That(runtime.CurrentAmmo, Is.EqualTo(100f));
+            Assert.That(runtime.AbilityCooldownTimer, Is.Zero);
+            Assert.That(Object.FindObjectsByType<MortarShellImpact>(FindObjectsSortMode.None), Is.Empty);
         }
-        finally
-        {
-            if (floor != null)
-                Object.DestroyImmediate(floor);
-            Object.DestroyImmediate(owner);
-        }
+        finally { Object.DestroyImmediate(owner); }
     }
 
     [Test]
@@ -605,6 +572,7 @@ public sealed class MortarPresentationTests
             weapon.Setup(runtime, owner.transform, null, null);
 
             floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            owner.transform.position = Vector3.up;
             floor.name = "Mortar Sequence Floor";
             floor.transform.position = new Vector3(0f, -0.5f, data.BaseRange);
             floor.transform.localScale = new Vector3(100f, 1f, 100f);
@@ -968,6 +936,39 @@ public sealed class MortarPresentationTests
                     Assert.That(properties.GetFloat("_Dissolve"), Is.Zero);
                     Assert.That(properties.GetFloat("_VertexJitter"), Is.Zero);
                 }
+                pooled.Release();
+            }
+        }
+        finally { Object.DestroyImmediate(instance); }
+    }
+
+    [TestCase(WeaponPresentationCue.MortarImpact)]
+    [TestCase(WeaponPresentationCue.MortarGrapeshotImpact)]
+    [TestCase(WeaponPresentationCue.MortarMultiChargedRepeat)]
+    public void LightweightImpacts_PreserveFlashAndRingAndRestoreParticlesOnReuse(WeaponPresentationCue cue)
+    {
+        WeaponPresentationProfile profile = AssetDatabase.LoadAssetAtPath<WeaponPresentationProfile>(ProfilePath);
+        Assert.That(profile.TryGetCueData(cue, out WeaponPresentationCueData data), Is.True);
+        GameObject instance = Object.Instantiate(data.VfxPrefab);
+        try
+        {
+            var pooled = instance.GetComponent<PooledWeaponVfx>();
+            pooled.Initialize();
+            var vfx = instance.GetComponent<MortarCueVfx>();
+            var layers = GetField<ParticleSystem[]>(vfx, "_particleLayers");
+            var convertLegacy = typeof(CombatFeedbackDirector).GetMethod("ConvertLegacy",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            foreach (bool suppress in new[] { false, true, false })
+            {
+                WeaponPresentationContext impact = new(cue, null, Vector3.zero, Vector3.forward,
+                    mode: WeaponFeedbackMode.Active, explosionRadius: 3f, suppressMortarImpactParticles: suppress);
+                var feedback = (WeaponFeedbackContext)convertLegacy.Invoke(null, new object[] { impact });
+                WeaponPresentationContext resolved = WeaponPresentationContext.FromFeedback(cue, in feedback,
+                    profile, data, GameFeelQualityLevel.High, false);
+                pooled.Play(in resolved, 2f, 0f, false);
+                Assert.That(layers.All(layer => layer.emission.enabled == !suppress), Is.True);
+                Assert.That(GetField<Renderer>(vfx, "_impactCore").enabled, Is.True);
+                Assert.That(GetField<Renderer>(vfx, "_damageFootprint").enabled, Is.True);
                 pooled.Release();
             }
         }

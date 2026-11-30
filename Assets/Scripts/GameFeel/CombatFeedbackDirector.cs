@@ -458,7 +458,8 @@ public sealed class CombatFeedbackDirector
             context.ExplosionRadius,
             context.Intensity,
             context.Target,
-            context.Anchor);
+            context.Anchor,
+            suppressMortarImpactParticles: context.SuppressMortarImpactParticles);
     }
 
     private int GetNextLegacyLoopId()
