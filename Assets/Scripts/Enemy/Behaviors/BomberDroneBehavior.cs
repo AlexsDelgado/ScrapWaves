@@ -46,6 +46,11 @@ public class BomberDroneBehavior : EnemyBehaviorBase
     [SerializeField, Min(0.1f)] private float _shootInterval = 1.5f;
     [SerializeField, Min(0.5f)] private float _droneStandoffDistance = 8f;
 
+    [SerializeField, Min(1f), Tooltip("Maximum 3D distance from the muzzle to start or keep a shot.")]
+    private float _shotRange = 18f;
+    [SerializeField, Tooltip("Solid obstacles that block bullets. Empty uses Default and Terrain.")]
+    private LayerMask _shotBlockMask;
+
     [Header("Shot warning (visual only)")]
     [SerializeField] private bool _showLockingLine = true;
     [SerializeField, Min(.005f)] private float _lockingLineWidth = .045f;
@@ -119,6 +124,15 @@ public class BomberDroneBehavior : EnemyBehaviorBase
     private void OnDestroy() => _aimLine?.Dispose();
     private void HideAimLine() => _aimLine?.Hide();
 
+    private DroneShotClearance CheckShot(Transform player) =>
+        DroneShotSight.Check(transform, MuzzlePosition, player, _shotRange, _shotBlockMask);
+
+    private void ResetShot()
+    {
+        _shootTimer = _shootInterval;
+        HideAimLine();
+    }
+
     private void LateUpdate()
     {
         Transform player = Player;
@@ -133,6 +147,12 @@ public class BomberDroneBehavior : EnemyBehaviorBase
             HideAimLine();
             return;
         }
+        if (CheckShot(player) != DroneShotClearance.Clear)
+        {
+            ResetShot();
+            return;
+        }
+
         _aimLine ??= new DroneAimLine(transform);
         _aimLine.Show(MuzzlePosition, player.position, progress, _lockingLineWidth,
             Mathf.Min(_shootInterval, DroneAimLine.WarningSeconds));
@@ -308,11 +328,17 @@ public class BomberDroneBehavior : EnemyBehaviorBase
             profile.maxSeparationSamples);
         MovePlanar(move);
 
-        _shootTimer -= Time.deltaTime;
-        if (_shootTimer <= 0f)
+        Transform player = Player;
+        if (CheckShot(player) != DroneShotClearance.Clear)
+            ResetShot();
+        else
         {
-            _shootTimer = _shootInterval;
-            FireBullet();
+            _shootTimer -= Time.deltaTime;
+            if (_shootTimer <= 0f)
+            {
+                ResetShot();
+                FireBullet(player.position);
+            }
         }
 
         _stateTimer -= Time.deltaTime;
@@ -347,14 +373,13 @@ public class BomberDroneBehavior : EnemyBehaviorBase
         EnemyTimedAreaPool.TrySpawn(_c4Prefab, pos, Quaternion.identity);
     }
 
-    private void FireBullet()
+    private void FireBullet(Vector3 target)
     {
         if (_bulletPrefab == null)
             return;
 
-        Transform player = Player;
         Vector3 muzzle = MuzzlePosition;
-        Vector3 dir = (player != null ? player.position : muzzle + transform.forward) - muzzle;
+        Vector3 dir = target - muzzle;
         if (dir.sqrMagnitude < 0.0001f)
             dir = transform.forward;
 

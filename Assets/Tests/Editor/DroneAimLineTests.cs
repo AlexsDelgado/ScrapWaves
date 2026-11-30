@@ -401,6 +401,65 @@ public sealed class DroneAimLineTests
         Assert.That(_pool.transform.childCount, Is.Zero);
     }
 
+    [TestCase(false, "vertical")]
+    [TestCase(false, "horizontal")]
+    [TestCase(false, "wall")]
+    [TestCase(false, "floor")]
+    [TestCase(true, "vertical")]
+    [TestCase(true, "horizontal")]
+    [TestCase(true, "wall")]
+    [TestCase(true, "floor")]
+    public void LostShot_HidesWarning_BlocksProjectile_AndRequiresFreshWindup(bool bomber, string obstruction)
+    {
+        var actor = bomber ? (EnemyBehaviorBase)Elite() : _drone;
+        var timer = bomber ? "_shootTimer" : "_stateTimer";
+        var tick = bomber ? "TickDronePhase" : "TickLocking";
+        if (!bomber) Lock();
+        Call(actor, "LateUpdate");
+        var line = actor.GetComponentInChildren<LineRenderer>(true);
+        Assert.That(line, Is.Not.Null);
+        Assert.That(line.enabled, Is.True);
+
+        var nearPosition = _target.transform.position;
+        GameObject obstacle = null;
+        try
+        {
+            if (obstruction == "vertical") _target.transform.position += Vector3.up * 40f;
+            else if (obstruction == "horizontal") _target.transform.position += Vector3.forward * 40f;
+            else if (obstruction == "floor") obstacle = NewPlatformBetween(9001.5f);
+            else
+            {
+                obstacle = new GameObject("Solid test wall");
+                obstacle.transform.position = (line.GetPosition(0) + nearPosition) * .5f;
+                obstacle.AddComponent<BoxCollider>().size = new Vector3(12f, 12f, 1f);
+                Physics.SyncTransforms();
+            }
+
+            // No AI tick is needed to hide a warning whose shot became invalid later in the frame.
+            Call(actor, "LateUpdate");
+            Assert.That(line.enabled, Is.False);
+            Set(actor, timer, 0f);
+            Call(actor, tick);
+            Assert.That(_pool.transform.childCount, Is.Zero);
+
+            _target.transform.position = nearPosition;
+            if (obstacle != null) obstacle.SetActive(false);
+            Physics.SyncTransforms();
+            Call(actor, bomber ? "TickDronePhase" : "TickApproaching");
+            Assert.That(Get<float>(actor, timer), Is.GreaterThan(.5f));
+            Call(actor, "LateUpdate");
+            Assert.That(line.enabled, Is.False);
+            Assert.That(_pool.transform.childCount, Is.Zero);
+            Set(actor, timer, .25f);
+            Call(actor, "LateUpdate");
+            Assert.That(line.enabled, Is.True);
+            Set(actor, timer, 0f);
+            Call(actor, tick);
+            Assert.That(_pool.transform.childCount, Is.EqualTo(1));
+        }
+        finally { if (obstacle != null) Object.DestroyImmediate(obstacle); }
+    }
+
     private BomberDroneBehavior Elite()
     {
         var actor = (GameObject)PrefabUtility.InstantiatePrefab(

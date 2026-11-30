@@ -31,6 +31,8 @@ public class FlyingRangedBehavior : EnemyBehaviorBase
     [SerializeField, Min(1f)] private float _hoverRaycastUp = 40f;
     [SerializeField, Tooltip("Capas que cuentan como suelo o plataforma al comprobar si el disparo sale desde debajo de ellas. Vacío = Default + Terrain.")]
     private LayerMask _shotBlockMask;
+    [SerializeField, Min(1f), Tooltip("Maximum 3D distance from the muzzle to start or keep a shot.")]
+    private float _shotRange = 18f;
 
     [Header("Distancias")]
     [SerializeField, Min(0.5f), Tooltip("Empieza a lockear cuando el jugador esta a esta distancia o menos.")]
@@ -127,48 +129,15 @@ public class FlyingRangedBehavior : EnemyBehaviorBase
     private void OnDestroy() => _aimLine?.Dispose();
     private void HideAimLine() => _aimLine?.Hide();
 
-    private static readonly RaycastHit[] s_ShotHits = new RaycastHit[8];
-    private static readonly Collider[] s_ShotOverlaps = new Collider[8];
+    private DroneShotClearance CheckShot(Transform player) =>
+        DroneShotSight.Check(transform, MuzzlePosition, player, _shotRange, _shotBlockMask);
 
-    private int ShotBlockMask => _shotBlockMask.value != 0 ? _shotBlockMask.value : LayerMask.GetMask("Default", "Terrain");
-
-    /// <summary>
-    /// True si el disparo saldría desde debajo de un suelo o plataforma: la línea cañón-jugador cruza su cara inferior,
-    /// o el cañón quedó dentro de la geometría. Paredes y saltos del jugador no cuentan.
-    /// </summary>
-    private bool ShotComesFromBelowGround(Transform player)
+    private void CancelLock(DroneShotClearance clearance)
     {
-        if (player == null)
-            return false;
-
-        Vector3 muzzle = MuzzlePosition;
-        int mask = ShotBlockMask;
-        int overlaps = Physics.OverlapSphereNonAlloc(muzzle, 0.1f, s_ShotOverlaps, mask, QueryTriggerInteraction.Ignore);
-        for (int i = 0; i < overlaps; i++)
-        {
-            if (!s_ShotOverlaps[i].transform.IsChildOf(transform))
-                return true;
-        }
-
-        Vector3 delta = player.position - muzzle;
-        float distance = delta.magnitude;
-        if (distance < 0.01f)
-            return false;
-
-        // Primer impacto que no sea del propio dron: solo cuenta si es la cara inferior de un suelo o plataforma.
-        int hits = Physics.RaycastNonAlloc(muzzle, delta / distance, s_ShotHits, distance, mask, QueryTriggerInteraction.Ignore);
-        float nearest = float.MaxValue;
-        bool underside = false;
-        for (int i = 0; i < hits; i++)
-        {
-            RaycastHit hit = s_ShotHits[i];
-            if (hit.distance >= nearest || hit.collider.transform.IsChildOf(transform))
-                continue;
-            nearest = hit.distance;
-            underside = hit.normal.y < -0.3f;
-        }
-
-        return underside;
+        _climbForClearShot = clearance == DroneShotClearance.BlockedFromBelow;
+        _state = State.Approaching;
+        _stateTimer = 0f;
+        HideAimLine();
     }
 
     private void LateUpdate()
@@ -190,6 +159,13 @@ public class FlyingRangedBehavior : EnemyBehaviorBase
             HideAimLine();
             return;
         }
+        DroneShotClearance clearance = CheckShot(player);
+        if (clearance != DroneShotClearance.Clear)
+        {
+            CancelLock(clearance);
+            return;
+        }
+
         _aimLine ??= new DroneAimLine(transform);
         _aimLine.Show(MuzzlePosition, player.position, progress, _lockingLineWidth,
             Mathf.Min(_lockSeconds, DroneAimLine.WarningSeconds));
@@ -301,8 +277,9 @@ public class FlyingRangedBehavior : EnemyBehaviorBase
         }
 
         // A distancia de tiro pero por debajo del suelo del jugador: sube (MaintainHover) antes de apuntar.
-        _climbForClearShot = ShotComesFromBelowGround(Player);
-        if (_climbForClearShot)
+        DroneShotClearance clearance = CheckShot(Player);
+        _climbForClearShot = clearance == DroneShotClearance.BlockedFromBelow;
+        if (clearance != DroneShotClearance.Clear)
             return;
 
         _state = State.Locking;
@@ -311,13 +288,10 @@ public class FlyingRangedBehavior : EnemyBehaviorBase
 
     private void TickLocking()
     {
-        _climbForClearShot = ShotComesFromBelowGround(Player);
-        if (_climbForClearShot)
+        DroneShotClearance clearance = CheckShot(Player);
+        if (clearance != DroneShotClearance.Clear)
         {
-            // El jugador quedó sobre una plataforma respecto al dron: cancela el apuntado, no dispara.
-            _state = State.Approaching;
-            _stateTimer = 0f;
-            HideAimLine();
+            CancelLock(clearance);
             return;
         }
 
@@ -340,8 +314,15 @@ public class FlyingRangedBehavior : EnemyBehaviorBase
         if (_stateTimer > 0f)
             return;
 
+        // Revalidate from the current muzzle after strafing before committing the projectile.
         Transform player = Player;
-        _lockedTargetPosition = player != null ? player.position : transform.position + transform.forward;
+        clearance = CheckShot(player);
+        if (clearance != DroneShotClearance.Clear)
+        {
+            CancelLock(clearance);
+            return;
+        }
+        _lockedTargetPosition = player.position;
         Fire();
 
         _state = State.Cooldown;
@@ -388,9 +369,6 @@ public class FlyingRangedBehavior : EnemyBehaviorBase
             Debug.LogWarning("[FlyingRangedBehavior] _bulletPrefab is not assigned.", this);
             return;
         }
-
-        if (ShotComesFromBelowGround(Player))
-            return;
 
         Vector3 muzzle = MuzzlePosition;
         Vector3 dir = _lockedTargetPosition - muzzle;
