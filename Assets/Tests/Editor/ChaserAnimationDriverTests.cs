@@ -32,6 +32,97 @@ public sealed class ChaserAnimationDriverTests
         for (int i = 0; i < _pauseLocks; i++) GameplayPause.Push();
     }
 
+    [TestCase(2f, 30f, 12f, 1.2f)]
+    [TestCase(1.5f, 38f, 14f, 1.5f)]
+    [TestCase(2f, 10f, 12f, 1.2f)]
+    public void ChargeLane_UsesActualTimerAndCommittedDashEvenWhenPlayerSidesteps(
+        float windup, float speed, float maxDistance, float radius)
+    {
+        Rig rig = CreateRig();
+        Set(rig.Charger, "_chargeSeconds", windup);
+        Set(rig.Charger, "_dashSpeed", speed);
+        Set(rig.Charger, "_dashDuration", .5f);
+        Set(rig.Charger, "_dashMaxDistance", maxDistance);
+        Set(rig.Charger, "_contactRadius", radius);
+
+        Vector3 origin = new(530f, 65f, 470f);
+        rig.Root.transform.position = origin;
+        Ground(origin + new Vector3(0f, -.25f, 5f), new Vector3(14f, .5f, 30f));
+        Transform target = GiveChargerTarget(rig.Charger, origin + Vector3.forward * 3f);
+        Physics.SyncTransforms();
+        Invoke(rig.Charger, "TickChase");
+
+        var lane = rig.Root.GetComponentInChildren<ChargerChargeLaneVfx>(true);
+        Assert.That(lane, Is.Not.Null);
+        var renderer = lane.GetComponent<MeshRenderer>();
+        var material = new MaterialPropertyBlock();
+        var mesh = lane.GetComponent<MeshFilter>().sharedMesh;
+        float expectedDistance = Mathf.Min(maxDistance, Get<float>(rig.Charger, "_committedDashSpeed") * .5f);
+        Assert.That(renderer.enabled, Is.True);
+        Assert.That(mesh.bounds.min.x, Is.EqualTo(-radius).Within(.002f));
+        Assert.That(mesh.bounds.max.x, Is.EqualTo(radius).Within(.002f));
+        Assert.That(mesh.bounds.max.z, Is.EqualTo(expectedDistance + radius).Within(.002f));
+        renderer.GetPropertyBlock(material);
+        Assert.That(material.GetFloat("_Progress"), Is.Zero);
+
+        target.position = origin + Vector3.right * 8f;
+        Invoke(rig.Charger, "TickCharging", windup * .5f);
+        renderer.GetPropertyBlock(material);
+        Assert.That(material.GetFloat("_Progress"), Is.EqualTo(.5f).Within(.001f));
+        Assert.That(rig.Root.transform.position, Is.EqualTo(origin));
+        Invoke(rig.Charger, "TickCharging", windup * .5f);
+        renderer.GetPropertyBlock(material);
+        Assert.That(material.GetFloat("_Progress"), Is.EqualTo(1f));
+        Assert.That(rig.Charger.CurrentPresentationPhase, Is.EqualTo(ChargerEnemyBehavior.PresentationPhase.Dashing));
+        Assert.That(rig.Root.transform.position, Is.EqualTo(origin));
+        Invoke(rig.Charger, "TickDashing", 1f); // Prove a long frame does not overshoot the warning.
+        Assert.That(renderer.enabled, Is.False);
+        Assert.That(rig.Root.transform.position.x, Is.EqualTo(origin.x));
+        Assert.That(rig.Root.transform.position.z, Is.EqualTo(origin.z + expectedDistance).Within(.002f));
+    }
+
+    [Test]
+    public void ChargeLane_DoesNotProjectOntoLowerFloorAndIsClearedOnDespawn()
+    {
+        Rig rig = CreateRig();
+        Vector3 origin = new(530f, 65f, 470f);
+        rig.Root.transform.position = origin;
+        Ground(origin + new Vector3(0f, -.25f, 0f), new Vector3(10f, .5f, 6f));
+        Ground(origin + new Vector3(0f, -5f, 8f), new Vector3(18f, .5f, 30f));
+        GiveChargerTarget(rig.Charger, origin + Vector3.forward * 2f);
+        Physics.SyncTransforms();
+        Invoke(rig.Charger, "TickChase");
+        var lane = rig.Root.GetComponentInChildren<ChargerChargeLaneVfx>(true);
+        var renderer = lane.GetComponent<MeshRenderer>();
+        var mesh = lane.GetComponent<MeshFilter>().sharedMesh;
+        Assert.That(renderer.enabled, Is.True);
+        Assert.That(mesh.triangles.Length, Is.GreaterThan(0));
+        foreach (int index in mesh.triangles)
+        {
+            Vector3 world = lane.transform.TransformPoint(mesh.vertices[index]);
+            Assert.That(world.y, Is.GreaterThan(65f));
+            Assert.That(world.z, Is.LessThanOrEqualTo(origin.z + 3.01f));
+        }
+        rig.Charger.OnPoolDespawn();
+        Assert.That(renderer.enabled, Is.False);
+    }
+
+    private void Ground(Vector3 center, Vector3 size)
+    {
+        var tile = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
+        tile.transform.position = center;
+        tile.transform.localScale = size;
+    }
+
+    private Transform GiveChargerTarget(ChargerEnemyBehavior charger, Vector3 point)
+    {
+        var target = Track(new GameObject("Charge lane target")).transform;
+        target.position = point;
+        typeof(EnemyBehaviorBase).GetField("_player", BindingFlags.Instance | BindingFlags.NonPublic)
+            .SetValue(charger, target);
+        return target;
+    }
+
     [Test]
     public void Charge_PlaysAnticipationThenHoldsWithoutAdvancingGameplayTimer()
     {
@@ -297,7 +388,8 @@ public sealed class ChaserAnimationDriverTests
     private static FieldInfo Field(object target, string name) => target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
     private static void Set(object target, string name, object value) => Field(target, name).SetValue(target, value);
     private static T Get<T>(object target, string name) => (T)Field(target, name).GetValue(target);
-    private static void Invoke(object target, string method) => target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, null);
+    private static void Invoke(object target, string method, params object[] args) =>
+        target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, args);
     private T Track<T>(T value) where T : Object { _created.Add(value); return value; }
 
     private sealed class Rig

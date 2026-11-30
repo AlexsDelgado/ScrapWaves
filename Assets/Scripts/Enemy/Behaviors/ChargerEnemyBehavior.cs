@@ -69,6 +69,9 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
     private float _stateTimer;
     private Vector3 _dashDir;
     private float _dashTravelled;
+    private float _committedDashSpeed;
+    private ChargerChargeLaneVfx _chargeLane;
+    private EnemyHealth _health;
     private bool _engaged;
     private float _engageStartTime;
     private PlayerHealth _playerHealth;
@@ -84,11 +87,36 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
         _engaged = false;
         _stateTimer = 0f;
         CachePlayerHealth();
+        _health = GetComponent<EnemyHealth>();
+        if (_health != null) _health.OnDied += HideChargeLane;
+        HideChargeLane();
     }
 
     private void OnDisable()
     {
+        if (_health != null) _health.OnDied -= HideChargeLane;
+        HideChargeLane();
         SetGenericMovement(true);
+    }
+
+    public override void OnPoolDespawn()
+    {
+        HideChargeLane();
+        base.OnPoolDespawn();
+    }
+
+    private void HideChargeLane()
+    {
+        if (_chargeLane != null) _chargeLane.Hide();
+    }
+
+    private void ShowChargeLane(float progress)
+    {
+        if (_chargeSeconds <= 0f) return;
+        if (_chargeLane == null)
+            _chargeLane = ChargerChargeLaneVfx.Create(transform);
+        _chargeLane.Show(transform.position, _dashDir,
+            Mathf.Min(_dashMaxDistance, _committedDashSpeed * _dashDuration), _contactRadius, progress);
     }
 
     private void CachePlayerHealth()
@@ -100,14 +128,17 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
 
     private void Update()
     {
-        if (EmergenceBlocksGameplay)
+        if (EmergenceBlocksGameplay || Player == null || (_health != null && _health.CurrentHealth <= 0))
+        {
+            HideChargeLane();
             return;
+        }
 
-        if (Player == null)
-            return;
+        if (GameplayPause.IsUiPaused) return;
 
         if (EnemyVerticalEngagement.IsDisengaged(this))
         {
+            HideChargeLane();
             SetGenericMovement(false);
             return;
         }
@@ -118,10 +149,10 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
                 TickChase();
                 break;
             case State.Charging:
-                TickCharging();
+                TickCharging(Time.deltaTime);
                 break;
             case State.Dashing:
-                TickDashing();
+                TickDashing(Time.deltaTime);
                 break;
             case State.Recover:
                 TickRecover();
@@ -151,29 +182,37 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
             SetGenericMovement(false);
             _state = State.Charging;
             _stateTimer = _chargeSeconds;
+            _dashDir = PlanarDirectionToPlayer();
+            if (_dashDir.sqrMagnitude < 0.0001f)
+                _dashDir = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+            if (_dashDir.sqrMagnitude < 0.0001f) _dashDir = Vector3.forward;
+            _committedDashSpeed = Mathf.Max(0f, _dashSpeed * DebugSpeedTool.EnemyScale);
+            ShowChargeLane(0f);
         }
     }
 
-    private void TickCharging()
+    private void TickCharging(float deltaTime)
     {
-        FacePlanar(PlanarDirectionToPlayer(), _rotationSpeed);
+        FacePlanar(_dashDir, _rotationSpeed);
 
-        _stateTimer -= Time.deltaTime;
+        _stateTimer -= deltaTime;
+        ShowChargeLane(PresentationNormalizedProgress);
         if (_stateTimer > 0f)
             return;
-
-        _dashDir = PlanarDirectionToPlayer();
-        if (_dashDir.sqrMagnitude < 0.0001f)
-            _dashDir = transform.forward;
 
         _dashTravelled = 0f;
         _state = State.Dashing;
         _stateTimer = _dashDuration;
     }
 
-    private void TickDashing()
+    private void TickDashing(float deltaTime)
     {
-        float step = _dashSpeed * DebugSpeedTool.EnemyScale * Time.deltaTime;
+        // Show the completed indicator on the launch transition, then clear it
+        // before the first move. Hit-stop must not move the enemy or test contact.
+        HideChargeLane();
+        if (deltaTime <= 0f) return;
+        float step = Mathf.Min(Mathf.Max(0f, _dashMaxDistance - _dashTravelled),
+            _committedDashSpeed * Mathf.Min(deltaTime, Mathf.Max(0f, _stateTimer)));
         transform.position += _dashDir * step;
         _dashTravelled += step;
 
@@ -183,7 +222,7 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
             return;
         }
 
-        _stateTimer -= Time.deltaTime;
+        _stateTimer -= deltaTime;
         if (_stateTimer <= 0f || _dashTravelled >= _dashMaxDistance)
         {
             if (Time.time - _engageStartTime >= _maxEngageSeconds)
