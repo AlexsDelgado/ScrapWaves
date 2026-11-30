@@ -323,22 +323,20 @@ public class PlayerHealth : MonoBehaviour
     }
 
     /// <summary>Upper-level heat bypasses all i-frames, retaining shields and normal hit handling.</summary>
-    public void TakeUpperLevelOverheatDamage(int amount)
-    {
+    public int TakeUpperLevelOverheatDamage(int amount) =>
         TakeDamageInternal(amount, bypassInvulnerability: true);
-    }
 
-    private void TakeDamageInternal(int amount, bool bypassInvulnerability)
+    private int TakeDamageInternal(int amount, bool bypassInvulnerability)
     {
-        if (EntranceCinematic.StartupHeld) return;
+        if (EntranceCinematic.StartupHeld) return 0;
         if (amount <= 0 || _currentHealth <= 0 || _isDead)
-            return;
+            return 0;
 
         if (!bypassInvulnerability && TemporaryPowerupController.Instance != null && TemporaryPowerupController.Instance.IsPowerupInvulnerable)
-            return;
+            return 0;
 
         if (!bypassInvulnerability && IsInvulnerable)
-            return;
+            return 0;
 
         if (_shieldCharges > 0)
         {
@@ -348,7 +346,7 @@ public class PlayerHealth : MonoBehaviour
             RegisterDamageTaken(Time.time);
             ChallengeProgressTracker.NotifyPlayerDamaged(this, _currentHealth, _currentHealth);
             OnShieldChanged?.Invoke();
-            return;
+            return 0;
         }
 
         int healthBefore = _currentHealth;
@@ -356,6 +354,7 @@ public class PlayerHealth : MonoBehaviour
         _currentHealth -= finalAmount;
         if (_currentHealth < 0)
             _currentHealth = 0;
+        int healthLost = healthBefore - _currentHealth;
 
         _invulnerableUntil = Mathf.Max(_invulnerableUntil, Time.time + _hitInvulnerabilitySeconds);
         SyncEnemyCollisionIgnores();
@@ -372,6 +371,7 @@ public class PlayerHealth : MonoBehaviour
             ChallengeProgressTracker.NotifyPlayerDied();
             OnPlayerDied?.Invoke();
         }
+        return healthLost;
     }
 
     private void ApplyRegeneration(float deltaTime, float currentTime)

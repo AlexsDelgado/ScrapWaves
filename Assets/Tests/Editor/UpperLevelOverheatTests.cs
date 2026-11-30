@@ -92,7 +92,7 @@ public sealed class UpperLevelOverheatTests
         _effect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = _effect.main;
         main.playOnAwake = false;
-        main.loop = true;
+        main.loop = false;
         main.maxParticles = 12;
         _hazard = _player.AddComponent<PlayerUpperLevelOverheat>();
         // Explicit lifecycle setup is needed for edit-mode components without ExecuteAlways.
@@ -101,7 +101,7 @@ public sealed class UpperLevelOverheatTests
         Set(_hazard, "_upperLevelVolume", _volume);
         Set(_hazard, "_health", _health);
         Set(_hazard, "_overheatManager", _overheat);
-        Set(_hazard, "_effects", new[] { _effect });
+        Set(_hazard, "_fireBurst", _effect);
         Call(_hazard, "Awake");
         Call(_hazard, "OnEnable");
         Move(new Vector3(0f, 12f, 0f));
@@ -329,6 +329,25 @@ public sealed class UpperLevelOverheatTests
         Assert.That(_health.CurrentHealth, Is.EqualTo(99));
     }
 
+    [Test]
+    public void OnlyUpperHeatHealthLossStartsFire_AndPausingFreezesAnActiveBurst()
+    {
+        _health.TakeDamage(2);
+        Tick(1.9f);
+        Assert.That(_health.CurrentHealth, Is.EqualTo(98));
+        Assert.That(_effect.isStopped, Is.True);
+        Tick(.11f);
+        Assert.That(_health.CurrentHealth, Is.EqualTo(97));
+        Assert.That(_effect.isPlaying, Is.True);
+        GameplayPause.Push();
+        Tick(10f);
+        Assert.That(_effect.isPaused, Is.True);
+        GameplayPause.Pop();
+        Tick(0f);
+        Assert.That(_effect.isPlaying, Is.True);
+        Assert.That(_health.CurrentHealth, Is.EqualTo(97));
+    }
+
     [TestCase("ui")]
     [TestCase("time")]
     [TestCase("cinematic")]
@@ -342,7 +361,7 @@ public sealed class UpperLevelOverheatTests
         Assert.That(_state.IsSimulationActive, Is.False);
         Tick(100f);
         Assert.That(_health.CurrentHealth, Is.EqualTo(100));
-        Assert.That(_effect.isPaused, Is.True);
+        Assert.That(_effect.isStopped, Is.True, "Pausing during grace must not create particles.");
         Move(new Vector3(0f, 6f, 0f));
         Tick(100f);
         Assert.That(_effect.isPlaying, Is.False);
@@ -402,6 +421,7 @@ public sealed class UpperLevelOverheatTests
         Tick(2f);
         Assert.That(_health.ShieldCharges, Is.Zero);
         Assert.That(_health.CurrentHealth, Is.EqualTo(100));
+        Assert.That(_effect.isPlaying, Is.False, "Shielded heat does not spawn fire.");
         _stats.AddModifier(new StatModifier(StatType.DamageResistance, .4f, StatUpgradeSource.LevelUp));
         Tick(2f);
         Assert.That(_health.CurrentHealth, Is.EqualTo(92), "Shield absorbs the first hit; the next raw 13 hit retains ordinary 40% resistance rounding.");

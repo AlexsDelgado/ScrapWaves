@@ -12,15 +12,13 @@ public sealed class PlayerUpperLevelOverheat : MonoBehaviour
     private UpperLevelVolume _upperLevelVolume;
     [SerializeField, Min(0f)] private float _graceSeconds = 2f;
     [SerializeField, Min(.1f)] private float _tickInterval = 2f;
-    [SerializeField, Tooltip("Authored reusable fire and smoke; never created at runtime.")]
-    private ParticleSystem[] _effects = System.Array.Empty<ParticleSystem>();
+    [SerializeField, Tooltip("Authored one-shot fire effect for Overheat ticks that take HP.")]
+    private ParticleSystem _fireBurst;
 
     // Keep fractional growth here; never multiply the rounded integer submitted to PlayerHealth.
     private double _nextDamage;
     private float _exposure;
     private float _tickRemaining;
-    private bool _effectsPlaying;
-    private bool _effectsPaused;
     // Height of the last upper platform stood on. No platform yet (entering the volume by air from Base) is not exposure.
     private bool _hasPlatform;
     private float _lastPlatformFeetY;
@@ -78,14 +76,14 @@ public sealed class PlayerUpperLevelOverheat : MonoBehaviour
         // Always reconcile spatial exit before pause or a due hit, including a teleport.
         if (!_platformState.IsInsideUpper)
         {
-            StopEffects();
+            ClearFireBurst();
             _hasPlatform = false;
             if (_platformState.IsSimulationActive && _platformState.IsBaseSupported) ResetExposure();
             return;
         }
         if (!_platformState.IsSimulationActive)
         {
-            PauseEffects();
+            if (_fireBurst != null && _fireBurst.isPlaying) _fireBurst.Pause(false);
             return;
         }
 
@@ -107,11 +105,11 @@ public sealed class PlayerUpperLevelOverheat : MonoBehaviour
 
         if (!_hasPlatform || _droppedOff)
         {
-            StopEffects();
+            ClearFireBurst();
             return;
         }
 
-        PlayEffects();
+        if (_fireBurst != null && _fireBurst.isPaused) _fireBurst.Play(false);
         if (_exposure < _graceSeconds)
         {
             _exposure = Mathf.Min(_graceSeconds, _exposure + elapsed);
@@ -127,7 +125,13 @@ public sealed class PlayerUpperLevelOverheat : MonoBehaviour
         // Advance per hazard tick even when a shield absorbs it. Advance first so
         // synchronous death/reset callbacks retain their freshly reset value.
         _nextDamage = System.Math.Min(int.MaxValue, _nextDamage * _upperLevelVolume.DamageMultiplier);
-        _health.TakeUpperLevelOverheatDamage(damage);
+        int healthLost = _health.TakeUpperLevelOverheatDamage(damage);
+        if (healthLost > 0 && _platformState.IsRunActive && _overheatManager.IsOverheating &&
+            _fireBurst != null && _fireBurst.gameObject.activeInHierarchy)
+        {
+            ClearFireBurst();
+            _fireBurst.Play(false);
+        }
     }
 
     private void HandleOverheatFinished(OverheatEndReason reason) => ResetHazard();
@@ -144,30 +148,12 @@ public sealed class PlayerUpperLevelOverheat : MonoBehaviour
         _droppedOff = false;
         _exposure = 0f;
         _tickRemaining = 0f;
-        StopEffects();
+        ClearFireBurst();
     }
 
-    private void PlayEffects()
+    private void ClearFireBurst()
     {
-        if (_effectsPlaying && !_effectsPaused) return;
-        foreach (ParticleSystem effect in _effects)
-            if (effect != null && effect.gameObject.activeInHierarchy) effect.Play(false);
-        _effectsPlaying = true;
-        _effectsPaused = false;
-    }
-
-    private void PauseEffects()
-    {
-        if (!_effectsPlaying || _effectsPaused) return;
-        foreach (ParticleSystem effect in _effects)
-            if (effect != null) effect.Pause(false);
-        _effectsPaused = true;
-    }
-
-    private void StopEffects()
-    {
-        foreach (ParticleSystem effect in _effects)
-            if (effect != null) effect.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
-        _effectsPlaying = _effectsPaused = false;
+        if (_fireBurst != null && (_fireBurst.isPlaying || _fireBurst.isPaused || _fireBurst.particleCount > 0))
+            _fireBurst.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 }

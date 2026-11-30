@@ -66,10 +66,7 @@ public static class UpperLevelOverheatAuthoring
             PrefabUtility.RecordPrefabInstancePropertyModifications(effects);
         }
         var serialized = new SerializedObject(hazard);
-        ParticleSystem[] particles = effects.GetComponentsInChildren<ParticleSystem>(true);
-        SerializedProperty array = serialized.FindProperty("_effects");
-        array.arraySize = particles.Length;
-        for (int i = 0; i < particles.Length; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = particles[i];
+        serialized.FindProperty("_fireBurst").objectReferenceValue = effects.Find("Fire")?.GetComponent<ParticleSystem>();
         if (newHazard)
         {
             serialized.FindProperty("_graceSeconds").floatValue = 2f;
@@ -82,7 +79,7 @@ public static class UpperLevelOverheatAuthoring
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("Could not save GameplayScene.");
         AssetDatabase.SaveAssets();
-        Debug.Log("UPPER_OVERHEAT_AUTHORED: one editable box, positive base support, player hazard and reusable fire/smoke prefab.");
+        Debug.Log("UPPER_OVERHEAT_AUTHORED: one editable box, positive base support, player hazard and one-shot fire prefab.");
     }
 
     private static void ConfigureBaseSurfaces(Scene scene, UpperLevelVolume volume, float upperBottom)
@@ -182,11 +179,10 @@ public static class UpperLevelOverheatAuthoring
         var fields = new SerializedObject(hazard);
         foreach (string field in new[] { "_platformState", "_overheatManager", "_health", "_upperLevelVolume" })
             if (fields.FindProperty(field).objectReferenceValue == null) throw new InvalidOperationException("Missing hazard reference: " + field);
-        SerializedProperty effects = fields.FindProperty("_effects");
-        if (effects.arraySize != 2) throw new InvalidOperationException("Player hazard requires authored fire and smoke.");
-        for (int i = 0; i < effects.arraySize; i++)
-            if (effects.GetArrayElementAtIndex(i).objectReferenceValue is not ParticleSystem particles || particles.main.playOnAwake)
-                throw new InvalidOperationException("Hazard particles must be assigned and start stopped.");
+        var fire = fields.FindProperty("_fireBurst").objectReferenceValue as ParticleSystem;
+        if (fire == null || fire.main.playOnAwake || fire.main.loop || fire.emission.burstCount != 1 ||
+            fire.emission.rateOverTime.constant > 0f)
+            throw new InvalidOperationException("Hazard fire must be authored as a single one-shot burst.");
         float lowestUpperTop = Components<Terrain>(scene).Where(t => t.transform.parent != null)
             .SelectMany(t => t.transform.parent.GetComponentsInChildren<Collider>())
             .Where(c => c.enabled && !c.isTrigger && c.bounds.max.y > highestTerrain && c.bounds.size.y < 30f &&
@@ -199,22 +195,19 @@ public static class UpperLevelOverheatAuthoring
     {
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(VfxPath);
         if (prefab != null) return prefab;
-        Material flame = AssetDatabase.LoadAssetAtPath<Material>("Assets/GameFeel/Materials/GF_Flamethrower_Flame.mat");
-        Material smoke = AssetDatabase.LoadAssetAtPath<Material>("Assets/GameFeel/Materials/GF_Flamethrower_Smoke.mat");
-        if (flame == null || smoke == null) throw new InvalidOperationException("Missing authored flame/smoke materials.");
+        Material flame = LoadOrCreateFireMaterial();
         GameObject root = new("PlayerUpperLevelOverheatVfx");
         try
         {
-            CreateParticles(root.transform, "Fire", flame, false);
-            CreateParticles(root.transform, "Smoke", smoke, true);
+            CreateFire(root.transform, flame);
             return PrefabUtility.SaveAsPrefabAsset(root, VfxPath);
         }
         finally { Object.DestroyImmediate(root); }
     }
 
-    private static void CreateParticles(Transform parent, string name, Material material, bool smoke)
+    private static void CreateFire(Transform parent, Material material)
     {
-        GameObject child = new(name, typeof(ParticleSystem));
+        GameObject child = new("Fire", typeof(ParticleSystem));
         child.transform.SetParent(parent, false);
         child.transform.localRotation = Quaternion.LookRotation(Vector3.up);
         ParticleSystem particles = child.GetComponent<ParticleSystem>();
@@ -231,26 +224,26 @@ public static class UpperLevelOverheatAuthoring
         renderer.mesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
         renderer.alignment = ParticleSystemRenderSpace.Local;
         renderer.shadowCastingMode = ShadowCastingMode.Off; renderer.receiveShadows = false;
-        ApplyCompactTuning(particles, smoke);
+        ApplyBurstTuning(particles);
     }
 
-    [MenuItem("ScrapWaves/Level/Retune Upper Overheat VFX Compact")]
+    [MenuItem("ScrapWaves/Level/Retune Upper Overheat Fire Burst")]
     public static void RetuneCompactVfx()
     {
         RequireCleanScenes();
         GameObject root = PrefabUtility.LoadPrefabContents(VfxPath);
         try
         {
-            foreach (string name in new[] { "Fire", "Smoke" })
-            {
-                ParticleSystem particles = root.transform.Find(name)?.GetComponent<ParticleSystem>();
-                if (particles == null) throw new InvalidOperationException("Missing authored hazard effect: " + name);
-                ApplyCompactTuning(particles, name == "Smoke");
-            }
-            if (PrefabUtility.SaveAsPrefabAsset(root, VfxPath) == null) throw new InvalidOperationException("Could not save compact hazard VFX.");
+            Transform smoke = root.transform.Find("Smoke");
+            if (smoke != null) Object.DestroyImmediate(smoke.gameObject);
+            var fire = root.transform.Find("Fire")?.GetComponent<ParticleSystem>();
+            if (fire == null) throw new InvalidOperationException("Missing authored hazard fire.");
+            ApplyBurstTuning(fire);
+            fire.GetComponent<ParticleSystemRenderer>().sharedMaterial = LoadOrCreateFireMaterial();
+            if (PrefabUtility.SaveAsPrefabAsset(root, VfxPath) == null)
+                throw new InvalidOperationException("Could not save upper Overheat VFX.");
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
-        Debug.Log("UPPER_OVERHEAT_VFX_RETUNED: compact ankle flames and lower-leg smoke; prefab only.");
     }
 
     public static void RetuneAndCaptureVfx()
@@ -259,27 +252,61 @@ public static class UpperLevelOverheatAuthoring
         CaptureVfx();
     }
 
-    private static void ApplyCompactTuning(ParticleSystem particles, bool smoke)
+    private static Material LoadOrCreateFireMaterial()
     {
-        particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        particles.transform.localPosition = Vector3.up * (smoke ? .35f : .25f);
-        particles.useAutoRandomSeed = false; particles.randomSeed = smoke ? 1982u : 1981u;
-        var main = particles.main;
-        main.maxParticles = smoke ? 12 : 24;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(smoke ? .8f : .5f, smoke ? 1.2f : .8f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(smoke ? .4f : .45f, smoke ? .7f : .9f);
+        const string path = "Assets/GameFeel/Materials/GF_UpperOverheatFlame.mat";
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material != null) return material;
+        Shader shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/GameFeel/Shaders/OverheatFlameTongue.shader");
+        if (shader == null) throw new InvalidOperationException("Missing upper Overheat flame shader.");
+        material = new Material(shader) { name = "GF_UpperOverheatFlame" };
+        AssetDatabase.CreateAsset(material, path);
+        return material;
+    }
+
+    private static void ApplyBurstTuning(ParticleSystem fire)
+    {
+        fire.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        fire.transform.localPosition = Vector3.up * .36f;
+        fire.useAutoRandomSeed = false;
+        fire.randomSeed = 1981u;
+        var main = fire.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.duration = .72f;
+        main.maxParticles = 24;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(.49f, .69f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.20f, 2.15f);
         main.startSize3D = true;
-        main.startSizeX = main.startSizeY = new ParticleSystem.MinMaxCurve(smoke ? .2f : .12f, smoke ? .3f : .2f);
-        main.startSizeZ = new ParticleSystem.MinMaxCurve(smoke ? .2f : .3f, smoke ? .3f : .5f);
-        var emission = particles.emission; emission.rateOverTime = smoke ? 8f : 24f;
-        var shape = particles.shape; shape.radius = .3f; shape.angle = 8f;
-        var fade = particles.colorOverLifetime; fade.enabled = true;
+        main.startSizeX = new ParticleSystem.MinMaxCurve(.64f, .92f);
+        main.startSizeY = new ParticleSystem.MinMaxCurve(.98f, 1.50f);
+        main.startSizeZ = 1f;
+        main.startRotation = new ParticleSystem.MinMaxCurve(-.24f, .24f);
+        var renderer = fire.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.alignment = ParticleSystemRenderSpace.View;
+        renderer.SetActiveVertexStreams(new List<ParticleSystemVertexStream>
+        {
+            ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Color, ParticleSystemVertexStream.UV
+        });
+        var emission = fire.emission;
+        emission.enabled = true;
+        emission.rateOverTime = emission.rateOverDistance = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)13) });
+        var shape = fire.shape;
+        shape.radius = .57f;
+        shape.angle = 20f;
+        var fade = fire.colorOverLifetime;
+        fade.enabled = true;
         var gradient = new Gradient();
-        gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
-            new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(smoke ? .65f : .7f, .15f), new GradientAlphaKey(0, 1) });
+        gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(.88f, 0f), new GradientAlphaKey(1f, .11f),
+                new GradientAlphaKey(.78f, .57f), new GradientAlphaKey(0f, 1f) });
         fade.color = gradient;
-        var size = particles.sizeOverLifetime; size.enabled = true;
-        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, smoke ? .65f : 1f, 1, smoke ? 1.2f : .25f));
+        var size = fire.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, .70f), new Keyframe(.25f, 1.1f), new Keyframe(.65f, .83f), new Keyframe(1f, .24f)));
     }
 
     /// <summary>Renders the saved player's actual authored effects without changing or saving the scene.</summary>
@@ -319,7 +346,9 @@ public static class UpperLevelOverheatAuthoring
             Transform effect = actor.transform.Find("UpperLevelOverheatVfx");
             if (effect == null) throw new InvalidOperationException("Saved scene player has no authored overheat effect.");
             foreach (ParticleSystem particles in actor.GetComponentsInChildren<ParticleSystem>(true)) particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            foreach (ParticleSystem particles in effect.GetComponentsInChildren<ParticleSystem>(true)) particles.Simulate(2f, false, true, false);
+            var fire = effect.Find("Fire")?.GetComponent<ParticleSystem>();
+            if (fire == null || effect.GetComponentsInChildren<ParticleSystem>(true).Length != 1)
+                throw new InvalidOperationException("Preview requires the authored fire-only effect.");
             GameObject lamp = new("Capture key light", typeof(Light));
             SceneManager.MoveGameObjectToScene(lamp, preview);
             lamp.transform.rotation = Quaternion.Euler(35f, -30f, 0f);
@@ -336,13 +365,49 @@ public static class UpperLevelOverheatAuthoring
             camera.transform.position = focus + new Vector3(.45f, .22f, 1f).normalized * Mathf.Max(4.5f, bounds.size.y * 2.5f);
             camera.transform.LookAt(focus);
             target = new RenderTexture(960, 640, 24, RenderTextureFormat.ARGB32); target.Create();
-            camera.targetTexture = target; camera.Render();
-            RenderTexture.active = target;
+            camera.targetTexture = target;
             pixels = new Texture2D(960, 640, TextureFormat.RGB24, false);
-            pixels.ReadPixels(new Rect(0, 0, 960, 640), 0, 0); pixels.Apply();
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
-            File.WriteAllBytes(output, pixels.EncodeToPNG());
+            RenderFrame(.085f, output);
+            string frames = Environment.GetEnvironmentVariable("SCRAPWAVES_UPPER_VFX_FRAMES");
+            if (!string.IsNullOrEmpty(frames))
+            {
+                Directory.CreateDirectory(frames);
+                const int fps = 24;
+                for (int frame = 0; frame < 114; frame++)
+                {
+                    float t = (float)frame / fps;
+                    // Second view uses the saved gameplay lens and the authored shoulder pose.
+                    if (frame == 76)
+                    {
+                        Camera gameplayCamera = Components<ThirdPersonCamera>(source).Single().GetComponent<Camera>();
+                        var cameraSettings = new SerializedObject(gameplayCamera.GetComponent<ThirdPersonCamera>());
+                        camera.fieldOfView = gameplayCamera.fieldOfView;
+                        Quaternion orbit = Quaternion.Euler(12f, 0f, 0f);
+                        Vector3 anchor = actor.transform.position + Vector3.up * cameraSettings.FindProperty("_pivotHeight").floatValue
+                            + orbit * new Vector3(cameraSettings.FindProperty("_shoulderOffset").floatValue,
+                                cameraSettings.FindProperty("_cameraHeightOffset").floatValue, 0f);
+                        camera.transform.SetPositionAndRotation(
+                            anchor + orbit * Vector3.back * cameraSettings.FindProperty("_cameraDistance").floatValue, orbit);
+                    }
+                    RenderFrame(t < 1.2f ? -1f : t < 4f ? t - 1.2f : t - 4f,
+                        Path.Combine(frames, $"frame-{frame:D3}.png"));
+                }
+            }
             Debug.Log("UPPER_OVERHEAT_VFX_CAPTURE: " + output);
+
+            void RenderFrame(float burstAge, string path)
+            {
+                fire.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                if (burstAge >= 0f && burstAge < .72f)
+                    fire.Simulate(Mathf.Max(.001f, burstAge), false, true, false);
+                camera.Render();
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, 960, 640), 0, 0);
+                pixels.Apply();
+                File.WriteAllBytes(path, pixels.EncodeToPNG());
+                RenderTexture.active = previousTarget;
+            }
         }
         finally
         {

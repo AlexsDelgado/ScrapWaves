@@ -2327,11 +2327,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 513851456716630259, guid: 9f51941999904664fad287c548ae4126, type: 3}
   m_PrefabInstance: {fileID: 50565979}
   m_PrefabAsset: {fileID: 0}
---- !u!198 &50565981 stripped
-ParticleSystem:
-  m_CorrespondingSourceObject: {fileID: 3446463780189708447, guid: 9f51941999904664fad287c548ae4126, type: 3}
-  m_PrefabInstance: {fileID: 50565979}
-  m_PrefabAsset: {fileID: 0}
 --- !u!198 &50565982 stripped
 ParticleSystem:
   m_CorrespondingSourceObject: {fileID: 3235520146824690983, guid: 9f51941999904664fad287c548ae4126, type: 3}
@@ -135887,9 +135882,7 @@ MonoBehaviour:
   _upperLevelVolume: {fileID: 838355187}
   _graceSeconds: 2
   _tickInterval: 2
-  _effects:
-  - {fileID: 50565982}
-  - {fileID: 50565981}
+  _fireBurst: {fileID: 50565982}
 --- !u!114 &8930610363562363126
 MonoBehaviour:
   m_ObjectHideFlags: 0

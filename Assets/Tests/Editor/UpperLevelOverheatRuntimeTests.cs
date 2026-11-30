@@ -67,11 +67,11 @@ public sealed class UpperLevelOverheatRuntimeTests
             var effectObject = new GameObject("Authored test fire");
             effectObject.transform.SetParent(player.transform, false);
             var effect = effectObject.AddComponent<ParticleSystem>();
-            var main = effect.main; main.playOnAwake = false; main.loop = true; main.maxParticles = 12;
+            var main = effect.main; main.playOnAwake = false; main.loop = false; main.maxParticles = 12;
             var hazard = player.AddComponent<PlayerUpperLevelOverheat>();
             Set(hazard, "_platformState", state); Set(hazard, "_health", health);
             Set(hazard, "_upperLevelVolume", volume);
-            Set(hazard, "_overheatManager", overheat); Set(hazard, "_effects", new[] { effect });
+            Set(hazard, "_overheatManager", overheat); Set(hazard, "_fireBurst", effect);
             managerObject.SetActive(true);
             player.SetActive(true);
             yield return Wait(() => movement.IsGroundedOnSurface, "settle on upper support");
@@ -83,9 +83,10 @@ public sealed class UpperLevelOverheatRuntimeTests
             typeof(OverheatManager).GetMethod("OnMaxHeatReached", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(overheat, null);
             yield return new WaitForSeconds(1f);
             Assert.That(health.CurrentHealth, Is.EqualTo(100), "The initial grace must run in the native Update loop.");
-            Assert.That(effect.isPlaying, Is.True);
+            Assert.That(effect.isPlaying, Is.False, "No flames during grace.");
             yield return Wait(() => health.CurrentHealth < 100, "first native hazard hit");
             Assert.That(health.CurrentHealth, Is.EqualTo(99));
+            Assert.That(effect.isPlaying, Is.True, "Actual HP loss starts the fire burst.");
 
             upper.enabled = false; // Begin an ordinary physics fall; no manual Tick or Physics.Simulate.
             yield return Wait(() => !state.IsInsideUpper, "leave the upper volume on descent");
@@ -180,11 +181,11 @@ public sealed class UpperLevelOverheatRuntimeTests
             var effectObject = new GameObject("Authored test fire");
             effectObject.transform.SetParent(player.transform, false);
             var effect = effectObject.AddComponent<ParticleSystem>();
-            var main = effect.main; main.playOnAwake = false; main.loop = true; main.maxParticles = 12;
+            var main = effect.main; main.playOnAwake = false; main.loop = false; main.maxParticles = 12;
             var hazard = player.AddComponent<PlayerUpperLevelOverheat>();
             Set(hazard, "_platformState", state); Set(hazard, "_health", health);
             Set(hazard, "_upperLevelVolume", volume);
-            Set(hazard, "_overheatManager", overheat); Set(hazard, "_effects", new[] { effect });
+            Set(hazard, "_overheatManager", overheat); Set(hazard, "_fireBurst", effect);
             managerObject.SetActive(true);
             player.SetActive(true);
             yield return Wait(() => movement.IsGroundedOnSurface, "settle on upper support");
