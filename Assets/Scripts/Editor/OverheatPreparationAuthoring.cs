@@ -75,6 +75,7 @@ public static class OverheatPreparationAuthoring
         visibility.blocksRaycasts = false;
         if (root.GetComponent<RectMask2D>() == null) root.gameObject.AddComponent<RectMask2D>();
         Set(presenter, "_overheatManager", manager);
+        Set(presenter, "_heatManager", Find<HeatManager>(scene).SingleOrDefault());
         Set(presenter, "_playerPlatformState", platform);
         Set(presenter, "_root", root.gameObject);
         TextMeshProUGUI primary = root.Find("Text")?.GetComponent<TextMeshProUGUI>()
@@ -120,7 +121,7 @@ public static class OverheatPreparationAuthoring
             rect.anchorMin = new Vector2(0f, 1f);
             rect.anchorMax = new Vector2(1f, 1f);
             rect.pivot = new Vector2(.5f, 1f);
-            rect.anchoredPosition = new Vector2(0f, -96f);
+            rect.anchoredPosition = new Vector2(0f, -198f);
             root.GetComponent<Image>().color = new Color(.025f, .005f, .01f, .78f);
         }
         rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, presenter.BarHeight);

@@ -1,12 +1,16 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
-/// <summary>Scrolls the authored warning while the manager is waiting for grounded preparation.</summary>
+/// <summary>Shows heat warnings without changing the encounter or ground-preparation timing.</summary>
 [DisallowMultipleComponent]
 public sealed class OverheatWarningHud : MonoBehaviour
 {
+    private enum WarningPhase { Hidden, Early, Critical, AwaitingGround, Preparing }
+
     [Header("Authored view")]
     [SerializeField] private OverheatManager _overheatManager;
+    [SerializeField] private HeatManager _heatManager;
     [SerializeField] private PlayerPlatformState _playerPlatformState;
     [SerializeField] private GameObject _root;
     [SerializeField] private TextMeshProUGUI _text;
@@ -17,23 +21,46 @@ public sealed class OverheatWarningHud : MonoBehaviour
     [SerializeField] private string _aboveGroundMessage = "OVERHEAT EVENT STARTING - GET TO GROUND LEVEL";
     [SerializeField] private string _groundMessage = "OVERHEAT EVENT STARTING - GET READY";
 
-    [Header("Readability — Canvas units")]
-    [SerializeField, Min(1f), Tooltip("Right-to-left travel in Canvas units per gameplay second. Lower values scroll more slowly. This never controls warning lifetime.")]
+    [Header("Advance warning")]
+    [SerializeField, Min(0f), Tooltip("Seconds the yellow warning can remain visible. The red warning always takes priority.")]
+    private float _earlyWarningDuration = 10f;
+    [SerializeField, Min(0f)] private float _centerRevealDuration = .2f;
+    [SerializeField, Min(0f)] private float _centerReadDuration = .7f;
+    [SerializeField] private string _earlyMessage = "OVERHEAT APPROACHING";
+    [SerializeField] private string _criticalMessage = "OVERHEAT IMMINENT";
+
+    [Header("Readability - Canvas units")]
+    [SerializeField, Min(1f), Tooltip("Right-to-left travel in Canvas units per gameplay second.")]
     private float _scrollSpeed = 180f;
-    [SerializeField, Min(16f), Tooltip("Fixed text size for both saved labels. Auto-sizing and wrapping are disabled so a long message scrolls instead of shrinking to fit.")]
+    [SerializeField, Min(16f), Tooltip("Fixed size while scrolling. Static warnings fit the viewport.")]
     private float _fontSize = 96f;
-    [SerializeField, Min(32f), Tooltip("Warning bar height in Canvas units. Anchors, vertical placement, colors and rule artwork remain authored on the UI objects.")]
-    private float _barHeight = 160f;
-    [SerializeField, Min(0f), Tooltip("Space between consecutive copies of the message in Canvas units. Clamped below the viewport width so the marquee has no empty pass.")]
+    [SerializeField, Min(32f)] private float _barHeight = 160f;
+    [SerializeField, Min(0f), Tooltip("Minimum gap between consecutive marquee copies.")]
     private float _messageGap = 120f;
 
+    private const float EarlyThreshold = .80f;
+    private const float CriticalThreshold = .95f;
+    private static readonly Color YellowBar = new(.23f, .14f, .015f, .96f);
+    private static readonly Color YellowRule = new(1f, .75f, .17f, 1f);
+    private static readonly Color RedBarLow = new(.32f, .015f, .035f, .96f);
+    private static readonly Color RedBarHigh = new(.69f, .035f, .075f, .96f);
+    private static readonly Color RedRuleLow = new(.92f, .18f, .24f, 1f);
+    private static readonly Color RedRuleHigh = new(1f, .49f, .49f, 1f);
+    private static readonly Color AdvanceText = new(1f, .94f, .78f, 1f);
+
     private OverheatManager _subscribedManager;
-    private bool _observedPreparation;
+    private WarningPhase _phase;
+    private bool _earlyWarningSeen;
+    private int _warningCycle = -1;
     private bool _hasMotionOrigin;
     private float _motionY;
+    private Vector3 _bandScale;
+    private Image _background, _topRule, _bottomRule;
+    private Color _originalBackground, _originalTopRule, _originalBottomRule, _originalText, _originalRepeat;
     private float _elapsedDisplayTime;
     private float _scrollDistance;
     private float _messageWidth;
+    private float _centeredStart;
     private float _repeatDistance;
     private float _lastViewportWidth = -1f;
     private float _lastFontSize = -1f;
@@ -45,7 +72,13 @@ public sealed class OverheatWarningHud : MonoBehaviour
     public float ScrollSpeed => Mathf.Max(1f, _scrollSpeed);
     public float FontSize => Mathf.Max(16f, _fontSize);
     public float BarHeight => Mathf.Max(32f, _barHeight);
+    public float EarlyWarningDuration => Mathf.Max(0f, _earlyWarningDuration);
     public float ElapsedDisplayTime => _elapsedDisplayTime;
+
+    private bool IsAdvanceWarning => _phase == WarningPhase.Early || _phase == WarningPhase.Critical;
+    private float ScrollLeadIn => IsAdvanceWarning && !_reducedMotion
+        ? Mathf.Max(0f, _centerRevealDuration) + Mathf.Max(0f, _centerReadDuration)
+        : 0f;
 
     private void Awake()
     {
@@ -53,15 +86,9 @@ public sealed class OverheatWarningHud : MonoBehaviour
         CaptureMotionOrigin();
     }
 
-    private void OnEnable()
-    {
-        BindLifecycle();
-        CaptureMotionOrigin();
-        Tick(0f);
-    }
-
-    private void Update() => Tick(Time.deltaTime);
-    // Keep event subscriptions while disabled so event end/new event cannot reopen stale content.
+    private void OnEnable() => Tick(0f);
+    private void LateUpdate() => Tick(Time.deltaTime);
+    // Retain manager subscriptions so ending a cycle while hidden cannot reopen stale content.
     private void OnDisable() => SetVisible(false);
     private void OnDestroy() => UnbindLifecycle();
 
@@ -70,7 +97,6 @@ public sealed class OverheatWarningHud : MonoBehaviour
         if (_subscribedManager == _overheatManager) return;
         UnbindLifecycle();
         _subscribedManager = _overheatManager;
-        _observedPreparation = false;
         if (_subscribedManager == null) return;
         _subscribedManager.OnOverheatStarted += BeginDisplay;
         _subscribedManager.OnPreparationFinished += StopDisplay;
@@ -88,14 +114,14 @@ public sealed class OverheatWarningHud : MonoBehaviour
 
     private void BeginDisplay()
     {
-        _elapsedDisplayTime = _scrollDistance = 0f;
-        _observedPreparation = true;
+        _earlyWarningSeen = true;
+        StopDisplay();
         if (isActiveAndEnabled) Tick(0f);
     }
 
     private void StopDisplay()
     {
-        _observedPreparation = false;
+        _phase = WarningPhase.Hidden;
         SetVisible(false);
     }
 
@@ -105,49 +131,114 @@ public sealed class OverheatWarningHud : MonoBehaviour
     {
         BindLifecycle();
         if (_root == null || _text == null || _visibility == null || _motion == null ||
-            _overheatManager == null || !_overheatManager.IsPreparing ||
+            _overheatManager == null || !_overheatManager.isActiveAndEnabled ||
             _playerPlatformState == null || !_playerPlatformState.IsRunActive)
         {
+            _earlyWarningSeen = false;
             StopDisplay();
             return;
         }
-        if (!_observedPreparation)
-        {
-            _elapsedDisplayTime = _scrollDistance = 0f;
-            _observedPreparation = true;
-        }
-        // The manager owns the countdown and ground gate. The HUD has no second duration.
-        SetMessage(!_overheatManager.IsAwaitingGround);
-        EnsureLayout();
         if (!isActiveAndEnabled || !_playerPlatformState.IsSimulationActive)
         {
             SetVisible(false);
             return;
         }
 
-        float elapsed = Mathf.Max(0f, deltaTime);
-        _elapsedDisplayTime += elapsed;
-        _scrollDistance = Mathf.Repeat(_scrollDistance + elapsed * ScrollSpeed, Mathf.Max(1f, _repeatDistance));
-        ApplyMotion();
-        SetVisible(true);
+        WarningPhase next = ResolvePhase();
+        if (next == WarningPhase.Hidden)
+        {
+            StopDisplay();
+            return;
+        }
+        bool changed = SetPhase(next);
+        Advance(changed ? 0f : deltaTime);
     }
 
-    private void SetMessage(bool onGround)
+    private WarningPhase ResolvePhase()
     {
-        string message = onGround ? _groundMessage : _aboveGroundMessage;
-        if (_text.text != message)
+        if (_overheatManager.IsPreparing)
+            return _overheatManager.IsAwaitingGround ? WarningPhase.AwaitingGround : WarningPhase.Preparing;
+        if (_overheatManager.IsOverheating || TutorialDirector.IsActive)
+            return WarningPhase.Hidden;
+
+        if (_heatManager == null) _heatManager = HeatManager.GetInstance();
+        if (_heatManager == null || !_heatManager.isActiveAndEnabled)
+            return WarningPhase.Hidden;
+
+        float heat = _heatManager.NormalizedHeat;
+        int cycle = _heatManager.CompletedOverheatCycles;
+        if (_warningCycle != cycle || heat <= 0f)
         {
-            _text.text = message;
-            // A transition immediately shows the new instruction at the left edge, never offscreen.
-            _scrollDistance = 0f;
+            _warningCycle = cycle;
+            _earlyWarningSeen = false;
         }
-        if (_repeatText != null && _repeatText.text != message) _repeatText.text = message;
+        if (heat <= 0f || _heatManager.IsPostOverheatDecayActive || _heatManager.IsSpawnScalingSuppressed)
+            return WarningPhase.Hidden;
+        if (heat >= CriticalThreshold)
+        {
+            _earlyWarningSeen = true;
+            return WarningPhase.Critical;
+        }
+
+        if (_phase == WarningPhase.Early && _elapsedDisplayTime < EarlyWarningDuration)
+            return WarningPhase.Early;
+        if (!_earlyWarningSeen && heat >= EarlyThreshold)
+        {
+            _earlyWarningSeen = true;
+            if (EarlyWarningDuration > 0f) return WarningPhase.Early;
+        }
+        return WarningPhase.Hidden;
+    }
+
+    private bool SetPhase(WarningPhase phase)
+    {
+        if (_phase == phase) return false;
+        _phase = phase;
+        _elapsedDisplayTime = _scrollDistance = 0f;
+        string message = phase switch
+        {
+            WarningPhase.Early => _earlyMessage,
+            WarningPhase.Critical => _criticalMessage,
+            WarningPhase.AwaitingGround => _aboveGroundMessage,
+            WarningPhase.Preparing => _groundMessage,
+            _ => string.Empty
+        };
+        _text.text = message;
+        if (_repeatText != null) _repeatText.text = message;
+        return true;
+    }
+
+    private void Advance(float deltaTime)
+    {
+        EnsureLayout();
+        float previous = _elapsedDisplayTime;
+        _elapsedDisplayTime += Mathf.Max(0f, deltaTime);
+        if (_phase == WarningPhase.Early && _elapsedDisplayTime >= EarlyWarningDuration)
+        {
+            StopDisplay();
+            return;
+        }
+        float leadIn = ScrollLeadIn;
+        float travel = Mathf.Max(0f, _elapsedDisplayTime - leadIn) - Mathf.Max(0f, previous - leadIn);
+        _scrollDistance = Mathf.Repeat(_scrollDistance + travel * ScrollSpeed, Mathf.Max(1f, _repeatDistance));
+        ApplyMotion();
+        PaintBand();
+        SetVisible(true);
     }
 
     private void CaptureMotionOrigin()
     {
-        if (_hasMotionOrigin || _motion == null) return;
+        if (_hasMotionOrigin || _motion == null || _root == null || _text == null) return;
         _motionY = _motion.anchoredPosition.y;
+        _bandScale = _root.transform.localScale;
+        _background = _root.GetComponent<Image>();
+        _topRule = _root.transform.Find("TopRule")?.GetComponent<Image>();
+        _bottomRule = _root.transform.Find("BottomRule")?.GetComponent<Image>();
+        if (_background != null) _originalBackground = _background.color;
+        if (_topRule != null) _originalTopRule = _topRule.color;
+        if (_bottomRule != null) _originalBottomRule = _bottomRule.color;
+        _originalText = _text.color;
+        if (_repeatText != null) _originalRepeat = _repeatText.color;
         _hasMotionOrigin = true;
     }
 
@@ -166,9 +257,14 @@ public sealed class OverheatWarningHud : MonoBehaviour
         band.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, BarHeight);
         ConfigureText(_text);
         if (_repeatText != null) ConfigureText(_repeatText);
-        _messageWidth = _reducedMotion ? viewportWidth
-            : Mathf.Max(viewportWidth, _text.GetPreferredValues(_text.text, Mathf.Infinity, Mathf.Infinity).x + 8f);
-        _repeatDistance = _messageWidth + Mathf.Clamp(_messageGap, 0f, viewportWidth * .5f);
+        // Reserve the actual single-line extent, plus safety for authored margins and SDF outline.
+        Vector4 margin = _text.margin;
+        float preferred = _reducedMotion ? viewportWidth : _text.GetPreferredValues(_text.text, Mathf.Infinity, Mathf.Infinity).x;
+        // TMP's preferred width includes its positive margins. Center the ink, not the padded rect.
+        _centeredStart = Mathf.Max(0f, (viewportWidth - preferred + margin.z - margin.x) * .5f);
+        _messageWidth = _reducedMotion ? viewportWidth : Mathf.Max(1f, preferred + FontSize * .18f);
+        float gap = Mathf.Clamp(_messageGap, 0f, viewportWidth * .5f);
+        _repeatDistance = Mathf.Max(viewportWidth, _messageWidth) + gap;
         ConfigureRect(_motion);
         if (_repeatText != null) ConfigureRect(_repeatText.rectTransform);
         _lastViewportWidth = viewportWidth;
@@ -181,7 +277,7 @@ public sealed class OverheatWarningHud : MonoBehaviour
     private void ConfigureText(TextMeshProUGUI label)
     {
         label.enableAutoSizing = _reducedMotion;
-        label.fontSizeMin = 24f;
+        label.fontSizeMin = 12f;
         label.fontSizeMax = FontSize;
         label.fontSize = FontSize;
         label.textWrappingMode = TextWrappingModes.NoWrap;
@@ -200,10 +296,53 @@ public sealed class OverheatWarningHud : MonoBehaviour
     private void ApplyMotion()
     {
         if (_motion == null) return;
-        _motion.anchoredPosition = new Vector2(_reducedMotion ? 0f : -_scrollDistance, _motionY);
-        if (_repeatText != null) _repeatText.enabled = !_reducedMotion;
+        float x = _reducedMotion ? 0f : _centeredStart - _scrollDistance;
+        // The pitch reserves enough room for the last outlined glyph to clear
+        // the left edge before copy A takes copy B's (identical) position.
         if (_repeatText != null)
-            _repeatText.rectTransform.anchoredPosition = new Vector2(_repeatDistance - _scrollDistance, _motionY);
+            _repeatText.rectTransform.anchoredPosition = new Vector2(x + _repeatDistance, _motionY);
+        _motion.anchoredPosition = new Vector2(x, _motionY);
+        if (_repeatText != null) _repeatText.enabled = !_reducedMotion;
+    }
+
+    private void PaintBand()
+    {
+        if (!_hasMotionOrigin) return;
+        bool staticEffects = HudVfxAccessibility.StaticEffects;
+        float reveal = IsAdvanceWarning && !staticEffects && _centerRevealDuration > 0f
+            ? Mathf.SmoothStep(0f, 1f, _elapsedDisplayTime / _centerRevealDuration)
+            : 1f;
+        Vector3 scale = _bandScale;
+        scale.x *= Mathf.Lerp(.02f, 1f, reveal);
+        _root.transform.localScale = scale;
+
+        float pulse = _phase == WarningPhase.Critical
+            ? (staticEffects ? 1f : .5f + .5f * Mathf.Cos(_elapsedDisplayTime * 2f * Mathf.PI / 1.15f))
+            : 0f;
+        if (_background != null) _background.color = _phase switch
+        {
+            WarningPhase.Early => YellowBar,
+            WarningPhase.Critical => Color.Lerp(RedBarLow, RedBarHigh, pulse),
+            _ => _originalBackground
+        };
+        if (_topRule != null) _topRule.color = RuleColor(_originalTopRule);
+        if (_bottomRule != null) _bottomRule.color = RuleColor(_originalBottomRule);
+        PaintText(_text, _originalText);
+        if (_repeatText != null) PaintText(_repeatText, _originalRepeat);
+
+        Color RuleColor(Color authored) => _phase switch
+        {
+            WarningPhase.Early => YellowRule,
+            WarningPhase.Critical => Color.Lerp(RedRuleLow, RedRuleHigh, pulse),
+            _ => authored
+        };
+        void PaintText(TextMeshProUGUI label, Color authored)
+        {
+            Color color = IsAdvanceWarning ? AdvanceText : authored;
+            // Let the bar open first, rather than squashing the letters horizontally.
+            color.a *= Mathf.InverseLerp(.72f, 1f, reveal);
+            label.color = color;
+        }
     }
 
     private void SetVisible(bool visible)
@@ -215,15 +354,23 @@ public sealed class OverheatWarningHud : MonoBehaviour
     }
 
 #if UNITY_EDITOR
-    /// <summary>Samples the saved continuous marquee without changing manager state or creating UI.</summary>
-    public void PreviewAt(float seconds, bool onGround)
+    public void PreviewAt(float seconds, bool onGround) =>
+        PreviewStage(seconds, onGround ? WarningPhase.Preparing : WarningPhase.AwaitingGround);
+
+    public void PreviewAdvanceAt(float seconds, bool critical) =>
+        PreviewStage(seconds, critical ? WarningPhase.Critical : WarningPhase.Early);
+
+    private void PreviewStage(float seconds, WarningPhase phase)
     {
         if (Application.isPlaying || _root == null || _text == null || _motion == null || _visibility == null) return;
-        SetMessage(onGround);
-        EnsureLayout();
-        _scrollDistance = Mathf.Repeat(Mathf.Max(0f, seconds) * ScrollSpeed, Mathf.Max(1f, _repeatDistance));
-        ApplyMotion();
-        SetVisible(seconds >= 0f);
+        if (seconds < 0f)
+        {
+            StopDisplay();
+            return;
+        }
+        StopDisplay();
+        SetPhase(phase);
+        Advance(seconds);
     }
 
     private void OnValidate()
@@ -232,7 +379,7 @@ public sealed class OverheatWarningHud : MonoBehaviour
         _fontSize = Mathf.Max(16f, _fontSize);
         _barHeight = Mathf.Max(32f, _barHeight);
         _messageGap = Mathf.Max(0f, _messageGap);
-        // Defer UI layout until serialization finishes; editing Inspector values previews their geometry.
+        _earlyWarningDuration = Mathf.Max(0f, _earlyWarningDuration);
         UnityEditor.EditorApplication.delayCall -= RefreshEditorLayout;
         UnityEditor.EditorApplication.delayCall += RefreshEditorLayout;
     }

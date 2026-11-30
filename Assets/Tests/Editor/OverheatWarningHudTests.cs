@@ -15,6 +15,7 @@ public sealed class OverheatWarningHudTests
     private PlayerPlatformState _platform;
     private PlayerHealth _health;
     private OverheatManager _overheat;
+    private HeatManager _heat;
     private OverheatWarningHud _warning;
     private GameObject _view;
     private CanvasGroup _visibility;
@@ -60,6 +61,9 @@ public sealed class OverheatWarningHudTests
         _lifecycle.SetActive(actor, true);
         MovePlayer(11f);
 
+        GameObject heatObject = NewObject("Warning test Heat");
+        _heat = heatObject.AddComponent<HeatManager>();
+        _lifecycle.SetActive(heatObject, true);
         GameObject manager = NewObject("Warning test Overheat");
         _overheat = manager.AddComponent<OverheatManager>();
         Set(_overheat, "_playerPlatformState", _platform);
@@ -85,6 +89,7 @@ public sealed class OverheatWarningHudTests
         _repeatText.raycastTarget = false;
         _warning = _view.AddComponent<OverheatWarningHud>();
         Set(_warning, "_overheatManager", _overheat);
+        Set(_warning, "_heatManager", _heat);
         Set(_warning, "_playerPlatformState", _platform);
         Set(_warning, "_root", _view);
         Set(_warning, "_text", _text);
@@ -286,6 +291,85 @@ public sealed class OverheatWarningHudTests
         Assert.That(_view.transform.childCount, Is.EqualTo(2));
         Assert.That(_visibility.blocksRaycasts, Is.False);
         Assert.That(_visibility.interactable, Is.False);
+    }
+
+    [Test]
+    public void EarlyThresholdUsesVisibleHeatAndExpiresOnlyOnceUntilReset()
+    {
+        _heat.SetHeat(_heat.PointsFirstSegment - .1f);
+        Tick(0f);
+        Assert.That(_visibility.alpha, Is.Zero);
+        _heat.SetHeat(_heat.PointsFirstSegment);
+        Tick(0f);
+        Assert.That(_text.text, Is.EqualTo("OVERHEAT APPROACHING"));
+        Assert.That(_visibility.alpha, Is.EqualTo(1f));
+        Assert.That(_warning.EarlyWarningDuration, Is.EqualTo(10f));
+        Set(_warning, "_earlyWarningDuration", 2f);
+        Tick(1.99f);
+        Assert.That(_visibility.alpha, Is.EqualTo(1f));
+        Tick(.02f);
+        Assert.That(_visibility.alpha, Is.Zero);
+        Tick(0f);
+        Assert.That(_visibility.alpha, Is.Zero);
+        _heat.SetHeat(_heat.PointsFirstSegment + .75f * _heat.PointsSecondSegment);
+        Tick(0f);
+        Assert.That(_text.text, Is.EqualTo("OVERHEAT IMMINENT"));
+        Assert.That(_visibility.alpha, Is.EqualTo(1f));
+        _heat.ResetHeatProgressAndEscalation();
+        Tick(0f);
+        _heat.SetHeat(_heat.PointsFirstSegment);
+        Tick(0f);
+        Assert.That(_text.text, Is.EqualTo("OVERHEAT APPROACHING"));
+    }
+
+    [Test]
+    public void RedPreemptsYellowAndHandsOffToExistingGroundGate()
+    {
+        _heat.SetHeat(_heat.PointsFirstSegment);
+        Tick(0f);
+        Tick(.1f);
+        Assert.That(_view.transform.localScale.x, Is.InRange(.25f, .75f));
+        Tick(.2f);
+        Assert.That(_view.transform.localScale.x, Is.EqualTo(1f));
+        _heat.SetHeat(_heat.PointsFirstSegment + .75f * _heat.PointsSecondSegment);
+        Tick(0f);
+        Assert.That(_text.text, Is.EqualTo("OVERHEAT IMMINENT"));
+        Assert.That(_warning.ElapsedDisplayTime, Is.Zero);
+        Tick(20f);
+        Assert.That(_visibility.alpha, Is.EqualTo(1f));
+        Assert.That(_overheat.IsOverheating, Is.False);
+        StartOverheat();
+        Assert.That(_text.text, Does.Contain("GET TO GROUND LEVEL"));
+        Assert.That(_view.transform.localScale.x, Is.EqualTo(1f));
+        Assert.That(_overheat.PreparationTimeRemaining, Is.EqualTo(5f));
+    }
+
+    [Test]
+    public void RedCanAppearFirstButCooldownNeverReplaysWarnings()
+    {
+        float critical = _heat.PointsFirstSegment + .75f * _heat.PointsSecondSegment;
+        _heat.BeginPostOverheatCooldown(critical);
+        Tick(0f);
+        Assert.That(_visibility.alpha, Is.Zero);
+        _heat.StopPostOverheatDecay();
+        Tick(0f);
+        Assert.That(_text.text, Is.EqualTo("OVERHEAT IMMINENT"));
+    }
+
+    [TestCase(1920f)]
+    [TestCase(2560f)]
+    public void MarqueeSeamOnlySwapsCopiesAfterFullTextClears(float viewportWidth)
+    {
+        ((RectTransform)_view.transform).sizeDelta = new Vector2(viewportWidth, 112f);
+        StartOverheat();
+        Tick(0f);
+        float pitch = Get<float>(_warning, "_repeatDistance");
+        Tick((pitch - .5f) / _warning.ScrollSpeed);
+        Assert.That(_motion.anchoredPosition.x + _motion.rect.width, Is.LessThan(0f));
+        float copyBeforeWrap = _repeatText.rectTransform.anchoredPosition.x;
+        Tick(1f / _warning.ScrollSpeed);
+        Assert.That(_motion.anchoredPosition.x, Is.EqualTo(copyBeforeWrap - 1f).Within(.02f));
+        Assert.That(_text.text, Is.EqualTo(_repeatText.text));
     }
 
     private void StartOverheat() => Invoke(_overheat, "OnMaxHeatReached");

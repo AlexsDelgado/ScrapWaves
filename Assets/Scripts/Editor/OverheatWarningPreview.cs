@@ -18,8 +18,13 @@ public static class OverheatWarningPreview
     private const int Width = 1920;
     private const int Height = 1080;
 
+    // CLI-friendly capture of the saved HUD in both advance states, then the real preparation copy.
+    public static void CaptureSequence() => CaptureInternal(sequence: true);
+
     [MenuItem("ScrapWaves/UI/Capture Overheat Warning")]
-    public static void Capture()
+    public static void Capture() => CaptureInternal(sequence: false);
+
+    private static void CaptureInternal(bool sequence)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("Capture the authored warning outside Play Mode.");
@@ -92,6 +97,38 @@ public static class OverheatWarningPreview
                 if (graphic.raycastTarget) throw new InvalidOperationException("Warning blocks input: " + graphic.name);
 
             Canvas.ForceUpdateCanvases();
+            if (sequence)
+            {
+                const int fps = 24;
+                const int frames = 324;
+                const int cropHeight = 380;
+                var pixels = new Texture2D(Width, cropHeight, TextureFormat.RGB24, false);
+                try
+                {
+                    for (int frame = 0; frame < frames; frame++)
+                    {
+                        float time = (float)frame / fps;
+                        if (time < .50f) warning.PreviewAdvanceAt(-1f, false);
+                        else if (time < 8.45f) warning.PreviewAdvanceAt(time - .50f, false);
+                        else if (time < 10.50f) warning.PreviewAdvanceAt(time - 8.45f, true);
+                        else if (time < 12f) warning.PreviewAt(time - 10.50f, false);
+                        else warning.PreviewAt(time - 12f, true);
+                        Canvas.ForceUpdateCanvases();
+                        text.ForceMeshUpdate();
+                        repeat.ForceMeshUpdate();
+                        camera.Render();
+                        RenderTexture.active = target;
+                        pixels.ReadPixels(new Rect(0, Height - cropHeight, Width, cropHeight), 0, 0);
+                        pixels.Apply();
+                        File.WriteAllBytes(Path.Combine(output, $"frame-{frame:D3}.png"), pixels.EncodeToPNG());
+                        RenderTexture.active = previousTarget;
+                    }
+                }
+                finally { Object.DestroyImmediate(pixels); }
+                Debug.Log($"OVERHEAT_WARNING_SEQUENCE: {frames} frames at {fps}fps; {output}");
+                return;
+            }
+
             var evidence = new StringBuilder();
             evidence.AppendLine("Saved scene: " + source.path);
             evidence.AppendLine("Saved warning/controller: " + Hierarchy(saved.transform));
