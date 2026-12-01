@@ -10,7 +10,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 using Object=UnityEngine.Object;
 
-/// <summary>Records the real startup coroutine in Play Mode; never samples the clip manually.</summary>
+/// <summary>Checks the live startup coroutine. Frame and trace capture is opt-in.</summary>
 public sealed class EntranceCinematicPlaybackCaptureTests
 {
     [UnityTest]
@@ -57,17 +57,18 @@ public sealed class EntranceCinematicPlaybackCaptureTests
         float floor=0f;
         if(Physics.Raycast(player.transform.position+Vector3.up*5,Vector3.down,out var hit,30,~(1<<player.gameObject.layer),QueryTriggerInteraction.Ignore))floor=hit.point.y;
         var previousTarget=camera.targetTexture;
-        var target=new RenderTexture(960,540,24);
-        var pixels=new Texture2D(960,540,TextureFormat.RGB24,false);
+        string output=Environment.GetEnvironmentVariable("ENTRANCE_PREVIEW_OUTPUT");
+        bool capture=!string.IsNullOrWhiteSpace(output);
+        if(capture)Directory.CreateDirectory(output);
+        var target=capture?new RenderTexture(960,540,24):null;
+        var pixels=capture?new Texture2D(960,540,TextureFormat.RGB24,false):null;
         var previousActive=RenderTexture.active;
-        string output=System.Environment.GetEnvironmentVariable("ENTRANCE_PREVIEW_OUTPUT") ?? Path.GetFullPath("../entrance-playback-frames");Directory.CreateDirectory(output);
         var trace=new List<string>{"frame,realtime,pelvis_y,head_y,left_hand_y,left_knee_y,right_knee_y,left_foot_y,right_foot_y,finished,choice_visible,player_y,visual_y,visual_local_y,cinematic_time,dust_count,scrap_count,entrance_idle_held,left_arm_drop,right_arm_drop"};
         Transform Bone(string name)=>Array.Find(visual.GetComponentsInChildren<Transform>(true),t=>t.name==name);
         double start=Time.realtimeSinceStartupAsDouble;int frame=0;
-        camera.targetTexture=target;
-        // Render the real overlay selector/HUD into the review video as well.
-        foreach(var canvas in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include,FindObjectsSortMode.None))
-            if(canvas.renderMode==RenderMode.ScreenSpaceOverlay){canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=camera.nearClipPlane+1f;}
+        // Use the same gameplay framing whether or not a 16:9 recording target is attached.
+        camera.aspect=960f/540f;
+        if(capture)camera.targetTexture=target;
         Vector3 lastVisual=visual.position,lastHead=Bone("spine.006").position,lastCamera=camera.transform.position;
         bool previousFinished=false,selected=false;float maxResumedVisualStep=0,maxResumedCameraStep=0,maxResumedHeadStep=0;
         int secondLandingEvents=0;player.OnLanded+=()=>secondLandingEvents++;
@@ -130,12 +131,15 @@ public sealed class EntranceCinematicPlaybackCaptureTests
                             Assert.That(point.x,Is.InRange(0f,1f),"Live camera return: "+name);Assert.That(point.y,Is.InRange(0f,1f),"Live camera return: "+name);
                         }
                     }
-                    foreach(var canvas in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include,FindObjectsSortMode.None))
-                        if(canvas.renderMode==RenderMode.ScreenSpaceOverlay){canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=camera.nearClipPlane+1f;}
-                    camera.Render();RenderTexture.active=target;
-                    pixels.ReadPixels(new Rect(0,0,960,540),0,0);pixels.Apply();
-                    File.WriteAllBytes(Path.Combine(output,$"entrance-{frame:0000}.png"),pixels.EncodeToPNG());
-                    trace.Add(FormattableString.Invariant($"{frame},{elapsed:F4},{Bone("spine").position.y:F4},{Bone("spine.006").position.y:F4},{Bone("hand.L").position.y:F4},{Bone("shin.L").position.y:F4},{Bone("shin.R").position.y:F4},{Bone("foot.L").position.y:F4},{Bone("foot.R").position.y:F4},{intro.IsFinished},{choice.IsVisible},{player.transform.position.y:F5},{visual.position.y:F5},{visual.localPosition.y:F5},{intro.PlaybackTime:F5},{dustCount},{scrapCount},{driver.IsEntranceIdleHeld},{Bone("upper_arm.L").position.y-Bone("hand.L").position.y:F5},{Bone("upper_arm.R").position.y-Bone("hand.R").position.y:F5}"));
+                    if(capture)
+                    {
+                        foreach(var canvas in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+                            if(canvas.renderMode==RenderMode.ScreenSpaceOverlay){canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=camera.nearClipPlane+1f;}
+                        camera.Render();RenderTexture.active=target;
+                        pixels.ReadPixels(new Rect(0,0,960,540),0,0);pixels.Apply();
+                        File.WriteAllBytes(Path.Combine(output,$"entrance-{frame:0000}.png"),pixels.EncodeToPNG());
+                        trace.Add(FormattableString.Invariant($"{frame},{elapsed:F4},{Bone("spine").position.y:F4},{Bone("spine.006").position.y:F4},{Bone("hand.L").position.y:F4},{Bone("shin.L").position.y:F4},{Bone("shin.R").position.y:F4},{Bone("foot.L").position.y:F4},{Bone("foot.R").position.y:F4},{intro.IsFinished},{choice.IsVisible},{player.transform.position.y:F5},{visual.position.y:F5},{visual.localPosition.y:F5},{intro.PlaybackTime:F5},{dustCount},{scrapCount},{driver.IsEntranceIdleHeld},{Bone("upper_arm.L").position.y-Bone("hand.L").position.y:F5},{Bone("upper_arm.R").position.y-Bone("hand.R").position.y:F5}"));
+                    }
                     frame++;
                 }
                 yield return null;
@@ -149,16 +153,22 @@ public sealed class EntranceCinematicPlaybackCaptureTests
             Assert.Less(maxResumedHeadStep,.05f,"The standing rig must not dip into a second landing animation.");
             Assert.Less(maxResumedCameraStep,.06f,"First resumed gameplay camera must stay continuous.");
             continuity.Add(FormattableString.Invariant($"{Time.realtimeSinceStartupAsDouble-start:F5},resumed_max,{maxResumedVisualStep:F6},{maxResumedHeadStep:F6},{maxResumedCameraStep:F6},{player.transform.position.x:F5},{player.transform.position.y:F5},{player.transform.position.z:F5}"));
-            File.WriteAllLines(Path.Combine(output,"handoff-continuity.csv"),continuity);
-            File.WriteAllLines(Path.Combine(output,"actual-playback-trace.csv"),trace);
-            File.WriteAllText(Path.Combine(output,"capture-notes.txt"),"Actual Play Mode startup, live EntranceCinematic.PlayEntrance coroutine, 24 fps camera captures over 14.96 seconds, including selector resolution and first resumed gameplay. No manual Sample calls and no pose substitution. Real overlay canvases are routed to the capture camera for HUD/selection recording. Selection visibility and startup gating are verified in the test and trace. Audio in the delivered video uses the authored whistle/thud assets.");
+            if(capture)File.WriteAllText(Path.Combine(output,"capture-notes.txt"),"Actual Play Mode startup, live EntranceCinematic.PlayEntrance coroutine, 24 fps camera captures over 14.96 seconds, including selector resolution and first resumed gameplay. No manual Sample calls and no pose substitution. Real overlay canvases are routed to the capture camera for HUD/selection recording. Selection visibility and startup gating are verified in the test and trace. Audio in the delivered video uses the authored whistle/thud assets.");
         }
         finally
         {
-            File.WriteAllLines(Path.Combine(output,"actual-playback-trace.csv"),trace);
-            File.WriteAllLines(Path.Combine(output,"handoff-continuity.csv"),continuity);
-            camera.targetTexture=previousTarget;RenderTexture.active=previousActive;
-            Object.Destroy(target);Object.Destroy(pixels);Object.Destroy(mesh);
+            if(capture)
+            {
+                camera.targetTexture=previousTarget;RenderTexture.active=previousActive;
+                Object.Destroy(target);Object.Destroy(pixels);
+            }
+            camera.ResetAspect();
+            Object.Destroy(mesh);
+            if(capture)
+            {
+                File.WriteAllLines(Path.Combine(output,"actual-playback-trace.csv"),trace);
+                File.WriteAllLines(Path.Combine(output,"handoff-continuity.csv"),continuity);
+            }
             foreach(var menu in Object.FindObjectsByType<PauseMenuUI>(FindObjectsInactive.Include,FindObjectsSortMode.None))menu.enabled=false;
         }
     }

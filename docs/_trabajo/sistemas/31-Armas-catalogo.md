@@ -254,14 +254,14 @@ Fallos fuera de este cambio: `ExplosionRadiusVfx_CanSpawnWithCustomColor`, `Expl
 
 ## Assets Sandbox_*
 
-Hay dos juegos de cinco `Sandbox_<Arma>.asset`, y no son iguales entre sí.
+Se conserva un juego de cinco assets `Sandbox_<Arma>.asset` para la escena de pruebas.
 
 | Carpeta | Uso |
 |---|---|
 | `Assets/Scripts/Weapon/Testing/SO/` | Los genera `WeaponTestingSandboxSceneBuilder` (`WeaponAssetFolder`, `:15`, `:69-73`) y los referencia `Scenes/Testing/WeaponTestingSandbox.unity`. Sus valores vienen del builder (por ejemplo, el cañón con daño 10 y rango 12) y no siguen el balance de producción. |
-| `Assets/ScriptableObjects/WeaponSO/Sandbox_*` | Sin referencias en escenas, prefabs ni código. Son copias huérfanas; el cañón tiene daño 10, rango 25 y `SkillCooldown` 1. |
+| Copias antiguas de sandbox | Eliminadas. Los assets de prueba activos están en `Assets/Scripts/Weapon/Testing/SO/`. |
 
-Ninguno de los dos juegos está en `EconomyBootstrap` ni en los pools del prefab `player`. El sandbox también puede pisar stats en runtime con `WeaponStatOverride` y `WeaponHeatOverride` (ver `06-QA-y-debug.md`).
+El juego de sandbox no está en `EconomyBootstrap` ni en los pools del prefab `player`. El sandbox también puede pisar stats en runtime con `WeaponStatOverride` y `WeaponHeatOverride` (ver `06-QA-y-debug.md`).
 
 ## Deuda / puntos abiertos
 
@@ -272,4 +272,3 @@ Ninguno de los dos juegos está en `EconomyBootstrap` ni en los pools del prefab
 - El automático de Head Hunter dispara cada 10 s.
 - El lanzallamas tiene knockback 0.
 - En Atomic sharpness, el daño se multiplica dos veces.
-- Borrar o documentar el juego huérfano de `ScriptableObjects/WeaponSO/Sandbox_*`.

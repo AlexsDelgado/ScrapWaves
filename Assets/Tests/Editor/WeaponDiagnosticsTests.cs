@@ -214,7 +214,6 @@ public class WeaponDiagnosticsTests
 
     // Current manually tuned production asset is authoritative (published baseline: 0.5 bursts/s).
     [TestCase("Assets/ScriptableObjects/WeaponSO/RocketLauncher.asset", 0.5f, 0.9f, 60f, 80f, 90f)]
-    [TestCase("Assets/ScriptableObjects/WeaponSO/Sandbox_RocketLauncher.asset", 1f, 1f, 25f, 50f, 75f)]
     [TestCase("Assets/Scripts/Weapon/Testing/SO/Sandbox_RocketLauncher.asset", 1f, 1f, 25f, 50f, 75f)]
     public void RocketAssets_PreserveCurrentAuthoredAutomaticBalance(string path, float automaticRate, float manualRate, float firstHeat, float secondHeat, float thirdHeat)
     {

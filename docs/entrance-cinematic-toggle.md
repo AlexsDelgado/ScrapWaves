@@ -28,6 +28,8 @@ Use an isolated save for automated runs via SCRAPWAVES_TEST_SAVE_DIRECTORY.
 8. Restore and save OFF. The root authoring object must have only Transform and launch settings, with no player-facing UI.
 
 Automated coverage: EntranceCinematicLaunchSettingsTests, EntranceCinematicLaunchRuntimeTests, existing EntranceCinematicTests, EntranceCinematicRuntimeTests, navigation tests and tutorial save tests.
+Live playback regression: `EntranceCinematicPlaybackCaptureTests` checks the startup without writing images by default. For a visual review, set `ENTRANCE_PREVIEW_OUTPUT` to an output directory before launching the test in a graphical editor.
+
 Native Inspector preview: **Tools > ScrapWaves > Entrance Cinematic > Capture Launch Inspector** in a graphical Editor. The capture uses the real Unity Inspector; headless execution reports unavailable instead of generating a mock.
 
 ## Recorded validation

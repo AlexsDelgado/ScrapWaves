@@ -20,6 +20,15 @@ public class GuideArrow : MonoBehaviour
     [SerializeField, Min(0f)] private float _pulseSpeed = 4f;
     [SerializeField, Min(0f)] private float _pulseScaleAmount = 0.15f;
 
+    [Header("Objective Beacon Prototype")]
+    [SerializeField] private bool _showObjectiveBeacon;
+    [SerializeField] private Shader _beaconShader;
+    [SerializeField, Min(1f)] private float _beaconHeight = 28f;
+    [SerializeField, Min(.05f)] private float _beaconRadius = .68f;
+    [SerializeField, ColorUsage(false, true)] private Color _beaconColor = new(.18f, 1.3f, 1.55f);
+    private GuideObjectiveBeacon _beacon;
+
+
     private Transform _target;
     private Vector3 _visualBaseLocalScale = Vector3.one;
     private Renderer[] _renderers;
@@ -63,8 +72,13 @@ public class GuideArrow : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (_target == null || !_visible)
+        if (_target == null)
+        {
+            if (_visible) Hide();
             return;
+        }
+        if (!_visible) return;
+        SyncObjectiveBeacon();
 
         Transform player = PlayerMovement.PlayerTransform;
         if (player == null)
@@ -87,9 +101,27 @@ public class GuideArrow : MonoBehaviour
         _visual.localScale = _visualBaseLocalScale * pulse;
     }
 
+    private void SyncObjectiveBeacon()
+    {
+        if (!_visible || !isActiveAndEnabled || !_showObjectiveBeacon || _beaconShader == null ||
+            _target == null)
+        {
+            _beacon?.Hide();
+            return;
+        }
+
+        _beacon ??= new GuideObjectiveBeacon(gameObject.scene, _beaconShader, _beaconHeight, _beaconRadius, _beaconColor);
+        _beacon.ShowAt(_target.position);
+    }
+
+    private void OnDisable() => Hide();
+    private void OnDestroy() => _beacon?.Dispose();
+
+
     private void SetVisible(bool visible)
     {
         _visible = visible;
+        SyncObjectiveBeacon();
         if (_renderers == null)
             return;
 

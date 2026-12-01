@@ -701,7 +701,6 @@ public sealed class FlamethrowerManualAreaTests
     }
 
     [TestCase("Assets/ScriptableObjects/WeaponSO/Flamethrower.asset")]
-    [TestCase("Assets/ScriptableObjects/WeaponSO/Sandbox_Flamethrower.asset")]
     [TestCase("Assets/Scripts/Weapon/Testing/SO/Sandbox_Flamethrower.asset")]
     public void Assets_PersistAreaDefaultsAndKeepManualDamageAndAmmoSettings(string path)
     {
@@ -756,7 +755,7 @@ public sealed class FlamethrowerManualAreaTests
     }
 
     [Test]
-    public void Damage_AfterSwitchReportsManualSourceAndAuthoritativeAppliedDamageOnce()
+    public void Damage_AfterSwitchReportsManualSourceAndResolvedDamageOnce()
     {
         FlamethrowerWeapon weapon = CreateWeapon(WeaponUpgradePath.None, out WeaponInstance instance);
         instance.Data.BaseRange = 0f;
@@ -773,7 +772,7 @@ public sealed class FlamethrowerManualAreaTests
         Assert.That(receiver.Hits, Is.EqualTo(1));
         Assert.That(sink.Damage.Count, Is.EqualTo(1));
         Assert.That(sink.Damage[0].Mode, Is.EqualTo(WeaponFeedbackMode.Manual));
-        Assert.That(sink.Damage[0].DamageAmount, Is.EqualTo(2));
+        Assert.That(sink.Damage[0].DamageAmount, Is.EqualTo(5), "Feedback shows resolved damage, not the HP delta.");
         Assert.That(sink.Status.Count, Is.EqualTo(1));
         Assert.That(sink.Status[0].Mode, Is.EqualTo(WeaponFeedbackMode.Manual));
     }

@@ -240,6 +240,7 @@ public sealed class ScrapSceneTransition : MonoBehaviour
         return true;
     }
 
+#if UNITY_EDITOR
     internal void AdvanceForTesting(float unscaledDeltaTime)
     {
         Advance(unscaledDeltaTime);
@@ -250,6 +251,7 @@ public sealed class ScrapSceneTransition : MonoBehaviour
         if (_state == TransitionState.WaitingForScene)
             _sceneLoadedObserved = true;
     }
+#endif
 
     private void Advance(float unscaledDeltaTime)
     {
@@ -676,10 +678,12 @@ public sealed class ScrapSceneTransition : MonoBehaviour
             _audioSource.PlayOneShot(clip, GetEffectiveOneShotVolume(volume));
     }
 
+#if UNITY_EDITOR
     internal float GetEffectiveOneShotVolumeForTesting(float authoredVolume)
     {
         return GetEffectiveOneShotVolume(authoredVolume);
     }
+#endif
 
     private float GetEffectiveOneShotVolume(float authoredVolume)
     {

@@ -104,7 +104,10 @@ public class MaterialInventoryDisplayView : MonoBehaviour
                     continue;
 
                 // A child of the number follows it without participating in the row layout.
-                TextMeshProUGUI label = CreateAmountLabel(entry.AmountLabel.transform, "PickupGain");
+                var gain = new GameObject("PickupGain", typeof(RectTransform));
+                gain.transform.SetParent(entry.AmountLabel.transform, false);
+                var label = gain.AddComponent<TextMeshProUGUI>();
+                label.raycastTarget = false;
                 label.font = entry.AmountLabel.font;
                 label.fontSharedMaterial = entry.AmountLabel.fontSharedMaterial;
                 label.fontStyle = FontStyles.Bold;

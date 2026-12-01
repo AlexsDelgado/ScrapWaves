@@ -104768,6 +104768,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GuideArrow
   _visual: {fileID: 0}
   _heightAbovePlayer: 2.2
+  _showObjectiveBeacon: 1
+  _beaconShader: {fileID: 4800000, guid: b2c01b58ac664696bf1cbf5675cab841, type: 3}
   _meshRestEuler: {x: -90, y: 0, z: 0}
   _pulseSpeed: 4
   _pulseScaleAmount: 0.15
