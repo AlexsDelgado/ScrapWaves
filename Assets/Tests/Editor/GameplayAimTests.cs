@@ -332,8 +332,8 @@ public sealed class GameplayAimTests
         ReticleAimProvider provider = Provider(camera);
         Transform muzzle = Go("Offset animated muzzle").transform;
         muzzle.position = rotation * new Vector3(0.8f, 1.4f, 0.6f);
-        GameObject enemy = Go("Very close direct enemy");
-        enemy.transform.SetPositionAndRotation(rotation * new Vector3(0f, 0.4f, 1f), rotation);
+        GameObject enemy = Go("Direct enemy beyond the close aim guard");
+        enemy.transform.SetPositionAndRotation(rotation * new Vector3(0f, 0.4f, 2.6f), rotation);
         enemy.AddComponent<BoxCollider>().size = Vector3.one * 0.4f;
         enemy.AddComponent<AimTestDamageable>();
         Physics.SyncTransforms();
@@ -358,7 +358,8 @@ public sealed class GameplayAimTests
 
         Invoke(manager, "GetAimDirection");
         Invoke(sandbox, "ResolveAimDirection");
-        Vector3 target = rotation * new Vector3(0f, 0.4f, 0.8f);
+        Vector3 target = rotation * new Vector3(0f, 0.4f,
+            Mathf.Sqrt(sword.ManualSlashRange * sword.ManualSlashRange - 0.16f));
         Assert.That(manager.CurrentAimSolution.Origin, Is.EqualTo(provider.transform.position));
         Assert.That(Vector3.Distance(manager.CurrentAimSolution.TargetPoint, target), Is.LessThan(0.001f));
         Assert.That(Vector3.Angle(manager.CurrentAimSolution.Direction, target.normalized), Is.LessThan(0.01f));
@@ -413,6 +414,89 @@ public sealed class GameplayAimTests
         // Keep this protection sword-specific; do not silently change projectile targeting.
         AimSolution cannon = provider.ResolveWeaponAim(Vector3.zero, Weapon(WeaponType.AutomaticCannon));
         Assert.That(Vector3.Dot(cannon.Direction, forward), Is.LessThan(-0.999f));
+    }
+
+    [TestCase(0f, WeaponUpgradePath.None)]
+    [TestCase(-35f, WeaponUpgradePath.PathA)]
+    [TestCase(45f, WeaponUpgradePath.PathB)]
+    public void ManualSwordRimProjectsToCrosshairAtEverySceneHitDepth(float pitch, WeaponUpgradePath path)
+    {
+        Quaternion rotation = Quaternion.Euler(pitch, 37f, 0f);
+        Vector3 origin = new(12f, 3f, -18f);
+        Camera camera = CameraAt(origin + rotation * new Vector3(0.65f, 1.4f, -3f));
+        camera.transform.rotation = rotation;
+        ReticleAimProvider provider = Provider(camera);
+        WeaponInstance weapon = Weapon(WeaponType.RotatingBlade);
+        weapon.Level = path == WeaponUpgradePath.None ? 1 : 7;
+        weapon.SelectedPath = path;
+        var blade = new RotatingBladeWeapon(null, null, provider.transform);
+        blade.Setup(weapon, provider.transform, null, null);
+        var obstacle = Go("Reticle surface");
+        obstacle.transform.rotation = rotation;
+        obstacle.AddComponent<BoxCollider>().size = Vector3.one * 0.3f;
+        foreach (float depth in new[] { -1f, 0.3f, 1.3f, 3f, 8f })
+        {
+            obstacle.transform.position = origin + rotation * new Vector3(0.65f, 1.4f, depth);
+            Physics.SyncTransforms();
+            AimSolution aim = provider.ResolveManualWeaponAim(origin, weapon, blade);
+            float range = blade.ManualSlashRange;
+            Vector3 tipViewport = camera.WorldToViewportPoint(origin + aim.Direction * range);
+            Assert.That(tipViewport.z, Is.GreaterThan(0f));
+            Assert.That(Vector2.Distance(tipViewport, new Vector2(0.5f, 0.5f)), Is.LessThan(0.001f),
+                $"The slash rim must stay centered at surface depth {depth}.");
+            Assert.That(Vector3.Distance(origin, aim.TargetPoint), Is.EqualTo(range).Within(0.001f));
+        }
+    }
+
+    [TestCase(0f, WeaponUpgradePath.None)]
+    [TestCase(0f, WeaponUpgradePath.PathA)]
+    [TestCase(-45f, WeaponUpgradePath.PathB)]
+    [TestCase(35f, WeaponUpgradePath.None)]
+    public void PointBlankEnemyDoesNotRedirectSwordAwayFromCameraLook(float pitch, WeaponUpgradePath path)
+    {
+        Quaternion rotation = Quaternion.Euler(pitch, 25f, 0f);
+        Vector3 forward = rotation * Vector3.forward;
+        Vector3 origin = new(12f, 3f, -18f);
+        Camera camera = CameraAt(origin + rotation * new Vector3(0.65f, 1.4f, -3f));
+        camera.transform.rotation = rotation;
+        ReticleAimProvider provider = Provider(camera);
+        GameObject enemy = Go("Point blank enemy reticle surface");
+        enemy.transform.SetPositionAndRotation(origin + rotation * new Vector3(0.65f, 1.4f, 0.5f), rotation);
+        enemy.AddComponent<BoxCollider>().size = new Vector3(0.6f, 0.8f, 0.8f);
+        enemy.AddComponent<AimTestDamageable>();
+        Physics.SyncTransforms();
+        WeaponInstance sword = Weapon(WeaponType.RotatingBlade);
+        sword.Level = path == WeaponUpgradePath.None ? 1 : 7;
+        sword.SelectedPath = path;
+
+        AimSolution cannon = provider.ResolveWeaponAim(origin, Weapon(WeaponType.AutomaticCannon));
+        Assert.That(Vector3.Angle(cannon.Direction, forward), Is.GreaterThan(75f),
+            "The fixture must produce a steep off-axis camera hit.");
+        AimSolution aim = provider.ResolveWeaponAim(origin, sword);
+        Assert.That(aim.IsValid, Is.True);
+        Assert.That(Vector3.Angle(aim.Direction, forward), Is.LessThan(0.05f));
+        Assert.That(Vector3.Dot(aim.TargetPoint - origin, forward), Is.GreaterThan(0f));
+    }
+
+    [Test]
+    public void SwordGraduallyConvergesAsReticleHitMovesAway()
+    {
+        Camera camera = CameraAt(new Vector3(0f, 1.2f, -3f));
+        ReticleAimProvider provider = Provider(camera);
+        GameObject obstacle = Go("Reticle wall");
+        obstacle.AddComponent<BoxCollider>().size = new Vector3(1f, 1f, 0.4f);
+        WeaponInstance sword = Weapon(WeaponType.RotatingBlade);
+
+        obstacle.transform.position = new Vector3(0f, 1.2f, 1.45f);
+        Physics.SyncTransforms();
+        AimSolution transitioning = provider.ResolveWeaponAim(Vector3.zero, sword);
+        float angle = Vector3.Angle(Vector3.forward, transitioning.Direction);
+        Assert.That(angle, Is.InRange(5f, 35f));
+
+        obstacle.transform.position = new Vector3(0f, 1.2f, 2.7f);
+        Physics.SyncTransforms();
+        AimSolution far = provider.ResolveWeaponAim(Vector3.zero, sword);
+        Assert.That(Vector3.Distance(far.TargetPoint, new Vector3(0f, 1.2f, 2.5f)), Is.LessThan(0.001f));
     }
 
     private ThirdPersonCamera Controller(Camera camera)

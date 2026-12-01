@@ -4,6 +4,8 @@ using UnityEngine;
 public class ReticleAimProvider : MonoBehaviour
 {
     private const int MortarHitBufferSize = 32;
+    private const float SwordPointBlankDepth = 0.75f;
+    private const float SwordFullConvergenceDepth = 2f;
 
     [SerializeField, Tooltip("Camera used for the center-screen reticle ray. Empty uses Camera.main.")]
     private Camera _aimCamera;
@@ -50,12 +52,31 @@ public class ReticleAimProvider : MonoBehaviour
         => TryGetAimSolutionCore(origin, fallbackDistance, preferDamageableAimPoint, 1f, out solution);
 
     private bool TryGetAimSolutionCore(Vector3 origin, float fallbackDistance, bool preferDamageableAimPoint,
-        float minimumDistance, out AimSolution solution, bool rejectBehindOrigin = false)
+        float minimumDistance, out AimSolution solution, bool stabilizeSwordAim = false)
     {
         solution = default;
         if (!TryGetGameplayRay(ResolveCamera(), out Ray ray)) return false;
-        solution = new AimSolution(origin, GetTargetPoint(ray, origin, fallbackDistance, preferDamageableAimPoint, minimumDistance, rejectBehindOrigin), Time.frameCount);
+        Vector3 target = GetTargetPoint(ray, origin, fallbackDistance, preferDamageableAimPoint, minimumDistance, stabilizeSwordAim);
+        if (stabilizeSwordAim)
+            target = StabilizeSwordTarget(ray.direction, origin, target);
+        solution = new AimSolution(origin, target, Time.frameCount);
         return solution.IsValid;
+    }
+
+    private static Vector3 StabilizeSwordTarget(Vector3 viewForward, Vector3 origin, Vector3 target)
+    {
+        Vector3 delta = target - origin;
+        float depth = Vector3.Dot(delta, viewForward);
+        if (depth >= SwordFullConvergenceDepth)
+            return target;
+
+        // The camera sits above and beside the sword's attack origin. Reusing a nearby
+        // surface as-is turns a level swing toward that offset instead of the view.
+        // Keep intentional up/down aim and gradually restore normal convergence.
+        Vector3 offset = delta - viewForward * depth;
+        float blend = Mathf.SmoothStep(0f, 1f,
+            Mathf.InverseLerp(SwordPointBlankDepth, SwordFullConvergenceDepth, depth));
+        return origin + viewForward * Mathf.Max(SwordPointBlankDepth, depth) + offset * blend;
     }
 
     public AimSolution ResolveWeaponAim(Vector3 origin, WeaponInstance weapon, BasicProjectileWeapon behaviour = null)
@@ -65,6 +86,38 @@ public class ReticleAimProvider : MonoBehaviour
         float minimumDistance = authored.HasValue ? 0f : 1f;
         return TryGetAimSolutionCore(origin, distance, WeaponAimPolicy.PreferDamageableAimPoint(weapon), minimumDistance, out AimSolution solution, WeaponAimPolicy.UsesOwnerOrigin(weapon))
             ? solution : CreateFallback(origin, distance, ResolveCamera(), transform.forward, minimumDistance);
+    }
+
+    public AimSolution ResolveManualWeaponAim(Vector3 origin, WeaponInstance weapon, BasicProjectileWeapon behaviour)
+    {
+        if (!WeaponAimPolicy.UsesOwnerOrigin(weapon))
+            return ResolveWeaponAim(origin, weapon, behaviour);
+
+        return CreateSwordSlashAim(origin, weapon, behaviour, ResolveCamera(), transform.forward);
+    }
+
+    public static AimSolution CreateSwordSlashAim(Vector3 origin, WeaponInstance weapon, BasicProjectileWeapon behaviour,
+        Camera camera, Vector3 forward)
+    {
+        float range = Mathf.Max(0.02f, behaviour is RotatingBladeWeapon sword ? sword.ManualSlashRange
+            : weapon?.Data?.BaseRange ?? 0f);
+        if (!TryGetGameplayRay(camera, out Ray ray))
+            return CreateFallback(origin, range, null, forward, 0.02f);
+
+        // The HUD is screen-centered. Aim the middle of the slash rim at that
+        // ray's crossing of actual melee reach, independent of scene surfaces.
+        Vector3 fromOrigin = ray.origin - origin;
+        float axialOrigin = Vector3.Dot(fromOrigin, ray.direction);
+        Vector3 lateral = fromOrigin - ray.direction * axialOrigin;
+        float squaredDepth = range * range - lateral.sqrMagnitude;
+        if (squaredDepth > 0.0001f)
+        {
+            float depth = Mathf.Sqrt(squaredDepth);
+            if (depth >= axialOrigin)
+                return new AimSolution(origin, origin + lateral + ray.direction * depth, Time.frameCount);
+        }
+        // If the camera ray doesn't pass through the forward reach, don't swing backward.
+        return CreateFallback(origin, range, camera, forward, 0.02f);
     }
 
     public static float ResolveConvergenceDistance(WeaponInstance weapon, BasicProjectileWeapon behaviour, float fallback = 0f)

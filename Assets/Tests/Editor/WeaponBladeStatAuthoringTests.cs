@@ -746,7 +746,7 @@ public sealed class WeaponBladeStatAuthoringTests
         Assert.That(sweep.RadiusMeters, Is.EqualTo(Number(weapon, "Automatic", "Hit radius")));
         var manual = geometry.Guides.Single(g => g.Mode == WeaponStatMode.Manual);
         Assert.That(manual.RangeMeters, Is.EqualTo(10f));
-        Assert.That(manual.Direction, Is.EqualTo(WeaponGeometryDirection.HorizontalAim));
+        Assert.That(manual.Direction, Is.EqualTo(WeaponGeometryDirection.Aim));
         Assert.That(weapon.GetManualAimConvergenceDistance(), Is.EqualTo(10f));
         var ability = geometry.Guides.Single(g => g.Mode == WeaponStatMode.Ability);
         Assert.That(ability.RangeMeters, Is.EqualTo(Number(weapon, "Active Ability", "Range")));

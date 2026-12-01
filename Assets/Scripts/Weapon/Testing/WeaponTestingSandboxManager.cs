@@ -270,7 +270,10 @@ public sealed class WeaponTestingSandboxManager : MonoBehaviour
         }
         else
         {
-            behaviour?.UseActiveAbility(_currentAimDirection);
+            Vector3 aim = behaviour is RotatingBladeWeapon sword && _aimProvider != null
+                ? _aimProvider.ResolveWeaponAim(PlayerTransform.position, weapon, sword).Direction
+                : _currentAimDirection;
+            behaviour?.UseActiveAbility(aim);
         }
 
         float spent = Mathf.Max(0f, before - weapon.CurrentAmmo);
@@ -434,9 +437,12 @@ public sealed class WeaponTestingSandboxManager : MonoBehaviour
         Transform spawn = ProjectileSpawn != null ? ProjectileSpawn : PlayerTransform;
         Vector3 origin = WeaponAimPolicy.ResolveOrigin(manualWeapon, PlayerTransform != null ? PlayerTransform : transform, spawn);
         CurrentAimSolution = _aimProvider != null
-            ? _aimProvider.ResolveWeaponAim(origin, manualWeapon, geometrySource)
-            : ReticleAimProvider.CreateWeaponFallback(origin, manualWeapon, geometrySource, Camera.main,
-                PlayerTransform != null ? PlayerTransform.forward : Vector3.forward);
+            ? _aimProvider.ResolveManualWeaponAim(origin, manualWeapon, geometrySource)
+            : WeaponAimPolicy.UsesOwnerOrigin(manualWeapon)
+                ? ReticleAimProvider.CreateSwordSlashAim(origin, manualWeapon, geometrySource, Camera.main,
+                    PlayerTransform != null ? PlayerTransform.forward : Vector3.forward)
+                : ReticleAimProvider.CreateWeaponFallback(origin, manualWeapon, geometrySource, Camera.main,
+                    PlayerTransform != null ? PlayerTransform.forward : Vector3.forward);
         return CurrentAimSolution.Direction;
     }
 

@@ -132,6 +132,108 @@ public sealed class RotatingBladeVerticalAimTests
     }
 
     [Test]
+    public void PointBlankCameraHitDoesNotRedirectManualSlashDamageOrVfx()
+    {
+        RotatingBladeWeapon weapon = CreateWeapon(WeaponUpgradePath.None, out Transform owner);
+        ReticleAimProvider provider = owner.gameObject.AddComponent<ReticleAimProvider>();
+        Camera camera = NewObject("Shoulder camera").AddComponent<Camera>();
+        camera.transform.position = owner.position + new Vector3(0.65f, 1.4f, -3f);
+        SetField(provider, "_aimCamera", camera);
+
+        var closeCameraHit = Target(owner.position + new Vector3(0.65f, 1.4f, 0.5f));
+        closeCameraHit.gameObject.AddComponent<BoxCollider>().size = new Vector3(0.6f, 0.8f, 0.8f);
+        TestDamageable ahead = Target(owner.position + Vector3.forward * 1.5f);
+        TestDamageable above = Target(owner.position + Vector3.up * 2f);
+        Physics.SyncTransforms();
+
+        AimSolution aim = provider.ResolveManualWeaponAim(owner.position, weapon.Runtime, weapon);
+        weapon.TickManual(0.01f, aim.Direction, true);
+
+        Assert.That(ahead.Hits, Is.EqualTo(1));
+        Assert.That(above.Hits, Is.Zero);
+        RotatingBladeVfx vfx = GetVfx(weapon);
+        Assert.That(vfx, Is.Not.Null);
+        Transform surface = vfx.transform.Find("Blade Slash Surface 1");
+        Assert.That(surface, Is.Not.Null);
+        Vector3 rimCenter = surface.position + surface.forward * weapon.ManualSlashRange;
+        Assert.That(Vector2.Distance(camera.WorldToViewportPoint(rimCenter), new Vector2(0.5f, 0.5f)),
+            Is.LessThan(0.001f), "The center of the actual slash rim should land between the HUD brackets.");
+    }
+
+    [Test]
+    public void ManualSlashHitsSandboxDummyAtTheSideEvenWhenItsPivotMisses()
+    {
+        RotatingBladeWeapon weapon = CreateWeapon(WeaponUpgradePath.None, out Transform owner);
+        WeaponDummyEnemy MakeDummy(Vector3 offset)
+        {
+            GameObject obj = NewObject("Sandbox capsule");
+            obj.transform.position = owner.position + offset;
+            CapsuleCollider collider = obj.AddComponent<CapsuleCollider>();
+            collider.center = Vector3.up;
+            collider.height = 2f;
+            collider.radius = 0.5f;
+            var dummy = obj.AddComponent<WeaponDummyEnemy>();
+            dummy.Configure(500, 0f, WeaponEnemyKind.Normal, false, WeaponSandboxMovementPattern.None, owner, null);
+            EnemyRegistry.Register(obj.transform);
+            _targets.Add(obj.transform);
+            return dummy;
+        }
+
+        WeaponDummyEnemy side = MakeDummy(new Vector3(-1.18f, 0f, 1f));
+        WeaponDummyEnemy tip = MakeDummy(new Vector3(0f, 0f, Range + 0.25f));
+        WeaponDummyEnemy outside = MakeDummy(new Vector3(-2.1f, 0f, 1f));
+        WeaponDummyEnemy behind = MakeDummy(Vector3.back * 0.75f);
+        Physics.SyncTransforms();
+        weapon.TickManual(0.01f, Vector3.forward, true);
+
+        Assert.That(side.CurrentHealth, Is.LessThan(500), "The capsule, not its pivot, touches the left edge.");
+        Assert.That(tip.CurrentHealth, Is.LessThan(500), "Only the front of this capsule is within range.");
+        Assert.That(500 - side.CurrentHealth, Is.EqualTo(side.LastDamageReceived));
+        Assert.That(500 - tip.CurrentHealth, Is.EqualTo(tip.LastDamageReceived));
+        Assert.That(outside.CurrentHealth, Is.EqualTo(500));
+        Assert.That(behind.CurrentHealth, Is.EqualTo(500));
+    }
+
+    [Test]
+    public void ManualSlashUsesOnlyEnabledAuthoredHurtboxesAndCountsEachEnemyOnce()
+    {
+        RotatingBladeWeapon weapon = CreateWeapon(WeaponUpgradePath.None, out Transform owner);
+        GameObject actor = NewObject("Enemy with separate combat volumes");
+        actor.transform.position = owner.position;
+        var volumes = actor.AddComponent<EnemyCombatVolumes>();
+        Collider AddBox(string label, Vector3 position)
+        {
+            GameObject child = NewObject(label);
+            child.transform.SetParent(actor.transform, false);
+            child.transform.localPosition = position;
+            var box = child.AddComponent<BoxCollider>();
+            box.size = Vector3.one * 0.4f;
+            box.isTrigger = true;
+            return box;
+        }
+        Collider contact = AddBox("Contact only", Vector3.forward * 0.5f);
+        Collider first = AddBox("Upper hurtbox", Vector3.up * 2f);
+        Collider second = AddBox("Other hurtbox", Vector3.up * 2.1f);
+        volumes.Configure(new[] { first, second }, new[] { contact });
+        _targets.Add(actor.transform);
+        EnemyRegistry.Register(actor.transform);
+        var results = new List<Transform>();
+        Physics.SyncTransforms();
+        Assert.That(EnemyRegistry.CollectClosestInCone(owner.position, Vector3.forward, Range, 85f, 64, results), Is.Zero);
+
+        first.transform.localPosition = new Vector3(0f, 0f, 0.1f);
+        second.transform.localPosition = Vector3.forward;
+        Physics.SyncTransforms();
+        Assert.That(EnemyRegistry.CollectClosestInCone(owner.position, Vector3.forward, Range, 85f, 64, results), Is.EqualTo(1));
+        Assert.That(results[0], Is.EqualTo(actor.transform));
+
+        first.enabled = false;
+        second.gameObject.SetActive(false);
+        Physics.SyncTransforms();
+        Assert.That(EnemyRegistry.CollectClosestInCone(owner.position, Vector3.forward, Range, 85f, 64, results), Is.Zero);
+    }
+
+    [Test]
     public void MultiThrust_DelayedHitsFollowOwnerAndKeepActivationAim()
     {
         RotatingBladeWeapon weapon = CreateWeapon(WeaponUpgradePath.PathA, out Transform owner);

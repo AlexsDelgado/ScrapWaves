@@ -41,6 +41,9 @@ public sealed class RotatingBladeWeapon : BasicProjectileWeapon
         return GetScaledManualRange(Runtime.Data.RotatingBlade);
     }
 
+    public float ManualSlashRange => Runtime?.Data?.RotatingBlade is RotatingBladeTuning tuning
+        ? GetScaledManualRange(tuning) : 0f;
+
     public override WeaponGeometrySnapshot CaptureGeometry()
     {
         if (Runtime?.Data == null || Runtime.Data.RotatingBlade == null) return new WeaponGeometrySnapshot();
@@ -61,7 +64,7 @@ public sealed class RotatingBladeWeapon : BasicProjectileWeapon
         if (manualRange > 0f)
             guides.Add(new WeaponGeometryGuide(WeaponStatMode.Manual, WeaponGeometryPurpose.Hitbox,
                 WeaponGeometryShape.SphericalCone, WeaponGeometryAnchor.Owner, rangeMeters: manualRange,
-                fullAngleDegrees: GetManualConeAngle(tuning), direction: WeaponGeometryDirection.HorizontalAim));
+                  fullAngleDegrees: GetManualConeAngle(tuning), direction: WeaponGeometryDirection.Aim));
         float activeRange = IsAtomicSharpnessPath() ? GetAtomicDashBaseRange(tuning) : GetScaledActiveRange(tuning);
         float activeRadius = GetScaledActiveHitRadius(tuning);
         if (activeRange > 0f && activeRadius > 0f)

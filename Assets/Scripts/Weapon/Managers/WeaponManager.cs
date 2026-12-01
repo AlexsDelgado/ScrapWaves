@@ -342,8 +342,11 @@ public class WeaponManager : MonoBehaviour
         bool abilityReleased = IsAbilityReleased();
 
         IWeaponBehaviour manual = _equipped[_currentManualIndex];
+        Vector3 abilityAim = abilityPressed && manual is RotatingBladeWeapon && _reticleAimProvider != null
+            ? _reticleAimProvider.ResolveWeaponAim(transform.position, manual.Runtime, manual as BasicProjectileWeapon).Direction
+            : aimDirection;
         if (manual.Runtime.State == WeaponState.Manual && (firePressed || abilityPressed))
-            _movement?.RequestAimFacing(aimDirection, _aimFacingHoldTime);
+            _movement?.RequestAimFacing(firePressed ? aimDirection : abilityAim, _aimFacingHoldTime);
 
         TickAbilityCooldown(manual.Runtime, deltaTime);
         manual.TickManual(deltaTime, aimDirection, fireHeld);
@@ -359,7 +362,7 @@ public class WeaponManager : MonoBehaviour
         }
         else if (abilityPressed && CanUseAbility())
         {
-            manual.UseActiveAbility(aimDirection);
+            manual.UseActiveAbility(abilityAim);
         }
 
         if (manual.Runtime.State == WeaponState.Manual && manual.Runtime.CurrentAmmo <= 0f)
@@ -373,8 +376,10 @@ public class WeaponManager : MonoBehaviour
         BasicProjectileWeapon geometrySource = GetCurrentManualBehaviour() as BasicProjectileWeapon;
         Vector3 origin = WeaponAimPolicy.ResolveOrigin(manualWeapon, transform, spawn);
         CurrentAimSolution = _reticleAimProvider != null
-            ? _reticleAimProvider.ResolveWeaponAim(origin, manualWeapon, geometrySource)
-            : ReticleAimProvider.CreateWeaponFallback(origin, manualWeapon, geometrySource, Camera.main, transform.forward);
+            ? _reticleAimProvider.ResolveManualWeaponAim(origin, manualWeapon, geometrySource)
+            : WeaponAimPolicy.UsesOwnerOrigin(manualWeapon)
+                ? ReticleAimProvider.CreateSwordSlashAim(origin, manualWeapon, geometrySource, Camera.main, transform.forward)
+                : ReticleAimProvider.CreateWeaponFallback(origin, manualWeapon, geometrySource, Camera.main, transform.forward);
         return CurrentAimSolution.Direction;
     }
 

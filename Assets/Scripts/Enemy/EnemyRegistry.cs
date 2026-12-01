@@ -6,6 +6,7 @@ public static class EnemyRegistry
     private static readonly List<Transform> _activeEnemies = new List<Transform>(256);
     private static readonly List<Collider> _candidateColliders = new List<Collider>(8);
     private static readonly HashSet<Transform> _excludeScratch = new HashSet<Transform>();
+    private static readonly List<float> _coneHitDistances = new List<float>(64);
 
     public static int ActiveCount => _activeEnemies.Count;
 
@@ -561,7 +562,7 @@ public static class EnemyRegistry
         return results.Count;
     }
 
-    // Fills results with the closest active enemies inside a full 3D cone.
+    // Fills results with enemies whose hurtboxes overlap a finite 3D slash cone.
     public static int CollectClosestInCone(Vector3 from, Vector3 forward, float range, float coneAngle, int maxCount, List<Transform> results)
     {
         results.Clear();
@@ -572,53 +573,107 @@ public static class EnemyRegistry
             forward = Vector3.forward;
         forward.Normalize();
 
-        float rangeSqr = range * range;
-        float cosHalfAngle = Mathf.Cos(Mathf.Clamp(coneAngle, 0f, 360f) * 0.5f * Mathf.Deg2Rad);
-        bool useCone = coneAngle < 359.9f;
-
-        while (results.Count < maxCount)
+        float halfAngle = Mathf.Clamp(coneAngle, 1f, 180f) * .5f * Mathf.Deg2Rad;
+        float cosHalfAngle = Mathf.Max(0f, Mathf.Cos(halfAngle));
+        float sinHalfAngle = Mathf.Sin(halfAngle);
+        _coneHitDistances.Clear();
+        for (int i = _activeEnemies.Count - 1; i >= 0; i--)
         {
-            _excludeScratch.Clear();
-            for (int r = 0; r < results.Count; r++)
-                _excludeScratch.Add(results[r]);
-
-            Transform best = null;
-            float bestSqr = float.MaxValue;
-
-            for (int i = _activeEnemies.Count - 1; i >= 0; i--)
+            Transform candidate = _activeEnemies[i];
+            if (candidate == null)
             {
-                Transform candidate = _activeEnemies[i];
-                if (candidate == null)
-                {
-                    _activeEnemies.RemoveAt(i);
-                    continue;
-                }
-
-                if (_excludeScratch.Contains(candidate))
-                    continue;
-
-                if (EnemyVerticalEngagement.IsDisengaged(candidate) || EnemyEmergence.BlocksGameplay(candidate))
-                    continue;
-
-                Vector3 delta = candidate.position - from;
-                float sqr = delta.sqrMagnitude;
-                if (sqr <= 0.0001f || sqr > rangeSqr || sqr >= bestSqr)
-                    continue;
-
-                if (useCone && Vector3.Dot(forward, delta.normalized) < cosHalfAngle)
-                    continue;
-
-                best = candidate;
-                bestSqr = sqr;
+                _activeEnemies.RemoveAt(i);
+                continue;
             }
+            if (!candidate.gameObject.activeInHierarchy || EnemyVerticalEngagement.IsDisengaged(candidate)
+                || EnemyEmergence.BlocksGameplay(candidate))
+                continue;
 
-            if (best == null)
-                break;
+            float score = ConeHitDistance(candidate, from, forward, range, cosHalfAngle, sinHalfAngle);
+            if (float.IsPositiveInfinity(score) || (results.Count == maxCount && score >= _coneHitDistances[maxCount - 1]))
+                continue;
+            int slot = _coneHitDistances.Count;
+            while (slot > 0 && score < _coneHitDistances[slot - 1]) slot--;
+            if (results.Count == maxCount)
+            {
+                results.RemoveAt(maxCount - 1);
+                _coneHitDistances.RemoveAt(maxCount - 1);
+            }
+            results.Insert(slot, candidate);
+            _coneHitDistances.Insert(slot, score);
+        }
+        _coneHitDistances.Clear();
+        return results.Count;
+    }
 
-            results.Add(best);
+    private static float ConeHitDistance(Transform candidate, Vector3 origin, Vector3 axis, float range, float cos, float sin)
+    {
+        bool split = EnemyCombatVolumes.HasSplitVolumes(candidate);
+        _candidateColliders.Clear();
+        candidate.GetComponentsInChildren(true, _candidateColliders);
+        // Keep point-based fixtures and legacy actors with no physical shape working.
+        if (!split && _candidateColliders.Count == 0)
+        {
+            Vector3 delta = candidate.position - origin;
+            float sqr = delta.sqrMagnitude;
+            return sqr > .0001f && sqr <= range * range && Vector3.Dot(delta, axis) >= Mathf.Sqrt(sqr) * cos
+                ? sqr : float.PositiveInfinity;
         }
 
-        return results.Count;
+        const float overlapTolerance = 0.002f;
+        float best = float.PositiveInfinity;
+        foreach (Collider collider in _candidateColliders)
+        {
+            if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy
+                || !EnemyCombatVolumes.IsHurtbox(collider) || (!split && collider.isTrigger)
+                || !(collider is BoxCollider || collider is SphereCollider || collider is CapsuleCollider
+                    || collider is MeshCollider { convex: true }))
+                continue;
+            Bounds bounds = collider.bounds;
+            if (bounds.SqrDistance(origin) > range * range)
+                continue;
+
+            Vector3 center = bounds.center - origin;
+            Vector3 projected = ProjectToSlashCone(center, axis, range, cos, sin);
+            // An enclosing sphere lets us reject whole hurtboxes before collider queries.
+            if ((projected - center).sqrMagnitude > bounds.extents.sqrMagnitude)
+                continue;
+
+            // Alternating nearest points finds the overlap of the convex hurtbox and
+            // slash volume without replacing either with an oversized sphere or AABB.
+            Vector3 conePoint = ProjectToSlashCone(collider.ClosestPoint(origin) - origin, axis, range, cos, sin);
+            for (int step = 0; step < 32; step++)
+            {
+                Vector3 hurtPoint = collider.ClosestPoint(origin + conePoint) - origin;
+                if ((hurtPoint - conePoint).sqrMagnitude <= overlapTolerance * overlapTolerance)
+                {
+                    best = Mathf.Min(best, hurtPoint.sqrMagnitude);
+                    break;
+                }
+                Vector3 next = ProjectToSlashCone(hurtPoint, axis, range, cos, sin);
+                if ((next - conePoint).sqrMagnitude < 1e-10f)
+                    break;
+                conePoint = next;
+            }
+        }
+        _candidateColliders.Clear();
+        return best;
+    }
+
+    private static Vector3 ProjectToSlashCone(Vector3 offset, Vector3 axis, float range, float cos, float sin)
+    {
+        float length = offset.magnitude;
+        float axial = Vector3.Dot(offset, axis);
+        if (axial >= length * cos)
+            return length > range ? offset * (range / length) : offset;
+
+        Vector3 radial = offset - axis * axial;
+        float radialLength = radial.magnitude;
+        float edgeDepth = Mathf.Clamp(axial * cos + radialLength * sin, 0f, range);
+        Vector3 edge = axis * cos;
+        if (radialLength > 0f)
+            edge += radial * (sin / radialLength);
+        return edge * edgeDepth;
     }
 
     // Fills results with active enemies within a radius of a world-space polyline.
