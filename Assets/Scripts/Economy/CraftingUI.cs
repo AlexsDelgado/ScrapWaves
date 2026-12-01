@@ -44,7 +44,7 @@ public class CraftingUI : MonoBehaviour
     {
         if (_buttonsBound) return true;
         if (_view == null || !_view.IsConfigured) return false;
-        _view.CloseButton.onClick.AddListener(Hide);
+        _view.CloseButton.onClick.AddListener(RequestClose);
         _view.UpgradeButton.onClick.AddListener(UpgradeSelected);
         _view.TinkerButton.onClick.AddListener(Tinker);
         _view.AdvancedPurchaseButton.onClick.AddListener(BuyAdvanced);
@@ -83,7 +83,7 @@ public class CraftingUI : MonoBehaviour
         ClosePresentation();
         if (_inventory != null) _inventory.OnInventoryChanged -= OnInventoryChanged;
         if (!_buttonsBound || _view == null) return;
-        if (_view.CloseButton != null) _view.CloseButton.onClick.RemoveListener(Hide);
+        if (_view.CloseButton != null) _view.CloseButton.onClick.RemoveListener(RequestClose);
         if (_view.UpgradeButton != null) _view.UpgradeButton.onClick.RemoveListener(UpgradeSelected);
         if (_view.TinkerButton != null) _view.TinkerButton.onClick.RemoveListener(Tinker);
         if (_view.AdvancedPurchaseButton != null) _view.AdvancedPurchaseButton.onClick.RemoveListener(BuyAdvanced);
@@ -163,7 +163,7 @@ public class CraftingUI : MonoBehaviour
         return true;
     }
 
-    private void Hide()
+    public void RequestClose()
     {
         if (HasPendingChoice || _applyingAction) return;
         ClosePresentation();

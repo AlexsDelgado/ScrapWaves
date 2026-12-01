@@ -287,7 +287,13 @@ public class PauseMenuUI : MonoBehaviour
         }
 
         if (!CanPause())
+        {
+            // Crafting takes this press instead of opening the pause menu.
+            if (_craftingUi != null && _craftingUi.IsVisible
+                && !(_levelUpChoiceUi != null && _levelUpChoiceUi.IsVisible))
+                _craftingUi.RequestClose();
             return;
+        }
 
         ShowPause();
     }
