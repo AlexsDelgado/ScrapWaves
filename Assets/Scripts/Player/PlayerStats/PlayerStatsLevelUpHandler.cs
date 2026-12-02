@@ -83,23 +83,16 @@ public class PlayerStatsLevelUpHandler : MonoBehaviour
 
         float amount = StatMath.CalculateStatUpgradeAmount(definition.LevelUpgradeBaseAmount, newLevel, _levelCap);
 
-        float metaGrowth = SaveManager.Instance != null
-            ? SaveManager.Instance.GetMetaStatGrowthMultiplier(statType)
-            : 1f;
-        amount *= metaGrowth;
-
         // El label expone LevelUpgradeBaseAmount a propósito: es el valor de autoría que
         // explica la magnitud del incremento cuando un stat escala de forma inesperada.
         // InvariantCulture para que coincida con el resto de StatDisplayFormat.
         string baseAmount = definition.LevelUpgradeBaseAmount.ToString("0.###", CultureInfo.InvariantCulture);
-        string label = Mathf.Approximately(metaGrowth, 1f)
-            ? $"Lv{newLevel} roll (base {baseAmount})"
-            : $"Lv{newLevel} roll (base {baseAmount} x{metaGrowth.ToString("0.##", CultureInfo.InvariantCulture)} meta)";
+        string label = $"Lv{newLevel} roll (base {baseAmount})";
 
         _playerStats.AddModifier(new StatModifier(statType, amount, StatUpgradeSource.LevelUp, label: label));
 
         if (statType == StatType.MaxHealth && TryGetComponent(out PlayerHealth health))
-            health.ApplyMaxHealthIncrease(Mathf.RoundToInt(amount));
+            health.ApplyMaxHealthDelta(_playerStats.GetMaxHealthTotal() - health.MaxHealth);
 
         return amount;
     }

@@ -383,25 +383,16 @@ public class SaveManager : MonoBehaviour
         Save();
     }
 
+    public int TotalEscapes => _data.TotalRunsCompleted;
+
     public int GetMetaStatLevel(StatType statType) => _data.GetMetaStatLevel(statType);
 
     public int GetMetaItemUpgradeLevel(string unlockId) => _data.GetMetaItemUpgradeLevel(unlockId);
 
-    public float GetMetaStatBaseMultiplier(StatType statType)
+    public float GetMetaStatFinalMultiplier(StatType statType)
     {
         int level = GetMetaStatLevel(statType);
         return 1f + 0.05f * level;
-    }
-
-    public float GetMetaStatGrowthMultiplier(StatType statType)
-    {
-        int level = GetMetaStatLevel(statType);
-        float growth = 1f;
-        if (level >= 5)
-            growth *= 1.15f;
-        if (level >= 10)
-            growth *= 1.15f;
-        return growth;
     }
 
     public float GetMetaItemPowerMultiplier(string unlockId)

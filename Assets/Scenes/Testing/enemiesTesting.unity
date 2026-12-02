@@ -946,6 +946,7 @@ MonoBehaviour:
   _resolveStepUp: 0.08
   _resolveStepOut: 0.06
   _showPanel: 1
+  _stalkerTestPrefab: {fileID: 200010, guid: 8b097ccb7f7e3be41937b7a7f46de3cf, type: 3}
 --- !u!114 &1000073
 MonoBehaviour:
   m_ObjectHideFlags: 0

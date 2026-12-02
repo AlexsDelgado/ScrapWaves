@@ -20,6 +20,8 @@ public class FireArea : MonoBehaviour
     private float _tickTimer;
     private bool _playerInside;
     private PlayerHealth _player;
+    private float? _damageScale;
+    public void ConfigureSourceScale(float scale) => _damageScale = scale;
 
     private void Awake()
     {
@@ -31,6 +33,7 @@ public class FireArea : MonoBehaviour
     {
         _tickTimer = 0f;
         _playerInside = false;
+        _damageScale = null;
         Invoke(nameof(SelfDestroy), _lifetime);
     }
 
@@ -49,11 +52,8 @@ public class FireArea : MonoBehaviour
             return;
 
         _tickTimer = _tickInterval;
-        int damage = _damagePerTick;
-        DifficultyManager difficulty = DifficultyManager.Instance;
-        if (difficulty != null)
-            damage = Mathf.Max(1, Mathf.RoundToInt(_damagePerTick * difficulty.GetEnemyDamageMultiplier()));
-        _player.TakeDamage(damage);
+        float scale = _damageScale ?? EnemyOutgoingDamageScale.ResolveMultiplier(this);
+        _player.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(_damagePerTick * scale)));
     }
 
     private void OnTriggerEnter(Collider other)

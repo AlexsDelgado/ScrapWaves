@@ -142,6 +142,7 @@ MonoBehaviour:
   _groundMask:
     serializedVersion: 2
     m_Bits: 0
+  _surfaceChaseEnabled: 1
   _huntDurationBeforeTelegraph: 2.5
   _sameGroundRadius: 25
   _maxGroundHeightDelta: 2

@@ -17,6 +17,9 @@ public abstract class EnemyBehaviorBase : MonoBehaviour, IEnemySpawnLifecycle
     private bool _enemyFollowInitiallyEnabled;
     private bool _cachedFollowers;
 
+    protected float SpawnMovementScale { get; private set; } = 1f;
+    public void SetSpawnMovementScale(float multiplier) => SpawnMovementScale = multiplier;
+
     protected float SteeringSlotAngle { get; private set; }
     protected float SteeringWeavePhase { get; private set; }
     protected bool EmergenceBlocksGameplay
@@ -60,6 +63,7 @@ public abstract class EnemyBehaviorBase : MonoBehaviour, IEnemySpawnLifecycle
 
     public virtual void OnPoolSpawn()
     {
+        SpawnMovementScale = 1f;
         _emergence = GetComponent<EnemyEmergence>();
         RandomizeSteeringIdentity();
         ApplyApproachMovementProfile();

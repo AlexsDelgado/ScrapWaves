@@ -58,7 +58,14 @@ public class DestroyerBehavior : EnemyBehaviorBase
 
     private readonly List<Transform> _swarmScratch = new List<Transform>(64);
 
+    [SerializeField, Min(0f)] private float _enrageStartingBonus = .10f;
+    [SerializeField, Min(0f)] private float _enrageMaximumBonus = .50f;
     private EnemyHealth _health;
+    private Animator _animator;
+    private float _normalAnimatorSpeed;
+    private bool _animatorAdjusted;
+    public float EnrageSpeed => VictoryBossTempo.Resolve(_health, false, _enrageStartingBonus, _enrageMaximumBonus);
+    private float BossDelta => Time.deltaTime * EnrageSpeed;
     private State _state;
     private int _nextSuctionThresholdIndex;
     private float _missileTimer;
@@ -68,12 +75,14 @@ public class DestroyerBehavior : EnemyBehaviorBase
     {
         base.Awake();
         _health = GetComponent<EnemyHealth>();
+        _animator = GetComponentInChildren<Animator>();
     }
 
     protected override void OnEnable()
     {
         base.OnEnable();
         _state = State.Hunt;
+        if (_animator != null) _normalAnimatorSpeed = _animator.speed;
         _nextSuctionThresholdIndex = 0;
         _missileTimer = _missileInterval;
         _suctionTimer = 0f;
@@ -87,6 +96,8 @@ public class DestroyerBehavior : EnemyBehaviorBase
 
     private void OnDisable()
     {
+        if (_animatorAdjusted && _animator != null) _animator.speed = _normalAnimatorSpeed;
+        _animatorAdjusted = false;
         if (_weakPoint != null)
             _weakPoint.OnWeakPointDestroyed -= HandleWeakPointDestroyed;
     }
@@ -96,6 +107,11 @@ public class DestroyerBehavior : EnemyBehaviorBase
         if (Player == null || _health == null)
             return;
 
+        if (_animator != null && (EnrageSpeed > 1f || _animatorAdjusted))
+        {
+            _animator.speed = _normalAnimatorSpeed * EnrageSpeed;
+            _animatorAdjusted = EnrageSpeed > 1f;
+        }
         switch (_state)
         {
             case State.Hunt:
@@ -112,12 +128,12 @@ public class DestroyerBehavior : EnemyBehaviorBase
         if (_state != State.Suction || Player == null || _health == null || _suctionTimer >= _maxSuctionDuration)
             return;
         Vector3 mouthPos = _mouth != null ? _mouth.position : transform.position;
-        PlayerCombatHooks.TryPull(mouthPos, _playerPullAcceleration);
+        PlayerCombatHooks.TryPull(mouthPos, _playerPullAcceleration * EnrageSpeed);
     }
 
     private void TickHunt()
     {
-        _missileTimer -= Time.deltaTime;
+        _missileTimer -= BossDelta;
         if (_missileTimer <= 0f)
         {
             FireMissile();
@@ -139,7 +155,7 @@ public class DestroyerBehavior : EnemyBehaviorBase
             dir = transform.forward;
         dir.Normalize();
 
-        EnemySeekingMissile.Launch(_missilePrefab, _missileMuzzle.position, dir, Player, _missileDamage, _missileSpeed, _missileTurnRateDegPerSec);
+        EnemySeekingMissile.Launch(_missilePrefab, _missileMuzzle.position, dir, Player, EnemyOutgoingDamageScale.ScaleFrom(this, _missileDamage), _missileSpeed * EnrageSpeed, _missileTurnRateDegPerSec * EnrageSpeed);
     }
 
     private bool ShouldBeginSuction()
@@ -169,7 +185,7 @@ public class DestroyerBehavior : EnemyBehaviorBase
 
     private void TickSuction()
     {
-        _suctionTimer += Time.deltaTime;
+        _suctionTimer += BossDelta;
         if (_suctionTimer >= _maxSuctionDuration)
         {
             EndSuction();
@@ -200,7 +216,7 @@ public class DestroyerBehavior : EnemyBehaviorBase
             }
 
             Vector3 dir = toMouth / Mathf.Max(dist, 0.0001f);
-            float step = _swarmPullSpeed * Time.deltaTime;
+            float step = _swarmPullSpeed * BossDelta;
             if (t.TryGetComponent(out CharacterController cc) && cc.enabled)
                 cc.Move(dir * step);
             else
@@ -228,7 +244,7 @@ public class DestroyerBehavior : EnemyBehaviorBase
 
         PlayerHealth playerHealth = Player.GetComponentInParent<PlayerHealth>();
         if (playerHealth != null)
-            playerHealth.TakeDamage(_swallowDamage);
+            playerHealth.TakeDamage(EnemyOutgoingDamageScale.ScaleFrom(this, _swallowDamage));
 
         PlayerCombatHooks.TryPush(mouthPos, _swallowKnockback);
         _health.Heal(Mathf.RoundToInt(_health.MaxHealth * _healPercentOnSwallow));

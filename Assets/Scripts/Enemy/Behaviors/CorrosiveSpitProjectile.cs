@@ -13,6 +13,7 @@ public class CorrosiveSpitProjectile : MonoBehaviour
     private float _elapsed;
     private float _arcHeight;
     private float _collisionRadius;
+    private float? _damageScale;
     private GameObject _slimeAreaPrefab;
     private readonly RaycastHit[] _collisionHits = new RaycastHit[CollisionBufferSize];
     private bool _consumed;
@@ -23,7 +24,8 @@ public class CorrosiveSpitProjectile : MonoBehaviour
         Vector3 target,
         float travelTime,
         float arcHeight,
-        float collisionRadius)
+        float collisionRadius,
+        float? damageScale = null)
     {
         GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         go.name = "CorrosiveSpitProjectile";
@@ -49,6 +51,7 @@ public class CorrosiveSpitProjectile : MonoBehaviour
 
         CorrosiveSpitProjectile projectile = go.AddComponent<CorrosiveSpitProjectile>();
         projectile.Configure(slimeAreaPrefab, start, target, travelTime, arcHeight, collisionRadius);
+        projectile._damageScale = damageScale;
         return projectile;
     }
 
@@ -155,7 +158,8 @@ public class CorrosiveSpitProjectile : MonoBehaviour
         if (Physics.Raycast(pos + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 8f, ~0, QueryTriggerInteraction.Ignore))
             pos = hit.point;
 
-        EnemyTimedAreaPool.TrySpawn(_slimeAreaPrefab, pos, Quaternion.identity);
+        if (EnemyTimedAreaPool.TrySpawn(_slimeAreaPrefab, pos, Quaternion.identity, out GameObject area) &&
+            area.TryGetComponent(out CorrosiveSlimeArea hazard)) hazard.SetDamageScale(_damageScale);
     }
 
     private void Consume()

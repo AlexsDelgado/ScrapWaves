@@ -143,16 +143,14 @@ public class DifficultyManager : MonoBehaviour
 
     public float GetEnemyMoveSpeedMultiplier()
     {
-        if (!ScaleEnemyMoveSpeed)
-            return 1f;
-        return Mathf.Lerp(1f, MaxEnemySpeedMultiplier, CurrentIntensity);
+        float run = ScaleEnemyMoveSpeed ? Mathf.Lerp(1f, MaxEnemySpeedMultiplier, CurrentIntensity) : 1f;
+        return VictoryTier.ApplyFinal(run, VictoryTier.Current.Speed);
     }
 
     public float GetEnemyDamageMultiplier()
     {
-        if (!ScaleEnemyDamage)
-            return 1f;
-        return Mathf.Lerp(1f, MaxEnemyDamageMultiplier, CurrentIntensity);
+        float run = ScaleEnemyDamage ? Mathf.Lerp(1f, MaxEnemyDamageMultiplier, CurrentIntensity) : 1f;
+        return VictoryTier.ApplyFinal(run, VictoryTier.Current.Damage);
     }
 
     /// <summary>
@@ -165,14 +163,14 @@ public class DifficultyManager : MonoBehaviour
     }
 
     /// <summary>Aplica vida, velocidad y daño según dificultad (enemigos del pool tras <see cref="SwarmEnemyPool.TryGet"/>).</summary>
-    public void ApplySpawnModifiers(GameObject enemy)
+    public void ApplySpawnModifiers(GameObject enemy, float encounterHealthAndDamage = 1f)
     {
         if (enemy == null)
             return;
 
-        float h = GetEnemyHealthMultiplier() * CompletedCycleHealthScale();
+        float h = GetEnemyHealthMultiplier() * CompletedCycleHealthScale() * encounterHealthAndDamage * VictoryTier.Current.Hp;
         float s = GetEnemyMoveSpeedMultiplier();
-        float d = GetEnemyDamageMultiplier();
+        float d = GetEnemyDamageMultiplier() * encounterHealthAndDamage;
 
         if (enemy.TryGetComponent(out EnemyHealth health))
             health.ConfigureDifficultyForSpawn(h);
@@ -182,6 +180,8 @@ public class DifficultyManager : MonoBehaviour
 
         if (enemy.TryGetComponent(out SimpleFollow simpleFollow))
             simpleFollow.ConfigureDifficultyForSpawn(s);
+
+        if (enemy.TryGetComponent(out EnemyBehaviorBase behavior)) behavior.SetSpawnMovementScale(s);
 
         EnemyOutgoingDamageScale damageScale = enemy.GetComponent<EnemyOutgoingDamageScale>();
         if (damageScale == null)

@@ -33,6 +33,7 @@ public class GameManager : MonoBehaviour
     public GameState State => _state;
     public bool IsPlaying => _state == GameState.Playing;
     public int BossKills => _bossKills;
+    public VictoryTier RunTier { get; private set; }
 
     private void Awake()
     {
@@ -41,6 +42,7 @@ public class GameManager : MonoBehaviour
         if (_bossManager == null)
             _bossManager = FindAnyObjectByType<BossManager>();
 
+        RunTier = new VictoryTier(SaveManager.Instance != null ? SaveManager.Instance.TotalEscapes : 0);
         RunSessionStats.Reset();
         DemoLeaderboardSession.BeginGameplay();
     }
@@ -118,7 +120,9 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        RunEndScreenUI.Instance.Show(endState, message);
+        int savedTier = new VictoryTier(SaveManager.Instance != null ? SaveManager.Instance.TotalEscapes : 0).Level;
+        int earnedTier = endState == GameState.Victory && !TutorialDirector.IsActive && savedTier > RunTier.Level ? savedTier : 0;
+        RunEndScreenUI.Instance.Show(endState, message, earnedTier);
     }
 
     /// <summary>Reinicia escena o menú (Time.timeScale = 1 antes de cargar).</summary>

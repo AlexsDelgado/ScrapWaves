@@ -77,6 +77,21 @@ public sealed class ExitDoorTraversalTests
     }
 
     [Test]
+    public void IncinerationCountdownStartsOnlyWhenTheDoorFinishesOpening()
+    {
+        DoorEndgame endgame = _door.gameObject.AddComponent<DoorEndgame>();
+        endgame.Configure(_door, null);
+        Activate();
+        Assert.That(endgame.IsOpen, Is.False);
+        TickCharge(19f);
+        Assert.That(endgame.IsOpen, Is.False);
+        TickCharge(1f);
+        Assert.That(endgame.IsOpen, Is.True);
+        Assert.That(endgame.IsEndless, Is.False);
+        Assert.That(endgame.IncinerationSecondsLeft, Is.EqualTo(60));
+    }
+
+    [Test]
     public void BatteriesAndActivationAreRequired_EvenWhenThePhysicalGapIsClear()
     {
         LowerPanel();

@@ -216,7 +216,7 @@ public class FlyingRangedBehavior : EnemyBehaviorBase
 
         float verticalSpeed = _moveSpeed * _verticalFollowSpeedRatio
             * (_statRandomizer != null ? _statRandomizer.MovementSpeedMultiplier : 1f)
-            * DebugSpeedTool.EnemyScale;
+            * DebugSpeedTool.EnemyScale * SpawnMovementScale;
         pos.y = _hoverMotion.Step(pos.y, player.position.y + hoverHeight, minimumY,
             _climbForClearShot ? 0f : _upwardDeadZone, _downwardDeadZone, verticalSpeed, deltaTime);
         transform.position = pos;
@@ -358,7 +358,7 @@ public class FlyingRangedBehavior : EnemyBehaviorBase
         float speed = _moveSpeed
             * speedScale
             * (_statRandomizer != null ? _statRandomizer.MovementSpeedMultiplier : 1f)
-            * DebugSpeedTool.EnemyScale;
+            * DebugSpeedTool.EnemyScale * SpawnMovementScale;
         transform.position += planarDir.normalized * (speed * Time.deltaTime);
     }
 

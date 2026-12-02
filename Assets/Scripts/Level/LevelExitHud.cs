@@ -196,8 +196,19 @@ public class LevelExitHud : MonoBehaviour
         if (_exitDoor != null && _exitDoor.State == ExitDoorState.Ready)
         {
             _root.SetActive(true);
-            _statusText.text = _readyText;
-            _statusText.color = _unlockedColor;
+            DoorEndgame endgame = _exitPressure != null ? _exitPressure.DoorEndgame : null;
+            int seconds = endgame != null ? endgame.IncinerationSecondsLeft : 0;
+            if (endgame != null && endgame.IsOpen && !endgame.IsEndless)
+            {
+                _statusText.text = seconds > 0 ? $"EXIT OPEN  /  INCINERATION IN {seconds / 60:00}:{seconds % 60:00}"
+                    : "INCINERATION ACTIVE  /  ESCAPE NOW";
+                _statusText.color = _pressureColor;
+            }
+            else
+            {
+                _statusText.text = endgame != null && endgame.IsEndless ? "EXIT OPEN  /  ENDLESS ACTIVE" : _readyText;
+                _statusText.color = _unlockedColor;
+            }
             return;
         }
 

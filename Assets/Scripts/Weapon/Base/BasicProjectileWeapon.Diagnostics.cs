@@ -81,7 +81,7 @@ public partial class BasicProjectileWeapon
                 section.Add("Critical damage source", criticalFactor.Provenance);
                 if (Stats.GetDefinition(StatType.CriticalChance) != null)
                 {
-                    WeaponResolvedStat chance = WeaponStatAuthoringResolver.ResolveCriticalChance(Runtime, Stats.GetStat(StatType.CriticalChance));
+                    WeaponResolvedStat chance = WeaponDamageResolver.ResolveFinalCriticalChance(Stats, Runtime);
                     section.Add("Critical chance", chance.Value * 100f, "%");
                     section.Add("Critical chance source", chance.Provenance);
                 }

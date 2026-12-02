@@ -9,6 +9,7 @@ public class PlayerStats : MonoBehaviour
     [SerializeField] private List<StatDefinition> _statDefinitions = new();
 
     private readonly Dictionary<StatType, RuntimeStat> _stats = new();
+    private readonly Dictionary<StatType, float> _finalMeta = new();
 
     private static readonly StatModifier[] EmptyModifiers = Array.Empty<StatModifier>();
 
@@ -51,7 +52,19 @@ public class PlayerStats : MonoBehaviour
     }
 
     // Returns current stat value or zero with warning if missing.
-    public float GetStat(StatType statType)
+    public float GetStat(StatType statType) => VictoryTier.ApplyFinal(GetInRunStat(statType), GetFinalMetaMultiplier(statType));
+
+    public float GetFinalMetaMultiplier(StatType statType) => _finalMeta.TryGetValue(statType, out float multiplier) ? multiplier : 1f;
+
+    public void SetFinalMetaMultiplier(StatType statType, float multiplier)
+    {
+        if (!_stats.ContainsKey(statType) || Mathf.Approximately(GetFinalMetaMultiplier(statType), multiplier))
+            return;
+        _finalMeta[statType] = multiplier;
+        OnStatChanged?.Invoke(statType, GetStat(statType));
+    }
+
+    public float GetInRunStat(StatType statType)
     {
         if (_stats.TryGetValue(statType, out RuntimeStat stat))
             return stat.CurrentValue;
@@ -98,7 +111,7 @@ public class PlayerStats : MonoBehaviour
         }
 
         stat.AddModifier(modifier);
-        OnStatChanged?.Invoke(modifier.StatType, stat.CurrentValue);
+        OnStatChanged?.Invoke(modifier.StatType, GetStat(modifier.StatType));
     }
 
     // Removes all modifiers tied to one specific source object.
@@ -123,7 +136,7 @@ public class PlayerStats : MonoBehaviour
     private void RecalculateAllStats()
     {
         foreach (KeyValuePair<StatType, RuntimeStat> pair in _stats)
-            OnStatChanged?.Invoke(pair.Key, pair.Value.CurrentValue);
+            OnStatChanged?.Invoke(pair.Key, GetStat(pair.Key));
     }
 
     // Compatibilidad temporal con sistemas existentes.
@@ -158,6 +171,6 @@ public class PlayerStats : MonoBehaviour
         AddModifier(new StatModifier(upgrade.TargetStat, upgrade.Value, StatUpgradeSource.LevelUp, upgrade, label: upgrade.name));
 
         if (upgrade.TargetStat == StatType.MaxHealth && TryGetComponent(out PlayerHealth health))
-            health.ApplyMaxHealthIncrease(Mathf.RoundToInt(upgrade.Value));
+            health.ApplyMaxHealthDelta(GetMaxHealthTotal() - health.MaxHealth);
     }
 }

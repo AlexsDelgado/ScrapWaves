@@ -205,7 +205,7 @@ public class BomberDroneBehavior : EnemyBehaviorBase
 
         float verticalSpeed = _moveSpeed * _verticalFollowSpeedRatio
             * (_statRandomizer != null ? _statRandomizer.MovementSpeedMultiplier : 1f)
-            * DebugSpeedTool.EnemyScale;
+            * DebugSpeedTool.EnemyScale * SpawnMovementScale;
         pos.y = _hoverMotion.Step(pos.y, player.position.y + hoverHeight, minimumY,
             _upwardDeadZone, _downwardDeadZone, verticalSpeed, deltaTime);
         transform.position = pos;
@@ -270,7 +270,7 @@ public class BomberDroneBehavior : EnemyBehaviorBase
     private void TickDash()
     {
         FacePlanar(_dashDir, _rotationSpeed);
-        float step = _dashSpeed * Time.deltaTime;
+        float step = _dashSpeed * SpawnMovementScale * Time.deltaTime;
         transform.position += _dashDir * step;
         _dashTravelled += step;
 
@@ -356,7 +356,7 @@ public class BomberDroneBehavior : EnemyBehaviorBase
             return;
         float speed = _moveSpeed
             * (_statRandomizer != null ? _statRandomizer.MovementSpeedMultiplier : 1f)
-            * DebugSpeedTool.EnemyScale;
+            * DebugSpeedTool.EnemyScale * SpawnMovementScale;
         transform.position += planarDir.normalized * (speed * Time.deltaTime);
     }
 
@@ -370,7 +370,8 @@ public class BomberDroneBehavior : EnemyBehaviorBase
         if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 60f, _groundMask, QueryTriggerInteraction.Ignore))
             pos = hit.point;
 
-        EnemyTimedAreaPool.TrySpawn(_c4Prefab, pos, Quaternion.identity);
+        if (EnemyTimedAreaPool.TrySpawn(_c4Prefab, pos, Quaternion.identity, out GameObject charge)
+            && charge.TryGetComponent(out EnemyC4 bomb)) bomb.ConfigureSourceScale(EnemyOutgoingDamageScale.ResolveMultiplier(this));
     }
 
     private void FireBullet(Vector3 target)

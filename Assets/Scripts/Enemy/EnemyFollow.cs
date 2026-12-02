@@ -12,6 +12,7 @@ public class EnemyFollow : MonoBehaviour
     private float _baseMoveSpeed;
     public float AuthoredMoveSpeed => _moveSpeed;
     private float _difficultySpeedMultiplier = 1f;
+    private DestroyerBehavior _bossTempo;
     private EnemyStatRandomizer _statRandomizer;
     private SwarmPooledEnemy _pooled;
 
@@ -109,6 +110,7 @@ public class EnemyFollow : MonoBehaviour
     /// <summary>Tras <see cref="PrepareForSpawn"/>; <see cref="DifficultyManager"/> sobrescribe el multiplicador.</summary>
     public void ConfigureDifficultyForSpawn(float speedMultiplier)
     {
+        _bossTempo = GetComponent<DestroyerBehavior>();
         _difficultySpeedMultiplier = Mathf.Max(0.1f, speedMultiplier);
     }
 
@@ -190,6 +192,7 @@ public class EnemyFollow : MonoBehaviour
 
         float speed = _baseMoveSpeed
             * _difficultySpeedMultiplier
+            * (_bossTempo != null ? _bossTempo.EnrageSpeed : 1f)
             * (_statRandomizer != null ? _statRandomizer.MovementSpeedMultiplier : 1f)
             * WeaponMovementSlowStatus.GetSpeedMultiplier(transform)
             * DebugSpeedTool.EnemyScale;

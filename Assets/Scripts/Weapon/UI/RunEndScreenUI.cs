@@ -20,6 +20,8 @@ public class RunEndScreenUI : MonoBehaviour
     [SerializeField] private Button _mainMenuButton;
     private ThirdPersonCamera _camera;
     private bool _isWired;
+    private int _earnedTier;
+    private bool _advancementShowing;
 
     private void Awake()
     {
@@ -40,7 +42,7 @@ public class RunEndScreenUI : MonoBehaviour
             Instance = null;
     }
 
-    public void Show(GameManager.GameState state, string title)
+    public void Show(GameManager.GameState state, string title, int earnedTier = 0)
     {
         if (!_isWired)
             _isWired = TryWireFromHierarchy();
@@ -51,6 +53,8 @@ public class RunEndScreenUI : MonoBehaviour
             return;
         }
 
+        _earnedTier = earnedTier;
+        _advancementShowing = false;
         _titleText.text = title;
         _titleText.color = state == GameManager.GameState.Victory ? _victoryTextColor : _defeatTextColor;
 
@@ -131,7 +135,9 @@ public class RunEndScreenUI : MonoBehaviour
     }
 #endif
 
-    private void Retry()
+    private void Retry() => ContinueAfterAdvancement(RetryNow);
+
+    private void RetryNow()
     {
         DemoLeaderboardSession.PrepareRetry();
         bool replayTutorial = TutorialDirector.IsActive;
@@ -155,8 +161,21 @@ public class RunEndScreenUI : MonoBehaviour
         }
     }
 
-    private void ReturnToMainMenu()
+    private void ReturnToMainMenu() => ContinueAfterAdvancement(() => SceneNavigation.LoadTitle());
+
+    private void ContinueAfterAdvancement(System.Action destination)
     {
-        SceneNavigation.LoadTitle();
+        if (_advancementShowing) return;
+        if (_earnedTier <= 0) { destination(); return; }
+        _advancementShowing = true;
+        Transform summary = _root.transform.Find("Panel");
+        if (summary != null) summary.gameObject.SetActive(false);
+        var screen = new GameObject("VictoryAdvancement", typeof(RectTransform), typeof(VictoryAdvancementUI));
+        screen.transform.SetParent(_root.transform, false);
+        RectTransform rect = (RectTransform)screen.transform;
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        screen.GetComponent<VictoryAdvancementUI>().Present(_earnedTier, destination);
     }
 }

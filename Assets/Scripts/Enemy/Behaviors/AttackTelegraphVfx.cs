@@ -16,6 +16,7 @@ public sealed class AttackTelegraphVfx : MonoBehaviour
     private float _duration;
     private float _elapsed;
     private Color _baseColor;
+    public System.Func<float> Tempo { get; set; }
 
     public static AttackTelegraphVfx Spawn(Vector3 position, float radius, float duration, Color? color = null)
     {
@@ -60,7 +61,7 @@ public sealed class AttackTelegraphVfx : MonoBehaviour
 
     private void Update()
     {
-        _elapsed += Time.deltaTime;
+        _elapsed += Time.deltaTime * (Tempo?.Invoke() ?? 1f);
         float t = Mathf.Clamp01(_elapsed / _duration);
         UpdateRings(t);
 

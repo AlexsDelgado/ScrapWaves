@@ -326,7 +326,10 @@ public class PlayerHealth : MonoBehaviour
     public int TakeUpperLevelOverheatDamage(int amount) =>
         TakeDamageInternal(amount, bypassInvulnerability: true);
 
-    private int TakeDamageInternal(int amount, bool bypassInvulnerability)
+    public int TakeEndlessFissureDamage() =>
+        TakeDamageInternal(Mathf.Max(1, _currentHealth / 2), bypassInvulnerability: true, bypassDefense: true);
+
+    private int TakeDamageInternal(int amount, bool bypassInvulnerability, bool bypassDefense = false)
     {
         if (EntranceCinematic.StartupHeld) return 0;
         if (amount <= 0 || _currentHealth <= 0 || _isDead)
@@ -338,7 +341,7 @@ public class PlayerHealth : MonoBehaviour
         if (!bypassInvulnerability && IsInvulnerable)
             return 0;
 
-        if (_shieldCharges > 0)
+        if (!bypassDefense && _shieldCharges > 0)
         {
             _shieldCharges--;
             _invulnerableUntil = Mathf.Max(_invulnerableUntil, Time.time + _hitInvulnerabilitySeconds);
@@ -350,7 +353,7 @@ public class PlayerHealth : MonoBehaviour
         }
 
         int healthBefore = _currentHealth;
-        int finalAmount = PlayerStatMath.ApplyDamageResistance(Stats, amount);
+        int finalAmount = bypassDefense ? amount : PlayerStatMath.ApplyDamageResistance(Stats, amount);
         _currentHealth -= finalAmount;
         if (_currentHealth < 0)
             _currentHealth = 0;

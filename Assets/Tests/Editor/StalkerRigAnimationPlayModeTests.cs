@@ -63,6 +63,224 @@ public sealed class StalkerRigAnimationPlayModeTests
         yield return RunOverheatSpawn(secondBoss: true);
     }
 
+    [UnityTest]
+    public IEnumerator ActualBoss_SurfaceChaseSteersUnderAPlatformAndBurrowsWithoutHidingTail()
+    {
+        SaveAndClearScene();
+        yield return new EnterPlayMode();
+        yield return RunChase();
+    }
+
+    [UnityTest]
+    public IEnumerator ActualBoss_LowHealthChaseCountsCompletedJumpsAndWaitsForGround()
+    {
+        SaveAndClearScene();
+        yield return new EnterPlayMode();
+        yield return RunChaseSelection();
+    }
+
+    [UnityTest]
+    public IEnumerator EnemyArena_StalkerControlsSpawnForceAndClearTheirOwnBoss()
+    {
+        SaveAndClearScene();
+        EditorSceneManager.OpenScene("Assets/Scenes/Testing/enemiesTesting.unity", OpenSceneMode.Single);
+        yield return new EnterPlayMode();
+
+        var harness = Object.FindFirstObjectByType<EnemiesTestingHarness>();
+        Assert.That(harness, Is.Not.Null);
+        Assert.That(QaPanels.Active, Is.EqualTo(QaPanelKind.Qa));
+        Assert.That(new SerializedObject(harness).FindProperty("_stalkerTestPrefab").objectReferenceValue,
+            Is.TypeOf<GigaWormBehavior>());
+        var spawn = typeof(EnemiesTestingHarness).GetMethod("SpawnTestStalker", PrivateInstance);
+        var remove = typeof(EnemiesTestingHarness).GetMethod("RemoveTestStalker", PrivateInstance);
+
+        PlayerMovement movement = null;
+        for (int i = 0; i < 240; i++)
+        {
+            yield return null;
+            movement = Object.FindFirstObjectByType<PlayerMovement>();
+            if (movement != null && movement.TryGetGroundSupport(out _)) break;
+        }
+        Assert.That(movement, Is.Not.Null);
+        Assert.That(movement.TryGetGroundSupport(out _), Is.True);
+
+        var full = (GigaWormBehavior)spawn.Invoke(harness, new object[] { false });
+        Assert.That(full, Is.Not.Null);
+        var fullHealth = full.GetComponent<EnemyHealth>();
+        Assert.That(fullHealth.CurrentHealth, Is.EqualTo(fullHealth.MaxHealth));
+
+        var half = (GigaWormBehavior)spawn.Invoke(harness, new object[] { true });
+        Assert.That(half, Is.Not.Null);
+        Assert.That(full.gameObject.activeSelf, Is.False);
+        var halfHealth = half.GetComponent<EnemyHealth>();
+        Assert.That(halfHealth.CurrentHealth, Is.EqualTo(halfHealth.MaxHealth / 2));
+        for (int i = 0; i < 12 && Read<int>(half, "_jumpsRemaining") < 0; i++) yield return null;
+        Assert.That(Read<int>(half, "_jumpsRemaining"), Is.InRange(1, 3), "Arena can test normal rotation without wins.");
+
+        Assert.That(half.EnrageSpeed, Is.GreaterThan(1f));
+
+        half.ForceNextChaseForTesting();
+        for (int i = 0; i < 120 && !half.TestChaseStatus.StartsWith("Chase:"); i++)
+            yield return null;
+        Assert.That(half.TestChaseStatus, Does.StartWith("Chase:"));
+        remove.Invoke(harness, null);
+        yield return null;
+        Assert.That(half == null, Is.True);
+    }
+
+
+    private static PlayerMovement MakeChasePlayer(Transform target, Vector3 start)
+    {
+        target.gameObject.SetActive(false);
+        target.gameObject.layer = LayerMask.NameToLayer("Player");
+        target.position = start;
+        var capsule = target.gameObject.AddComponent<CapsuleCollider>();
+        capsule.height = 2f;
+        capsule.radius = .45f;
+        var body = target.gameObject.AddComponent<Rigidbody>();
+        body.useGravity = false;
+        body.constraints = RigidbodyConstraints.FreezeRotation;
+        PlayerMovement movement = target.gameObject.AddComponent<PlayerMovement>();
+        target.gameObject.AddComponent<PlayerHealth>();
+        target.gameObject.SetActive(true);
+        Physics.SyncTransforms();
+        return movement;
+    }
+
+    private IEnumerator RunChase()
+    {
+        Transform target = CreateScene();
+        PlayerMovement movement = MakeChasePlayer(target, new Vector3(0f, 1.02f, 0f));
+        GameObject roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        roof.transform.position = new Vector3(2f, 10f, 1f);
+        roof.transform.localScale = new Vector3(32f, 1f, 24f);
+        GameObject boss = Spawn(target);
+        boss.transform.position = Vector3.left * 12f;
+        GigaWormBehavior behavior = boss.GetComponent<GigaWormBehavior>();
+        EnemyHealth health = boss.GetComponent<EnemyHealth>();
+        StalkerRigAnimation rig = boss.GetComponent<StalkerRigAnimation>();
+        SkinnedMeshRenderer skin = boss.GetComponentInChildren<SkinnedMeshRenderer>(true);
+        yield return null;
+        Assert.That(movement.TryGetGroundSupport(out _), Is.True);
+        behavior.ForceNextChaseForTesting();
+
+        bool warned = false, emerged = false, pursued = false, dived = false, sawExposedTail = false;
+        bool returned = false;
+        float pursuit = 0f;
+        float lastVisibleTop = float.NegativeInfinity;
+        Vector3 firstHeading = Vector3.zero, lastHeading = Vector3.zero;
+        for (int i = 0; i < 720; i++)
+        {
+            yield return null;
+            string mode = Read<object>(behavior, "_attackState").ToString();
+            string phase = Read<object>(behavior, "_chasePhase").ToString();
+            if (mode == "Burrow" && dived)
+            {
+                Assert.That(health.IsInvincible, Is.True);
+                Assert.That(skin.enabled, Is.False);
+                Assert.That(lastVisibleTop, Is.LessThanOrEqualTo(-.05f));
+                returned = true;
+                break;
+            }
+            if (mode != "Chase") continue;
+            Assert.That(Read<Vector3>(behavior, "_chaseFloor").y, Is.EqualTo(0f).Within(.01f));
+            if (phase == "Warning")
+            {
+                warned = true;
+                Assert.That(skin.enabled, Is.False);
+                Assert.That(health.IsInvincible, Is.True);
+            }
+            else
+            {
+                Assert.That(skin.enabled, Is.True);
+                Assert.That(health.IsInvincible, Is.False);
+                if (phase == "Emerge") emerged = true;
+                if (phase == "Pursue")
+                {
+                    if (!pursued) firstHeading = boss.transform.up;
+                    pursued = true;
+                    pursuit += Time.deltaTime;
+                    lastHeading = boss.transform.up;
+                    target.position = new Vector3(Mathf.Min(19f, pursuit * 4.7f), 1.02f, Mathf.Min(6f, pursuit * 3f));
+                    Physics.SyncTransforms();
+                }
+                if (phase == "Dive")
+                {
+                    dived = true;
+                    lastVisibleTop = rig.GetHighestBodyPoint();
+                    sawExposedTail |= boss.transform.position.y < -2f && lastVisibleTop > .05f;
+                }
+            }
+        }
+
+        Assert.That(warned && emerged && pursued && dived && returned, Is.True);
+        Assert.That(pursuit, Is.EqualTo(4f).Within(.06f));
+        Assert.That(Vector3.Angle(firstHeading, lastHeading), Is.GreaterThan(10f));
+        Assert.That(sawExposedTail, Is.True);
+        Assert.That(Read<int>(behavior, "_jumpsRemaining"), Is.InRange(1, 3));
+        Assert.That(behavior.TestChaseStatus, Does.StartWith("Burrow"));
+    }
+
+    private IEnumerator RunChaseSelection()
+    {
+        Transform target = CreateScene();
+        PlayerMovement movement = MakeChasePlayer(target, new Vector3(0f, 1.02f, 0f));
+        GameObject boss = Spawn(target);
+        GigaWormBehavior behavior = boss.GetComponent<GigaWormBehavior>();
+        EnemyHealth health = boss.GetComponent<EnemyHealth>();
+        yield return null;
+        Assert.That(movement.TryGetGroundSupport(out _), Is.True);
+        typeof(GigaWormBehavior).GetMethod("TickHuntUnderground", PrivateInstance).Invoke(behavior, null);
+        Assert.That(Read<int>(behavior, "_jumpsRemaining"), Is.EqualTo(-1));
+        int half = health.MaxHealth - health.MaxHealth / 2;
+        var request = new DamageRequest(half, half, DamageChannel.Status);
+        health.ApplyHitZoneDamage(in request, 1f);
+        yield return null;
+        Assert.That(health.CurrentHealth, Is.EqualTo(health.MaxHealth / 2));
+        var run = new GameObject("Stalker progression test").AddComponent<GameManager>();
+        var tier = typeof(GameManager).GetProperty(nameof(GameManager.RunTier));
+        tier.SetValue(run, new VictoryTier(2));
+        yield return null;
+        Assert.That(Read<int>(behavior, "_jumpsRemaining"), Is.EqualTo(-1), "Two escapes must not unlock chase.");
+        tier.SetValue(run, new VictoryTier(3));
+        yield return null;
+        Assert.That(Read<int>(behavior, "_jumpsRemaining"), Is.InRange(1, 3));
+        typeof(GigaWormBehavior).GetField("_jumpsRemaining", PrivateInstance).SetValue(behavior, 1);
+        typeof(GigaWormBehavior).GetField("_huntTimer", PrivateInstance).SetValue(behavior, 3f);
+
+        bool jumped = false, sawWaiting = false;
+        for (int i = 0; i < 1500; i++)
+        {
+            yield return null;
+            if (boss == null) Assert.Fail("Stalker unexpectedly died.");
+            string mode = Read<object>(behavior, "_attackState").ToString();
+            if (mode == "Jump")
+            {
+                jumped = true;
+                Assert.That(Read<int>(behavior, "_jumpsRemaining"), Is.EqualTo(1));
+            }
+            if (jumped && mode == "Burrow")
+            {
+                Assert.That(Read<int>(behavior, "_jumpsRemaining"), Is.Zero);
+                if (!sawWaiting)
+                {
+                    target.position += Vector3.up * 12f;
+                    Physics.SyncTransforms();
+                    for (int wait = 0; wait < 210; wait++) yield return null;
+                    Assert.That(Read<object>(behavior, "_attackState").ToString(), Is.EqualTo("Burrow"));
+                    Assert.That(Read<int>(behavior, "_jumpsRemaining"), Is.Zero);
+                    target.position = new Vector3(0f, 1.02f, 0f);
+                    Physics.SyncTransforms();
+                    sawWaiting = true;
+                }
+            }
+            if (mode == "Chase") break;
+        }
+        Assert.That(jumped && sawWaiting, Is.True);
+        Assert.That(Read<object>(behavior, "_attackState").ToString(), Is.EqualTo("Chase"));
+    }
+
+
     private IEnumerator RunOverheatSpawn(bool secondBoss = false)
     {
         Transform target = CreateScene();

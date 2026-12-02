@@ -27,22 +27,13 @@ public class EnemyOutgoingDamageScale : MonoBehaviour
         return Mathf.Max(1, Mathf.RoundToInt(baseDamage * _multiplier));
     }
 
-    public static int ScaleFrom(Component source, int baseDamage)
+    public static float ResolveMultiplier(Component source)
     {
-        if (baseDamage <= 0)
-            return 0;
-
-        if (source != null)
-        {
-            EnemyOutgoingDamageScale scale = source.GetComponentInParent<EnemyOutgoingDamageScale>();
-            if (scale != null)
-                return scale.Scale(baseDamage);
-        }
-
-        DifficultyManager difficulty = DifficultyManager.Instance;
-        if (difficulty != null)
-            return Mathf.Max(1, Mathf.RoundToInt(baseDamage * difficulty.GetEnemyDamageMultiplier()));
-
-        return baseDamage;
+        var scale = source != null ? source.GetComponentInParent<EnemyOutgoingDamageScale>() : null;
+        if (scale != null) return scale.Multiplier;
+        return DifficultyManager.Instance != null ? DifficultyManager.Instance.GetEnemyDamageMultiplier() : VictoryTier.Current.Damage;
     }
+
+    public static int ScaleFrom(Component source, int baseDamage) =>
+        baseDamage <= 0 ? 0 : Mathf.Max(1, Mathf.RoundToInt(baseDamage * ResolveMultiplier(source)));
 }

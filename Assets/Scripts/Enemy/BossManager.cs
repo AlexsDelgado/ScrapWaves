@@ -383,6 +383,7 @@ public class BossManager : MonoBehaviour
                 break;
             }
 
+            DifficultyManager.Instance?.ApplySpawnModifiers(go);
             if (!playedSpawn)
             {
                 AudioManager.TryPlayBossSpawn();
@@ -423,6 +424,38 @@ public class BossManager : MonoBehaviour
             Debug.Log($"Boss spawn x{_activeBosses.Count} (ciclo Overheat #{_overheatCycleIndex})", this);
 
     }
+
+    public EnemyHealth SpawnEndlessBoss(bool stalker, PlayerPlatformState playerState, Vector3 origin, float scale)
+    {
+        if (!_exitPhaseActive || playerState == null || !playerState.IsRunActive) return null;
+        GameObject prefab = IsStalkerPrefab(_bossPrefab) == stalker ? _bossPrefab : _secondBossPrefab;
+        if (prefab == null || IsStalkerPrefab(prefab) != stalker) return null;
+        Vector3 first = origin + Vector3.right * (stalker ? -6f : 6f);
+        GameObject boss = Instantiate(prefab, first, Quaternion.identity);
+        if (!boss.TryGetComponent(out CharacterController controller) || !boss.TryGetComponent(out EnemyHealth health)
+            || !TryPlaceBoss(playerState, boss.transform, controller, origin, first))
+        {
+            boss.SetActive(false);
+            Destroy(boss);
+            return null;
+        }
+        if (!boss.activeSelf) boss.SetActive(true);
+        DifficultyManager.Instance?.ApplySpawnModifiers(boss, scale);
+        EnemyVerticalEngagement engagement = EnemyVerticalEngagement.EnsureOn(boss);
+        if (engagement == null) engagement = boss.GetComponent<EnemyVerticalEngagement>();
+        if (engagement != null)
+        {
+            engagement.ResetEngagement();
+            engagement.SetExempt(true);
+        }
+        EnemySpawnPopulationMember.RecordSpawn(boss, EnemySpawnSource.Objective);
+        // Endless bosses are not battery/Overheat objectives.
+        health.OnDied += () => OnBossDefeated?.Invoke();
+        AudioManager.TryPlayBossSpawn();
+        return health;
+    }
+
+    private static bool IsStalkerPrefab(GameObject prefab) => prefab != null && prefab.GetComponent<GigaWormBehavior>() != null;
 
     private bool IsSpawnBatchCurrent(PlayerPlatformState state, int version) =>
         version == _batchVersion && isActiveAndEnabled && !_exitPhaseActive &&

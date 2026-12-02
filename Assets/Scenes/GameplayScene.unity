@@ -135329,6 +135329,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8810040012}
   - component: {fileID: 8810040013}
+  - component: {fileID: 8810040014}
   m_Layer: 0
   m_Name: LevelExitPressure
   m_TagString: Untagged
@@ -135372,6 +135373,24 @@ MonoBehaviour:
   - 2
   - 3
   - 4
+--- !u!114 &8810040014
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8810040011}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90fbc786a0c97dc4588c57ec5b3df6c7, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::DoorEndgame
+  _arenaCenter: {x: 0, y: 0, z: 0}
+  _burstRadius: 18
+  _incinerationInterval: 3
+  _incinerationGrowth: 1.45
+  _initialIncinerationDamage: 3
+  _fissureBlastSound: {fileID: 0}
 --- !u!1001 &8930610363562363115
 PrefabInstance:
   m_ObjectHideFlags: 0

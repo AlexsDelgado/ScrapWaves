@@ -460,7 +460,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
                     StatType = type,
                     DisplayName = Pretty(type),
                     Category = "STAT",
-                    Description = $"Permanent base multiplier for {Pretty(type)}. +5% per level.",
+                    Description = $"Permanent +5% per level to the final in-run {Pretty(type)} value.",
                     Level = level,
                     MaxLevel = max,
                     NextCost = nextCost,

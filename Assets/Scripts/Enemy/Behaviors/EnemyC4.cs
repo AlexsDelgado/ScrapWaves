@@ -45,6 +45,8 @@ public class EnemyC4 : MonoBehaviour
     }
 
     /// <summary>Opcional: daño ya escalado por dificultad del enemigo que la soltó.</summary>
+    public void ConfigureSourceScale(float multiplier) => ConfigureDamage(Mathf.RoundToInt(_damage * multiplier));
+
     public void ConfigureDamage(int damage)
     {
         _runtimeDamage = Mathf.Max(1, damage);

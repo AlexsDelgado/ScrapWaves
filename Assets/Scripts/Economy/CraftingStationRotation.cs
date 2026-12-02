@@ -93,6 +93,7 @@ public static class CraftingStationRotation
     {
         Scene scene = station.gameObject.scene;
         if (!Pools.TryGetValue(scene.handle, out ScenePool pool) || pool.Active != station) return false;
+        if (GameManager.Instance != null && !VictoryTier.Current.CanRotateBenches) return false;
         double roll = pool.Random.NextDouble();
         if (roll >= station.CurrentBreakChancePercent / 100d)
         {

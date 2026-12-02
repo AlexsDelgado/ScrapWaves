@@ -186,7 +186,7 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
             if (_dashDir.sqrMagnitude < 0.0001f)
                 _dashDir = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
             if (_dashDir.sqrMagnitude < 0.0001f) _dashDir = Vector3.forward;
-            _committedDashSpeed = Mathf.Max(0f, _dashSpeed * DebugSpeedTool.EnemyScale);
+            _committedDashSpeed = Mathf.Max(0f, _dashSpeed * DebugSpeedTool.EnemyScale * SpawnMovementScale);
             ShowChargeLane(0f);
         }
     }
