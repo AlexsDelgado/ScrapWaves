@@ -34,6 +34,12 @@ public class EnemyC4 : MonoBehaviour
     private int _runtimeDamage;
     private bool _damageConfigured;
 
+    private void Awake()
+    {
+        if (EnemyProjectileArt.TryAttachBomb(transform) && TryGetComponent(out MeshRenderer fallback))
+            fallback.enabled = false;
+    }
+
     private void OnEnable()
     {
         _exploded = false;

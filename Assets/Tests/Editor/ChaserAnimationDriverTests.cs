@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -79,6 +80,33 @@ public sealed class ChaserAnimationDriverTests
         Assert.That(renderer.enabled, Is.False);
         Assert.That(rig.Root.transform.position.x, Is.EqualTo(origin.x));
         Assert.That(rig.Root.transform.position.z, Is.EqualTo(origin.z + expectedDistance).Within(.002f));
+    }
+
+    [Test]
+    public void ElitePrefab_ProjectsChargeLaneBelowItsSpawnSeatedPivot()
+    {
+        Vector3 surface = new(530f, 65f, 470f);
+        Ground(surface + new Vector3(0f, -.25f, 5f), new Vector3(14f, .5f, 30f));
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Chaser_Elite.prefab");
+        Assert.That(prefab, Is.Not.Null);
+        var elite = Track(Object.Instantiate(prefab, surface, Quaternion.identity));
+        SpawnGroundUtility.SeatAboveSurface(elite.transform, surface, .02f);
+        Physics.SyncTransforms();
+        Assert.That(elite.transform.position.y - surface.y, Is.GreaterThan(2.5f),
+            "The prefab must reproduce the old pivot-based ground probe miss.");
+
+        var charger = elite.GetComponent<ChargerEnemyBehavior>();
+        GiveChargerTarget(charger, surface + Vector3.forward * 3f);
+        Invoke(charger, "TickChase");
+
+        var lane = elite.GetComponentInChildren<ChargerChargeLaneVfx>(true);
+        Assert.That(lane, Is.Not.Null);
+        Assert.That(lane.GetComponent<MeshRenderer>().enabled, Is.True);
+        var mesh = lane.GetComponent<MeshFilter>().sharedMesh;
+        Assert.That(mesh.triangles.Length, Is.GreaterThan(0));
+        foreach (int index in mesh.triangles)
+            Assert.That(lane.transform.TransformPoint(mesh.vertices[index]).y,
+                Is.EqualTo(surface.y + .025f).Within(.001f));
     }
 
     [Test]

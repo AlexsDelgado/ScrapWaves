@@ -299,7 +299,7 @@ public static class HudArtApplier
         int[] nameRect = RectOf(piece, "WeaponName");
         RectTransform nameRt = Place(panel, "WeaponName", nameRect);
         nameRt.offsetMin += new Vector2(8f, 0f);
-        AddText(nameRt, 15f, TextAlignmentOptions.MidlineLeft, Color.white, FontStyles.Bold, "Sin arma");
+        AddText(nameRt, 15f, TextAlignmentOptions.MidlineLeft, Color.white, FontStyles.Bold, "No weapon");
         RectTransform levelRt = Place(panel, "WeaponLevel", nameRect);
         levelRt.offsetMax -= new Vector2(8f, 0f);
         AddText(levelRt, 13f, TextAlignmentOptions.MidlineRight, Mustard, FontStyles.Bold);

@@ -95,7 +95,7 @@ public class GameManager : MonoBehaviour
         if (_state != GameState.Playing)
             return;
 
-        EnterEndState(GameState.Victory, "¡VICTORIA!");
+        EnterEndState(GameState.Victory, "VICTORY!");
     }
 
     private void EnterEndState(GameState endState, string message)

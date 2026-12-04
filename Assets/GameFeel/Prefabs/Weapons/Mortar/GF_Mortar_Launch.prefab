@@ -4997,7 +4997,7 @@ MonoBehaviour:
   _animatedRoots:
   - {fileID: 7064742124919877954}
   _lifetime: 0.62
-  _baseEmission: 3.5
+  _baseEmission: 2.45
   _rotationDegreesPerSecond: 0
   _scaleOverLife:
     serializedVersion: 2

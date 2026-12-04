@@ -200,7 +200,7 @@ public sealed class ManualWeaponAbilityRefreshTests
         manager.GetCurrentManualWeapon().AbilityCooldownTimer = 12f;
         Call(hud, "RefreshWeaponPanel");
         Assert.That(fill.fillAmount, Is.LessThan(1f));
-        Assert.That(status.text, Does.StartWith("Enfriando [Q]"));
+        Assert.That(status.text, Does.StartWith("Cooling down [Q]"));
 
         foreach (IWeaponBehaviour behaviour in manager.GetEquippedWeapons())
             behaviour.Runtime.AbilityCooldownTimer = 12f;
@@ -210,14 +210,14 @@ public sealed class ManualWeaponAbilityRefreshTests
         Call(manager, "UpdateManualCycle", manager.GetManualCycleCooldownDuration());
         Call(hud, "RefreshWeaponPanel");
         Assert.That(fill.fillAmount, Is.EqualTo(1f));
-        Assert.That(status.text, Is.EqualTo("Lista [Q]"));
+        Assert.That(status.text, Is.EqualTo("Ready [Q]"));
 
         WeaponInstance ready = manager.GetCurrentManualWeapon();
         ready.CurrentAmmo = 0f;
         Call(hud, "RefreshWeaponPanel");
         Assert.That(fill.fillAmount, Is.EqualTo(1f));
         Assert.That(manager.CanUseAbility(), Is.False);
-        Assert.That(status.text, Is.EqualTo("Sin munición [Q]"));
+        Assert.That(status.text, Is.EqualTo("No ammo [Q]"));
         ready.CurrentAmmo = 1f;
         Assert.That(manager.CanUseAbility(), Is.True, "Existing partial-ammo casting must still be allowed.");
         ready.State = WeaponState.Automatic;

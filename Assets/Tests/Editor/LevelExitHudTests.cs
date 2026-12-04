@@ -89,7 +89,7 @@ public sealed class LevelExitHudTests
         Call(_door, "TickCharge", 10f);
         Assert.That(_text.text, Is.EqualTo("Abriendo: 50% - salta y atravesala"));
         Call(_door, "TickCharge", 10f);
-        Assert.That(_text.text, Is.EqualTo("Salida abierta - atravesala para escapar"));
+        Assert.That(_text.text, Is.EqualTo("Exit open - go through to escape"));
 
         // This test only renders the completed state; it never submits a run or saves a profile.
         Set(_door, "_state", ExitDoorState.Used);
@@ -112,7 +112,7 @@ public sealed class LevelExitHudTests
         Set(tutorial, "_active", false);
         Call(_hud, "Refresh");
         Assert.That(_panel.activeSelf, Is.True);
-        Assert.That(_text.text, Is.EqualTo("Salida abierta - atravesala para escapar"));
+        Assert.That(_text.text, Is.EqualTo("Exit open - go through to escape"));
     }
 
     [Test]

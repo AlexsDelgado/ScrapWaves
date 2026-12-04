@@ -20,6 +20,17 @@ public class PlayerHealth : MonoBehaviour
     private float _lastDamageTime;
     private float _regenerationRemainder;
     private bool _isDead;
+#if UNITY_EDITOR
+    private bool _debugDamageImmune;
+
+    public void SetDebugDamageImmunity(bool enabled)
+    {
+        _debugDamageImmune = enabled;
+        if (enabled)
+            ClearBurn();
+    }
+#endif
+
     private readonly List<Collider> _playerCollisionColliders = new();
     private readonly List<Collider> _enemyCollisionColliders = new();
     private readonly List<IgnoredEnemyCollisionPair> _ignoredEnemyCollisionPairs = new();
@@ -249,6 +260,9 @@ public class PlayerHealth : MonoBehaviour
     /// </summary>
     public void ApplyBurn(float seconds, int dps)
     {
+#if UNITY_EDITOR
+        if (_debugDamageImmune) return;
+#endif
         if (EntranceCinematic.StartupHeld) return;
         if (IsBurnProtected) return;
         if (seconds <= 0f || dps <= 0 || _isDead || _currentHealth <= 0)
@@ -262,6 +276,9 @@ public class PlayerHealth : MonoBehaviour
 
     private void ApplyBurnTick(int amount)
     {
+#if UNITY_EDITOR
+        if (_debugDamageImmune) return;
+#endif
         if (IsBurnProtected) return;
         if (amount <= 0 || _currentHealth <= 0 || _isDead)
             return;
@@ -331,6 +348,9 @@ public class PlayerHealth : MonoBehaviour
 
     private int TakeDamageInternal(int amount, bool bypassInvulnerability, bool bypassDefense = false)
     {
+#if UNITY_EDITOR
+        if (_debugDamageImmune) return 0;
+#endif
         if (EntranceCinematic.StartupHeld) return 0;
         if (amount <= 0 || _currentHealth <= 0 || _isDead)
             return 0;

@@ -560,6 +560,11 @@ public sealed class RunMenuUiTests
     public void Crafting_EscapeClosesWithoutPausingUntilTheNextPress()
     {
         CraftingHarness harness = CreateCraftingHarness(1);
+        var cameraOwner = Track(new GameObject("Crafting camera fixture"));
+        cameraOwner.SetActive(false);
+        var camera = cameraOwner.AddComponent<ThirdPersonCamera>();
+        SetField(camera, "_lockCursorOnPlay", true);
+        SetField(harness.Controller, "_resolvedCamera", camera);
         Time.timeScale = 0.75f;
         IEnumerator presentation = harness.Controller.PresentCoroutine(harness.Service, harness.Inventory, () => { });
         Assert.That(presentation.MoveNext(), Is.True);
@@ -593,6 +598,7 @@ public sealed class RunMenuUiTests
             Assert.That(presentation.MoveNext(), Is.False);
             Assert.That(GameplayPause.LockCount, Is.Zero);
             Assert.That(Time.timeScale, Is.EqualTo(0.75f));
+            Assert.That(typeof(ThirdPersonCamera).GetField("_lookBlockedByUi", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(camera), Is.False);
 
             Tick(new KeyboardState(), false);
             Assert.That(pauseRoot.activeSelf, Is.False);

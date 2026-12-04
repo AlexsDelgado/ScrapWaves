@@ -21,6 +21,7 @@ public sealed class ChargerChargeLaneVfx : MonoBehaviour
     private MeshRenderer _renderer;
     private MaterialPropertyBlock _properties;
     private Transform _owner;
+    private BoxCollider _bodyCollider;
     private Vector3 _lastOrigin, _lastHeading;
     private float _lastDistance, _lastRadius;
     private bool _built;
@@ -31,6 +32,7 @@ public sealed class ChargerChargeLaneVfx : MonoBehaviour
         child.transform.SetParent(owner, false);
         var lane = child.AddComponent<ChargerChargeLaneVfx>();
         lane._owner = owner;
+        lane._bodyCollider = owner.GetComponent<BoxCollider>();
         var filter = child.AddComponent<MeshFilter>();
         lane._mesh = new Mesh { name = "Chaser charge lane (runtime)" };
         lane._mesh.MarkDynamic();
@@ -92,7 +94,13 @@ public sealed class ChargerChargeLaneVfx : MonoBehaviour
         float length = distance + 2f * radius;
         int segments = Mathf.Clamp(Mathf.CeilToInt(length / 0.55f), 1, MaxSegments);
         Vector3 side = Vector3.Cross(Vector3.up, heading);
-        if (!TryGround(origin, origin.y, 2.5f, out Vector3 startGround))
+        // Scaled elites are seated on their solid collider, which puts their pivot
+        // higher than the old fixed probe could reach. Start near the actual feet
+        // without extending the warning onto a separate floor below the enemy.
+        float footY = _bodyCollider != null && _bodyCollider.enabled && !_bodyCollider.isTrigger
+            ? Mathf.Min(origin.y, _bodyCollider.bounds.min.y)
+            : origin.y;
+        if (!TryGround(origin, footY, MaxGroundStep, out Vector3 startGround))
         {
             _mesh.Clear();
             return;

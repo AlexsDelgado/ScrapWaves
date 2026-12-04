@@ -43,7 +43,7 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 1, g: 0.42, b: 0.04, a: 1}
-  m_Intensity: 1.4
+  m_Intensity: 0.77
   m_Range: 2.2
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -10217,4 +10217,4 @@ MonoBehaviour:
     m_PostInfinity: 2
     m_RotationOrder: 4
   _rotationDegreesPerSecond: 220
-  _baseEmission: 2.3
+  _baseEmission: 1.61

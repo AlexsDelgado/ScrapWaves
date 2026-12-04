@@ -105,7 +105,7 @@ MonoBehaviour:
   _lightPulse: {fileID: 0}
   _lifetime: 0.7
   _size: 1
-  _baseEmission: 3
+  _baseEmission: 2.1
   _rotationDegreesPerSecond: 90
   _scaleFromExplosionRadius: 0
   _explosionRadiusMultiplier: 0

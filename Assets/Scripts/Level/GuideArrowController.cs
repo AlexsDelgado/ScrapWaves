@@ -13,6 +13,7 @@ public class GuideArrowController : MonoBehaviour
     [SerializeField] private CraftingStation _craftingStation;
     [SerializeField] private ExitDoor _exitDoor;
     [SerializeField] private LevelExitObjective _exitObjective;
+    [SerializeField] private OverheatManager _overheatManager;
 
     [SerializeField, Min(0f), Tooltip("Segundos de partida antes de mostrar la flecha hacia la crafting station.")]
     private float _craftingStationDelaySeconds = 20f;
@@ -70,6 +71,7 @@ public class GuideArrowController : MonoBehaviour
     {
         if (_guideArrow == null)
             _guideArrow = GetComponent<GuideArrow>() ?? FindAnyObjectByType<GuideArrow>();
+        if (_overheatManager == null) _overheatManager = FindAnyObjectByType<OverheatManager>();
         CraftingStation station = CraftingStationRotation.GetActiveStation(gameObject.scene);
         if (_craftingStation != station)
         {
@@ -130,7 +132,8 @@ public class GuideArrowController : MonoBehaviour
         }
     }
 
-    private bool CanGuideCrafting() => _craftingStation != null && _craftingStation.IsAvailable
+    private bool CanGuideCrafting() => (_overheatManager == null || !_overheatManager.IsOverheating)
+        && _craftingStation != null && _craftingStation.IsAvailable
         && TutorialDirector.AllowsStation(_craftingStation)
         && _crafting != null && _crafting.HasAnyAvailableCraftingAction();
 

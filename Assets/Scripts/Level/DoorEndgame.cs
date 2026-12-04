@@ -12,12 +12,15 @@ public sealed class DoorEndgame : MonoBehaviour
     [SerializeField, Min(1f)] private float _incinerationGrowth = 1.45f;
     [SerializeField, Min(1)] private int _initialIncinerationDamage = 3;
     [SerializeField] private AudioClip _fissureBlastSound;
+    [SerializeField, Tooltip("Rift visual and damage footprint: width and length in world meters.")]
+    private Vector2 _riftVisualSize = new(27.6f, 69f);
+    [SerializeField] private float _riftVisualYaw = 35f;
 
     private ExitDoor _door;
     private BossManager _bosses;
     private OrbitalSpawner _hordes;
     private Transform _fissure;
-    private Material _fissureMaterial;
+    private EndlessRiftVisual _riftSurface;
     private ParticleSystem _incinerationFire;
     private EnemyHealth _stalker;
     private EnemyHealth _destroyer;
@@ -48,7 +51,6 @@ public sealed class DoorEndgame : MonoBehaviour
     {
         if (_door != null) _door.OnDoorReady -= Begin;
         if (_incinerationFire != null) Destroy(_incinerationFire.gameObject);
-        if (_fissureMaterial != null) Destroy(_fissureMaterial);
     }
 
     private void Begin()
@@ -123,9 +125,8 @@ public sealed class DoorEndgame : MonoBehaviour
                 _nextStalker = !_nextStalker;
         }
 
-        Vector3 feet = platform.FeetPosition - _fissure.position;
-        if (_elapsed >= _fissureCooldown && Mathf.Abs(feet.y) < 1.25f &&
-            Mathf.Abs(feet.x) <= 1.25f && Mathf.Abs(feet.z) <= 4.6f &&
+        if (_elapsed >= _fissureCooldown && _riftSurface != null &&
+            _riftSurface.ContainsFeet(platform.FeetPosition) &&
             player.TryGetComponent(out PlayerMovement jump))
         {
             _fissureCooldown = _elapsed + 2f;
@@ -161,29 +162,6 @@ public sealed class DoorEndgame : MonoBehaviour
             out RaycastHit ground, 400f, terrain, QueryTriggerInteraction.Ignore))
             origin.y = ground.point.y;
         _fissure.position = origin;
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-        if (shader == null) return;
-        _fissureMaterial = new Material(shader);
-        if (_fissureMaterial.HasProperty("_BaseColor")) _fissureMaterial.SetColor("_BaseColor", new Color(1f, .27f, .03f));
-        var edge = _fissure.gameObject.AddComponent<LineRenderer>();
-        edge.useWorldSpace = false;
-        edge.sharedMaterial = _fissureMaterial;
-        edge.startColor = new Color(1f, .24f, .025f);
-        edge.endColor = new Color(1f, .51f, .06f);
-        edge.startWidth = .88f;
-        edge.endWidth = .24f;
-        edge.alignment = LineAlignment.TransformZ;
-        _fissure.rotation = Quaternion.Euler(90, 0, 0);
-        edge.positionCount = 6;
-        edge.SetPositions(new[] { new Vector3(-.35f, -5, -.09f), new Vector3(.4f, -3, -.09f),
-            new Vector3(-.35f, -1.3f, -.09f), new Vector3(.68f, .5f, -.09f),
-            new Vector3(-.27f, 2.7f, -.09f), new Vector3(.48f, 5, -.09f) });
-        var glow = new GameObject("Fissure glow").AddComponent<Light>();
-        glow.type = LightType.Point;
-        glow.color = new Color(1f, .22f, .03f);
-        glow.range = 12f;
-        glow.intensity = 4f;
-        glow.transform.SetParent(_fissure);
-        glow.transform.position = origin + Vector3.up * 1.1f;
+        _riftSurface = EndlessRiftVisual.Create(_fissure, terrain, _riftVisualSize, _riftVisualYaw);
     }
 }

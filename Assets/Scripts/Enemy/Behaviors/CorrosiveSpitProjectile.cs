@@ -41,7 +41,10 @@ public class CorrosiveSpitProjectile : MonoBehaviour
         rb.useGravity = false;
 
         Renderer renderer = go.GetComponent<Renderer>();
-        if (renderer != null)
+        bool hasAuthoredArt = EnemyProjectileArt.TryAttachSpit(go.transform);
+        if (renderer != null && hasAuthoredArt)
+            renderer.enabled = false;
+        else if (renderer != null)
         {
             renderer.sharedMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"))
             {

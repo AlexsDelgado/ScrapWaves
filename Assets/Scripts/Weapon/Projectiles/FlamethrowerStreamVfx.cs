@@ -80,6 +80,7 @@ public sealed class FlamethrowerStreamVfx : MonoBehaviour
     [SerializeField] private ParticleSystem _embers;
     [SerializeField] private ParticleSystem _smoke;
     [SerializeField] private Renderer _nozzleGlow;
+    [SerializeField, Range(0f, 1f)] private float _nozzleLightScale = 0.55f;
     [SerializeField] private Light _nozzleLight;
     [SerializeField, Min(0f)] private float _emberRate = 26f;
     [SerializeField, Min(0f)] private float _smokeRate = 13f;
@@ -865,7 +866,7 @@ public sealed class FlamethrowerStreamVfx : MonoBehaviour
         if (_nozzleLight != null)
         {
             _nozzleLight.color = _coreColor;
-            _nozzleLight.intensity = alpha * Mathf.Lerp(0.7f, 1.45f, _heat);
+            _nozzleLight.intensity = _nozzleLightScale * alpha * Mathf.Lerp(0.7f, 1.45f, _heat);
         }
     }
 

@@ -168,7 +168,7 @@ MonoBehaviour:
     m_PostInfinity: 2
     m_RotationOrder: 4
   _rotationDegreesPerSecond: 125
-  _baseEmission: 4.2
+  _baseEmission: 2.94
   _scaleFromExplosionRadius: 1
   _explosionRadiusMultiplier: 1
   _forwardMiniExplosionRoot: {fileID: 5933742228686210041}
@@ -5481,7 +5481,7 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 1, g: 0.22, b: 0.02, a: 1}
-  m_Intensity: 7
+  m_Intensity: 3.85
   m_Range: 9
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208

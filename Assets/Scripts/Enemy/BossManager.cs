@@ -71,6 +71,9 @@ public class BossManager : MonoBehaviour
     private readonly List<EnemyHealth> _activeBosses = new List<EnemyHealth>(4);
     private readonly Dictionary<EnemyHealth, Action> _onBossDiedHandlers = new Dictionary<EnemyHealth, Action>();
 
+    private readonly List<EnemyHealth> _endlessBosses = new(2);
+    private readonly Dictionary<EnemyHealth, Action> _onEndlessBossDiedHandlers = new();
+
     private int _overheatCycleIndex;
     private bool _exitPhaseActive;
     private bool _spawnPending;
@@ -89,6 +92,10 @@ public class BossManager : MonoBehaviour
 
     /// <summary>Living bosses in the current Overheat phase.</summary>
     public IReadOnlyList<EnemyHealth> ActiveBosses => _activeBosses;
+
+    // Separate from normal objective bosses: never count these towards the exit battery or Overheat.
+    public IReadOnlyList<EnemyHealth> EndlessBosses => _endlessBosses;
+    public event Action OnEndlessBossesChanged;
 
     public bool HasActiveBosses => _activeBosses.Count > 0;
     public bool IsWaitingForBase => _spawnPending;
@@ -162,6 +169,7 @@ public class BossManager : MonoBehaviour
 
         bool hadObjective = _spawnPending || _spawning || HasActiveBosses;
         DespawnAllBossesImmediate();
+        DespawnEndlessBosses();
         if (hadObjective && !_exitPhaseActive && (GameManager.Instance == null || GameManager.Instance.IsPlaying))
             EndOverheatIfNoObjective();
     }
@@ -450,9 +458,41 @@ public class BossManager : MonoBehaviour
         }
         EnemySpawnPopulationMember.RecordSpawn(boss, EnemySpawnSource.Objective);
         // Endless bosses are not battery/Overheat objectives.
-        health.OnDied += () => OnBossDefeated?.Invoke();
+        RegisterEndlessBoss(health);
         AudioManager.TryPlayBossSpawn();
         return health;
+    }
+
+    private void RegisterEndlessBoss(EnemyHealth health)
+    {
+        Action handler = null;
+        handler = () =>
+        {
+            health.OnDied -= handler;
+            _onEndlessBossDiedHandlers.Remove(health);
+            _endlessBosses.Remove(health);
+            OnEndlessBossesChanged?.Invoke();
+            OnBossDefeated?.Invoke();
+        };
+        _onEndlessBossDiedHandlers.Add(health, handler);
+        health.OnDied += handler;
+        _endlessBosses.Add(health);
+        OnEndlessBossesChanged?.Invoke();
+    }
+
+    private void DespawnEndlessBosses()
+    {
+        foreach (var pair in _onEndlessBossDiedHandlers)
+        {
+            if (pair.Key == null) continue;
+            pair.Key.OnDied -= pair.Value;
+            if (Application.isPlaying) Destroy(pair.Key.gameObject);
+            else DestroyImmediate(pair.Key.gameObject);
+        }
+        _onEndlessBossDiedHandlers.Clear();
+        if (_endlessBosses.Count == 0) return;
+        _endlessBosses.Clear();
+        OnEndlessBossesChanged?.Invoke();
     }
 
     private static bool IsStalkerPrefab(GameObject prefab) => prefab != null && prefab.GetComponent<GigaWormBehavior>() != null;

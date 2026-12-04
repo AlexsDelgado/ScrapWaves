@@ -286,16 +286,16 @@ public class PauseMenuUI : MonoBehaviour
             return;
         }
 
-        if (!CanPause())
+        ResolveRefs();
+        if (_craftingUi != null && _craftingUi.IsVisible &&
+            !(_levelUpChoiceUi != null && _levelUpChoiceUi.IsVisible))
         {
-            // Crafting takes this press instead of opening the pause menu.
-            if (_craftingUi != null && _craftingUi.IsVisible
-                && !(_levelUpChoiceUi != null && _levelUpChoiceUi.IsVisible))
-                _craftingUi.RequestClose();
+            // Let crafting restore the cursor without releasing the OS cursor on the same Escape press.
+            _craftingUi.RequestClose();
             return;
         }
 
-        ShowPause();
+        if (CanPause()) ShowPause();
     }
 
     private void ResolveRefs()
@@ -328,9 +328,7 @@ public class PauseMenuUI : MonoBehaviour
     private bool CanPause()
     {
         // Player-owned UI components may be spawned after this menu's Awake.
-        // Resolve again on Escape so a modal can never be bypassed by scene order.
         ResolveRefs();
-
         bool modalUiVisible = (_levelUpChoiceUi != null && _levelUpChoiceUi.IsVisible)
             || (_craftingUi != null && _craftingUi.IsVisible);
         if (modalUiVisible)
@@ -341,9 +339,7 @@ public class PauseMenuUI : MonoBehaviour
             return false;
         }
 
-        if (GameManager.Instance != null && !GameManager.Instance.IsPlaying)
-            return false;
-        return true;
+        return GameManager.Instance == null || GameManager.Instance.IsPlaying;
     }
 
     private void ShowPause()

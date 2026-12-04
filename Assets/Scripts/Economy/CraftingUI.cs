@@ -176,17 +176,17 @@ public class CraftingUI : MonoBehaviour
         if (_view != null) _view.gameObject.SetActive(false);
         GameplayPause.SetHeld(ref _holdsUiPause, false);
         Time.timeScale = GameplayPause.IsUiPaused ? 0f : _previousTimeScale > 0f ? _previousTimeScale : 1f;
-        SetCameraBlocked(false);
+        SetCameraBlocked(GameplayPause.IsUiPaused, refreshCursor: true);
         Action closed = _onClosed;
         _onClosed = null;
         _station = null;
         _stationSessionBound = false;
         closed?.Invoke();
     }
-    private void SetCameraBlocked(bool blocked)
+    private void SetCameraBlocked(bool blocked, bool refreshCursor = false)
     {
         if (_resolvedCamera == null) _resolvedCamera = FindFirstObjectByType<ThirdPersonCamera>();
-        _resolvedCamera?.SetLookBlockedByUi(blocked);
+        _resolvedCamera?.SetLookBlockedByUi(blocked, refreshCursor);
     }
     private void OnInventoryChanged()
     {
