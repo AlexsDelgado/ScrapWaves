@@ -118423,6 +118423,8 @@ MonoBehaviour:
   _enemyHit: {fileID: 0}
   _enemyDeath: {fileID: 0}
   _levelUp: {fileID: 8300000, guid: 436781a4dfc38554d8573dafae2c04e7, type: 3}
+  _dashOverride: {fileID: 8300000, guid: 4433439def764c6ab8524d2f368ed78c, type: 3}
+  _abilityReady: {fileID: 8300000, guid: bfe355ed110b4d88aaee7a5e80a4e327, type: 3}
   _overheatStart: {fileID: 8300000, guid: 8903ae293dd106f468dd3f4a464518bc, type: 3}
   _overheatEnd: {fileID: 8300000, guid: 8903ae293dd106f468dd3f4a464518bc, type: 3}
   _playerHurt: {fileID: 8300000, guid: 515aeae675683fe4386479086cde493b, type: 3}

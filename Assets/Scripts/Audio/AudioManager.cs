@@ -47,7 +47,10 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip _enemyHit;
     [SerializeField] private AudioClip _enemyDeath;
     [SerializeField] private AudioClip _levelUp;
+    [SerializeField] private AudioClip _abilityReady;
+    [SerializeField] private AudioClip _dashOverride;
     [SerializeField] private AudioClip _overheatStart;
+    [SerializeField] private AudioClip _overheatStartOverride;
     [SerializeField] private AudioClip _overheatEnd;
     [SerializeField] private AudioClip _playerHurt;
     [SerializeField, Min(0f), Tooltip("Mínimo entre hurts. El daño puede llegar más seguido; el SFX no se apila.")]
@@ -377,6 +380,8 @@ public class AudioManager : MonoBehaviour
 
     public void PlayShoot() => PlaySfx(Resolve(Synth("shot"), Resolve(_library != null ? _library.PickShoot() : null, _shoot)));
 
+    public void PlayAbilityReady() => PlaySfx(_abilityReady);
+
     public void PlayEnemyHit() => PlaySfx(_enemyHit);
 
     public void PlayEnemyDeath()
@@ -398,7 +403,7 @@ public class AudioManager : MonoBehaviour
             PlaySfx(Resolve(Synth("levelup"), Resolve(_library != null ? _library.PickLevelUp() : null, _levelUp)));
     }
 
-    public void PlayOverheatStart() => PlaySfx(Resolve(Synth("overheat_start"), Resolve(_library != null ? _library.PickOverheatStart() : null, _overheatStart)));
+    public void PlayOverheatStart() => PlaySfx(Resolve(_overheatStartOverride, Resolve(Synth("overheat_start"), Resolve(_library != null ? _library.PickOverheatStart() : null, _overheatStart))));
 
     public void PlayOverheatEnd() => PlaySfx(Resolve(Synth("overheat_end"), Resolve(_library != null ? _library.PickOverheatEnd() : null, _overheatEnd)));
 
@@ -455,7 +460,7 @@ public class AudioManager : MonoBehaviour
 
     private AudioClip Synth(string key) => _synth != null ? _synth.Pick(key) : null;
 
-    public void PlayDash() => PlaySfx(Synth("dash"), DashGain);
+    public void PlayDash() => PlaySfx(_dashOverride != null ? _dashOverride : Synth("dash"), DashGain);
 
     public void PlaySlide()
     {
