@@ -51,8 +51,9 @@ public sealed class UnlockCardView : MonoBehaviour
             displayName,
             itemType,
             state,
-            requirement != null && requirement.ScrapPrice > 0 ? $"{requirement.ScrapPrice} SCRAP" : "NO SCRAP COST",
-            requirement?.RequiredAchievement != null
+            state == UnlockCardState.Owned ? "OWNED" :
+                requirement != null && requirement.ScrapPrice > 0 ? $"{requirement.ScrapPrice} SCRAP" : "NO SCRAP COST",
+            state != UnlockCardState.Owned && requirement?.RequiredAchievement != null
                 ? $"REQUIRES: {requirement.RequiredAchievement.DisplayName}"
                 : string.Empty,
             GetStateLabel(state),

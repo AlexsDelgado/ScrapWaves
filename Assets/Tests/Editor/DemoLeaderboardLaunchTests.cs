@@ -134,7 +134,8 @@ public sealed class DemoLeaderboardLaunchTests
     [UnityTest]
     public IEnumerator BothPlayButtons_OpenOnePromptAndCancelReturnsToTheInvokingButton()
     {
-        foreach (Button source in new[] { _controller.PlayButton, _controller.TutorialButton })
+        yield return OpenPlayWindow();
+        foreach (Button source in new[] { _controller.StartRunButton, _controller.TutorialButton })
         {
             Submit(source);
             Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.PlayerNameEntry));
@@ -160,7 +161,7 @@ public sealed class DemoLeaderboardLaunchTests
                 Submit(_cancel);
             yield return WaitForScreen();
 
-            Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.MainMenu));
+            Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.Play));
             Assert.That(_eventSystem.currentSelectedGameObject, Is.SameAs(source.gameObject));
             Assert.That(_input.text, Is.Empty);
             Assert.That(PendingName(), Is.Null);
@@ -174,7 +175,8 @@ public sealed class DemoLeaderboardLaunchTests
     [UnityTest]
     public IEnumerator ConfirmingName_QueuesOneNamedRouteDespiteDuplicateSubmitCallbacks()
     {
-        Submit(_controller.PlayButton);
+        yield return OpenPlayWindow();
+        Submit(_controller.StartRunButton);
         yield return WaitForScreen();
         _input.text = "  Ana   R  ";
         Submit(_start);
@@ -198,7 +200,8 @@ public sealed class DemoLeaderboardLaunchTests
     [UnityTest]
     public IEnumerator RememberedName_SurvivesPlaySessionRestartAndPlaySkipsPrompt()
     {
-        Submit(_controller.PlayButton);
+        yield return OpenPlayWindow();
+        Submit(_controller.StartRunButton);
         yield return WaitForScreen();
         _input.text = "Returning Ada";
         Submit(_start);
@@ -216,8 +219,9 @@ public sealed class DemoLeaderboardLaunchTests
         Button change = Read<Button>(_controller, "_changeNameButton");
         Assert.That(change.navigation.mode, Is.EqualTo(Navigation.Mode.Explicit));
         Assert.That(change.navigation.selectOnLeft, Is.SameAs(_controller.PlayButton));
-        Submit(_controller.PlayButton);
-        Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.MainMenu));
+        yield return OpenPlayWindow();
+        Submit(_controller.StartRunButton);
+        Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.Play));
         Assert.That(_nameEntry.gameObject.activeInHierarchy, Is.False);
         Assert.That(PendingName(), Is.EqualTo("Returning Ada"));
         AdvanceTransition(2f);
@@ -279,7 +283,7 @@ public sealed class DemoLeaderboardLaunchTests
     [UnityTest]
     public IEnumerator DisabledPlay_BypassesPromptAndDoesNotCreateANamedResult()
     {
-        yield return VerifyDisabledLaunch(_controller.PlayButton, false);
+        yield return VerifyDisabledLaunch(_controller.StartRunButton, false);
     }
 
     [UnityTest]
@@ -292,6 +296,7 @@ public sealed class DemoLeaderboardLaunchTests
     public IEnumerator FailedTutorialRoute_CanRetryAndCannotLeakReplayIntoANormalLaunch()
     {
         SetProperty(_transition, "Route", new Func<SceneDestination, bool>(_ => { _routes++; return false; }));
+        yield return OpenPlayWindow();
         Submit(_controller.TutorialButton);
         yield return WaitForScreen();
         _input.text = "Ada";
@@ -311,8 +316,8 @@ public sealed class DemoLeaderboardLaunchTests
 
         Submit(_cancel);
         yield return WaitForScreen();
-        Submit(_controller.PlayButton);
-        Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.MainMenu));
+        Submit(_controller.StartRunButton);
+        Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.Play));
         Assert.That(_nameEntry.gameObject.activeInHierarchy, Is.False);
         Assert.That(IsReplayArmed(), Is.False, "A failed tutorial attempt must not change the following normal Play route.");
         Assert.That(PendingName(), Is.EqualTo("Ada"), "The confirmed name remains remembered even when scene loading failed.");
@@ -323,8 +328,9 @@ public sealed class DemoLeaderboardLaunchTests
     {
         _settings.SetEnabled(false);
         Assert.That(Read<GameObject>(_boards, "_root").activeSelf, Is.False);
+        yield return OpenPlayWindow();
         Submit(source);
-        Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.MainMenu));
+        Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.Play));
         Assert.That(_nameEntry.gameObject.activeInHierarchy, Is.False);
         Assert.That(PendingName(), Is.Null);
         Assert.That(IsReplayArmed(), Is.EqualTo(tutorial));
@@ -335,6 +341,14 @@ public sealed class DemoLeaderboardLaunchTests
         DemoLeaderboardSession.SubmitResult(false);
         AssertNoLeaderboardWrites();
         yield return null;
+    }
+
+    private IEnumerator OpenPlayWindow()
+    {
+        Submit(_controller.PlayButton);
+        yield return WaitForScreen();
+        Assert.That(_stack.CurrentState, Is.EqualTo(TitleScreenLocalState.Play));
+        Assert.That(_eventSystem.currentSelectedGameObject, Is.SameAs(_controller.StartRunButton.gameObject));
     }
 
     private IEnumerator WaitForScreen()

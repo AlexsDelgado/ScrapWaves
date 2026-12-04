@@ -71,7 +71,7 @@ public class ObjectivesMenuUIPresenterTests
         Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Objectives));
         Assert.That(fixture.ObjectivesTabRoot.activeSelf, Is.True);
         Assert.That(fixture.UnlocksTabRoot.activeSelf, Is.False);
-        Assert.That(fixture.ScrapText.text, Is.EqualTo("SCRAP: 0"));
+        Assert.That(fixture.ScrapText.text, Is.EqualTo("0 SCRAP"));
         Assert.That(fixture.ObjectivesContent.childCount, Is.EqualTo(1));
 
         ObjectiveRowView row = fixture.ObjectivesContent.GetChild(0).GetComponent<ObjectiveRowView>();
@@ -85,9 +85,9 @@ public class ObjectivesMenuUIPresenterTests
         Assert.That(fixture.ObjectivesEmpty.activeSelf, Is.False);
         Assert.That(fixture.ObjectivesUnavailable.activeSelf, Is.False);
 
-        fixture.Presenter.ShowUnlocksTab();
+        fixture.Presenter.ShowItemsTab();
 
-        Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Unlocks));
+        Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Items));
         Assert.That(fixture.ObjectivesTabRoot.activeSelf, Is.False);
         Assert.That(fixture.UnlocksTabRoot.activeSelf, Is.True);
         Assert.That(fixture.UnlocksContent.childCount, Is.EqualTo(1));
@@ -138,61 +138,69 @@ public class ObjectivesMenuUIPresenterTests
     }
 
     [Test]
-    public void ScrapPurchase_ArmsThenBackCancelsAndSecondConfirmPurchasesExactlyOnce()
+    public void ScrapPurchase_OneClickPurchasesExactlyOnce()
     {
         _saveData.Scrap = 75;
         PassiveItemData item = CreatePassive("shock-coil", "Shock Coil", 50);
         PresenterFixture fixture = CreatePresenter(CreateCatalog(item));
         fixture.Presenter.Show();
-        fixture.Presenter.ShowUnlocksTab();
+        fixture.Presenter.ShowItemsTab();
 
+        Assert.That(fixture.PurchaseButtonLabel.text, Does.StartWith("PURCHASE").And.EndWith("50 SCRAP"));
         fixture.PurchaseButton.onClick.Invoke();
 
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.True);
-        Assert.That(_saveManager.Scrap, Is.EqualTo(75));
-        Assert.That(fixture.PurchaseButtonLabel.text, Is.EqualTo("CONFIRM — 50 SCRAP"));
-
-        fixture.Presenter.HandleBackRequested();
-
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.False);
-        Assert.That(fixture.Presenter.IsVisible, Is.True, "The first Back cancels an armed purchase instead of closing the screen.");
-        Assert.That(_saveManager.Scrap, Is.EqualTo(75));
-
-        fixture.PurchaseButton.onClick.Invoke();
-        fixture.PurchaseButton.onClick.Invoke();
-
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.False);
         Assert.That(_saveManager.Scrap, Is.EqualTo(25));
         Assert.That(_saveManager.IsUnlocked(item), Is.True);
         Assert.That(fixture.PurchaseButton.interactable, Is.False);
-        Assert.That(fixture.PurchaseButtonLabel.text, Is.EqualTo("OWNED"));
-        Assert.That(fixture.PurchaseFeedbackText.text, Is.EqualTo("PURCHASE COMPLETE"));
+        Assert.That(fixture.UnlockStatusText.text, Is.EqualTo("OWNED"));
+        Assert.That(fixture.PurchaseButton.gameObject.activeSelf, Is.False);
+        Assert.That(fixture.PurchaseFeedbackText.text, Is.Empty);
+
+        fixture.PurchaseButton.onClick.Invoke();
+        Assert.That(_saveManager.Scrap, Is.EqualTo(25));
     }
 
     [Test]
-    public void FocusingAnotherUnlockCard_CancelsArmedPurchaseWithoutSpendingScrap()
+    public void BuyingWithHideOwned_DoesNotRetargetRepeatedSubmit()
     {
         _saveData.Scrap = 100;
         PassiveItemData first = CreatePassive("first", "First", 40);
         PassiveItemData second = CreatePassive("second", "Second", 30);
         PresenterFixture fixture = CreatePresenter(CreateCatalog(first, second));
+        SetPrivate(fixture.Presenter, "_hideUnlockOwned", true);
         fixture.Presenter.Show();
-        fixture.Presenter.ShowUnlocksTab();
+        fixture.Presenter.ShowItemsTab();
+
+        fixture.PurchaseButton.onClick.Invoke();
         fixture.PurchaseButton.onClick.Invoke();
 
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.True);
-        Assert.That(fixture.Presenter.SelectedUnlockId, Is.EqualTo("first"));
-
-        UnlockCardView secondCard = fixture.UnlocksContent.GetChild(1).GetComponent<UnlockCardView>();
-        secondCard.Button.onClick.Invoke();
-
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.False);
-        Assert.That(fixture.Presenter.SelectedUnlockId, Is.EqualTo("second"));
-        Assert.That(_saveManager.Scrap, Is.EqualTo(100));
-        Assert.That(_saveManager.IsUnlocked(first), Is.False);
+        Assert.That(_saveManager.Scrap, Is.EqualTo(60));
+        Assert.That(_saveManager.IsUnlocked(first), Is.True);
         Assert.That(_saveManager.IsUnlocked(second), Is.False);
+        Assert.That(fixture.PurchaseButton.interactable, Is.False);
     }
 
+    [Test]
+    public void WeaponsAndItems_AreSeparateAndBaseItemsAreOptIn()
+    {
+        PassiveItemData starter = CreatePassive("starter", "Starter", 0);
+        SetPrivate(starter, "_unlockedFromStart", true);
+        PassiveItemData purchasable = CreatePassive("other", "Other", 25);
+        PresenterFixture fixture = CreatePresenter(CreateCatalog(starter, purchasable));
+        fixture.Presenter.Show();
+        fixture.Presenter.ShowWeaponsTab();
+        Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Weapons));
+        Assert.That(fixture.Presenter.SelectedUnlockId, Is.Null);
+
+        fixture.Presenter.ShowItemsTab();
+        Assert.That(fixture.Presenter.SelectedUnlockId, Is.EqualTo("other"));
+        Assert.That(fixture.UnlocksContent.GetChild(0).gameObject.activeSelf, Is.True);
+        Assert.That(fixture.UnlocksContent.GetChild(1).gameObject.activeSelf, Is.False);
+
+        SetPrivate(fixture.Presenter, "_showStarterItems", true);
+        fixture.Presenter.RefreshContent();
+        Assert.That(fixture.UnlocksContent.GetChild(1).gameObject.activeSelf, Is.True);
+    }
     [Test]
     public void MissingObjectivePrefab_ShowsAuthoredUnavailableStateAndCreatesNoFallbackRows()
     {
@@ -239,7 +247,7 @@ public class ObjectivesMenuUIPresenterTests
 
         PresenterFixture fixture = CreatePresenter(CreateCatalog(items));
         fixture.Presenter.Show();
-        fixture.Presenter.ShowUnlocksTab();
+        fixture.Presenter.ShowItemsTab();
 
         UnlockCardView lastCard = fixture.UnlocksContent
             .GetChild(fixture.UnlocksContent.childCount - 1)

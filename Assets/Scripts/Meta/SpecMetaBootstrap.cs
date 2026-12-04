@@ -49,23 +49,23 @@ public static class SpecMetaBootstrap
             AchievementDefinition.CreateRuntime(
                 "thaw_them_out", "Thaw them out", "Melt 2500 enemies with your flamethrower.",
                 AchievementConditionType.WeaponKillsTotal, 2500f, true, "Flamethrower", null,
-                "WeaponPath_Flamethrower_PathB", 50),
+                null, 50),
             AchievementDefinition.CreateRuntime(
                 "to_little_pieces", "To little pieces", "Explode 2500 enemies with your rocket launcher.",
                 AchievementConditionType.WeaponKillsTotal, 2500f, true, "RocketLauncher", null,
-                "WeaponPath_RocketLauncher_PathB", 50),
+                null, 50),
             AchievementDefinition.CreateRuntime(
                 "make_it_rain", "Make it rain", "Kill 2500 enemies with your mortar.",
                 AchievementConditionType.WeaponKillsTotal, 2500f, true, "Mortar", null,
-                "WeaponPath_Mortar_PathB", 50),
+                null, 50),
             AchievementDefinition.CreateRuntime(
                 "go_for_the_head", "Go for the head", "Kill 2500 enemies with your automatic cannon.",
                 AchievementConditionType.WeaponKillsTotal, 2500f, true, "AutomaticCannon", null,
-                "WeaponPath_AutomaticCannon_PathB", 50),
+                null, 50),
             AchievementDefinition.CreateRuntime(
                 "studied_the_blade", "Studied the blade", "Kill 2500 enemies with your rotating blade.",
                 AchievementConditionType.WeaponKillsTotal, 2500f, true, "RotatingBlade", null,
-                "WeaponPath_RotatingBlade_PathB", 50),
+                null, 50),
             AchievementDefinition.CreateRuntime(
                 "high_value_targets", "High-value targets", "Kill 250 variant, elite or boss enemies.",
                 AchievementConditionType.EliteOrBossKillsTotal, 250f, true, null, null,
@@ -90,7 +90,7 @@ public static class SpecMetaBootstrap
 
         AchievementUiIcons.ApplyToAll(list);
         SaveManager.Instance.RegisterRuntimeAchievements(list);
-        RegisterPathUnlockCards();
+        RegisterPathUnlockCards(SaveManager.Instance.AchievementCatalog);
         s_Registered = true;
     }
 
@@ -106,7 +106,7 @@ public static class SpecMetaBootstrap
             player.gameObject.AddComponent<MetaProgressionApplier>();
     }
 
-    private static void RegisterPathUnlockCards()
+    private static void RegisterPathUnlockCards(IReadOnlyList<AchievementDefinition> achievements)
     {
         UnlockCatalog catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
         if (catalog == null)
@@ -117,20 +117,27 @@ public static class SpecMetaBootstrap
             WeaponData weapon = catalog.Weapons[i];
             if (weapon == null || string.IsNullOrEmpty(weapon.WeaponId))
                 continue;
-            if (!IsSpecWeapon(weapon.WeaponId))
+            string achievementId = PathAchievementId(weapon.WeaponId);
+            if (achievementId == null)
                 continue;
-
-            WeaponPathUnlockData path = WeaponPathUnlockData.CreateRuntime(weapon, WeaponUpgradePath.PathB, 50);
-            catalog.RegisterRuntimePathUnlock(path);
+            AchievementDefinition requirement = null;
+            foreach (var achievement in achievements)
+            {
+                if (achievement?.AchievementId != achievementId) continue;
+                requirement = achievement;
+                break;
+            }
+            catalog.RegisterRuntimePathUnlock(WeaponPathUnlockData.CreateRuntime(weapon, WeaponUpgradePath.PathB, requirement, 50));
         }
     }
 
-    private static bool IsSpecWeapon(string weaponId)
+    private static string PathAchievementId(string weaponId) => weaponId switch
     {
-        return weaponId == "Flamethrower"
-            || weaponId == "RocketLauncher"
-            || weaponId == "Mortar"
-            || weaponId == "AutomaticCannon"
-            || weaponId == "RotatingBlade";
-    }
+        "Flamethrower" => "thaw_them_out",
+        "RocketLauncher" => "to_little_pieces",
+        "Mortar" => "make_it_rain",
+        "AutomaticCannon" => "go_for_the_head",
+        "RotatingBlade" => "studied_the_blade",
+        _ => null
+    };
 }

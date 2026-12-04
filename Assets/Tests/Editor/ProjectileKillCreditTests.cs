@@ -162,11 +162,16 @@ public sealed class ProjectileKillCreditTests
 
     [TestCase("AutomaticCannon", "go_for_the_head")]
     [TestCase("RocketLauncher", "to_little_pieces")]
-    public void NextKill_UnlocksAt2500_AndPreservesExistingSaveProgress(string weaponId, string achievementId)
+    public void NextKill_QualifiesForPaidPathWithoutGrantingIt_AndPreservesProgress(string weaponId, string achievementId)
     {
         AchievementDefinition achievement = AchievementDefinition.CreateRuntime(achievementId, achievementId, "",
             AchievementConditionType.WeaponKillsTotal, 2500f, true, weaponId, null,
-            "WeaponPath_" + weaponId + "_PathB", 50);
+            null, 50);
+        WeaponData weapon = ScriptableObject.CreateInstance<WeaponData>();
+        weapon.WeaponId = weaponId;
+        var path = WeaponPathUnlockData.CreateRuntime(weapon, WeaponUpgradePath.PathB, achievement, 50);
+        _cleanup.Add(weapon);
+        _cleanup.Add(path);
         _cleanup.Add(achievement);
         SetField(_save, "_achievementCatalog", new List<AchievementDefinition> { achievement });
         _data.Scrap = 137;
@@ -177,6 +182,8 @@ public sealed class ProjectileKillCreditTests
         Invoke(_save, "Load");
         Assert.That(_save.GetProgress(achievement), Is.EqualTo(2499));
         Assert.That(_save.IsAchievementUnlocked(achievement), Is.False);
+        Assert.That(_save.TryPurchase(path), Is.False, "Scrap alone does not unlock the path.");
+        Assert.That(_save.Scrap, Is.EqualTo(137));
 
         Projectile shot = CreateProjectile(CreateContext(weaponId));
         EnemyHealth target = CreateEnemy(Vector3.forward * 3f);
@@ -188,8 +195,18 @@ public sealed class ProjectileKillCreditTests
         SaveData persisted = JsonUtility.FromJson<SaveData>(File.ReadAllText(_path));
         Assert.That(persisted.WeaponKills.Find(x => x.WeaponId == "OtherWeapon").Kills, Is.EqualTo(12));
         Assert.That(persisted.UnlockedAchievementIds, Does.Contain("existing_achievement"));
-        Assert.That(persisted.UnlockedIds, Does.Contain("WeaponPath_" + weaponId + "_PathB"));
+        Assert.That(persisted.UnlockedIds, Does.Not.Contain(path.UnlockId));
         Assert.That(persisted.Scrap, Is.EqualTo(187));
+
+        _save.AddScrap(-138);
+        Assert.That(_save.TryPurchase(path), Is.False, "The completed achievement does not replace the Scrap cost.");
+        Assert.That(_save.Scrap, Is.EqualTo(49));
+        _save.AddScrap(1);
+        Assert.That(_save.TryPurchase(path), Is.True);
+        Assert.That(_save.TryPurchase(path), Is.False);
+        Invoke(_save, "Load");
+        Assert.That(_save.Scrap, Is.Zero);
+        Assert.That(_save.IsPathUnlocked(weapon, WeaponUpgradePath.PathB), Is.True);
     }
 
     private WeaponDamageContext CreateContext(string weaponId)

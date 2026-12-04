@@ -57,6 +57,8 @@ public static class TutorialSmokeValidation
         var initialTitle=Object.FindFirstObjectByType<TitleScreenController>();
         while(!initialTitle.GetComponent<MainMenuPresentationController>().IsInteractive)yield return null;
         initialTitle.PlayButton.onClick.Invoke();
+        while(initialTitle.ScreenStack.IsInputLocked) yield return null;
+        initialTitle.StartRunButton.onClick.Invoke();
         while(SceneManager.GetActiveScene().name!="GameplayScene")yield return null;
         yield return null;
         // Allow the actual cinematic and run-start orchestrator to finish naturally.
@@ -134,7 +136,7 @@ public static class TutorialSmokeValidation
         Capture("09-meta-guidance");for(int i=0;i<30;i++)yield return null;
         menu.CloseHelp();Check(!SaveManager.Instance.MetaTutorialPending,"Acknowledgement clears the persistent pending flag");
         menu.ShowHelp();Check(Get<GameObject>(menu,"_help").activeSelf,"Info control can reopen guidance");
-        menu.CloseHelp();objectives.ShowObjectivesTab();objectives.ShowUnlocksTab();objectives.ShowUpgradesTab();
+        menu.CloseHelp();objectives.ShowObjectivesTab();objectives.ShowWeaponsTab();objectives.ShowItemsTab();objectives.ShowUpgradesTab();
         Check(Object.FindObjectsByType<RectTransform>(FindObjectsInactive.Include,FindObjectsSortMode.None).Length==objectsBefore,"Tab switches bind authored UI without hierarchy growth");
         SceneManager.LoadScene("GameplayScene");yield return null;yield return null;
         Check(!TutorialDirector.IsActive,"Completed saves enter a normal run without forcing the tutorial");

@@ -73,8 +73,8 @@ public class MetaUpgradeShopUI : MonoBehaviour
     private UnlockCardView _selectedCard;
     private string _selectedOfferId;
     private bool _layoutBuilt;
-    private bool _armed;
     private bool _handlingPurchase;
+    private int _lastPurchaseFrame = -1;
     private bool _hideInsufficientScrap;
     private bool _hideStat;
     private bool _hideItem;
@@ -387,7 +387,6 @@ public class MetaUpgradeShopUI : MonoBehaviour
         ClearCards();
         UpdateScrap();
         _offers.Clear();
-        _armed = false;
 
         bool dataOk = SaveManager.Instance != null && _costs != null && _cardPrefab != null && _content != null;
         SetActive(_dataUnavailableState, !dataOk);
@@ -432,6 +431,9 @@ public class MetaUpgradeShopUI : MonoBehaviour
                 status,
                 offer.State,
                 HandleCardFocused);
+            var track = card.GetComponentInChildren<UpgradeTrackView>(true);
+            if (track != null)
+                track.Bind(offer.Level, offer.MaxLevel);
             _cards.Add(card);
         }
 
@@ -523,7 +525,6 @@ public class MetaUpgradeShopUI : MonoBehaviour
             _selectedCard.SetSelected(false);
 
         _selectedCard = card;
-        _armed = false;
         if (card == null)
         {
             _selectedOfferId = null;
@@ -550,7 +551,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
         SetText(_nameText, offer.DisplayName);
         SetText(_typeText, offer.Category);
         SetText(_statusText, $"LEVEL {offer.Level}/{offer.MaxLevel}");
-        SetText(_requirementText, offer.Description);
+        SetText(_requirementText, DescribeCurrentAndNext(offer));
         SetFeedback(string.Empty);
 
         if (_purchaseButton == null)
@@ -569,7 +570,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
         else
         {
             _purchaseButton.interactable = true;
-            SetText(_purchaseButtonLabel, _armed ? "CONFIRM UPGRADE" : $"UPGRADE — {offer.NextCost} SCRAP");
+            SetText(_purchaseButtonLabel, $"UPGRADE — {offer.NextCost} SCRAP");
         }
     }
 
@@ -586,45 +587,42 @@ public class MetaUpgradeShopUI : MonoBehaviour
             _purchaseButton.interactable = false;
     }
 
+    private static string DescribeCurrentAndNext(UpgradeOffer offer)
+    {
+        string Bonus(int level) => offer.Kind == OfferKind.Stat
+            ? $"+{5 * level}%"
+            : $"×{Mathf.Pow(1.1f, level):0.##}";
+        string current = $"Current: {Bonus(offer.Level)}";
+        string next = offer.Level < offer.MaxLevel ? $"  →  Next: {Bonus(offer.Level + 1)}" : "  •  MAXED";
+        return $"{current}{next}\n\n{offer.Description}";
+    }
+
     private void HandlePurchaseRequested()
     {
-        if (_handlingPurchase || _selectedCard == null)
+        if (_handlingPurchase || _lastPurchaseFrame == Time.frameCount ||
+            _selectedCard == null || SaveManager.Instance == null)
             return;
 
         UpgradeOffer offer = _selectedCard.CustomPayload as UpgradeOffer;
         if (offer == null || offer.State != UnlockCardState.Purchasable)
             return;
 
-        if (!_armed)
-        {
-            _armed = true;
-            UpdateDetails(offer);
-            SetFeedback("Press again to confirm.");
-            return;
-        }
-
+        _lastPurchaseFrame = Time.frameCount;
+        bool purchased;
         _handlingPurchase = true;
-        bool ok = offer.Kind == OfferKind.Stat
-            ? SaveManager.Instance.TryPurchaseMetaStatUpgrade(offer.StatType, _costs)
-            : SaveManager.Instance.TryPurchaseMetaItemUpgrade(offer.PassiveUnlockId, _costs);
-
-        if (ok)
+        try
         {
-            SetFeedback("Upgrade purchased.");
-            if (offer.Kind == OfferKind.Stat)
-                FindAnyObjectByType<MetaProgressionApplier>()?.Apply();
-            Rebuild();
+            purchased = offer.Kind == OfferKind.Stat
+                ? SaveManager.Instance.TryPurchaseMetaStatUpgrade(offer.StatType, _costs)
+                : SaveManager.Instance.TryPurchaseMetaItemUpgrade(offer.PassiveUnlockId, _costs);
         }
-        else
-        {
-            _armed = false;
-            SetFeedback("Not enough scrap.");
-            UpdateDetails(offer);
-        }
+        finally { _handlingPurchase = false; }
 
-        _handlingPurchase = false;
+        if (purchased && offer.Kind == OfferKind.Stat)
+            FindAnyObjectByType<MetaProgressionApplier>()?.Apply();
+        Rebuild();
+        SetFeedback(purchased ? "UPGRADE PURCHASED" : "UPGRADE UNAVAILABLE");
     }
-
     private UnlockCardView FindCard(string offerId)
     {
         if (string.IsNullOrEmpty(offerId))
@@ -656,7 +654,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
     {
         if (_scrapText == null || SaveManager.Instance == null)
             return;
-        _scrapText.text = SaveManager.Instance.Scrap.ToString();
+        _scrapText.text = $"{SaveManager.Instance.Scrap:N0} SCRAP";
     }
 
     private void SetFeedback(string message) => SetText(_feedbackText, message);

@@ -24,9 +24,9 @@ public class WeaponPathUnlockData : ScriptableObject, IUnlockable
     public bool UnlockedFromStart => _unlockedFromStart;
     public UnlockRequirement Requirement => _requirement;
 
-    public static WeaponPathUnlockData CreateRuntime(WeaponData weapon, WeaponUpgradePath path, int scrapPrice = 50)
+    public static WeaponPathUnlockData CreateRuntime(WeaponData weapon, WeaponUpgradePath path, AchievementDefinition achievement, int scrapPrice = 50)
     {
-        if (weapon == null)
+        if (weapon == null || achievement == null)
             return null;
 
         WeaponPathUnlockData data = CreateInstance<WeaponPathUnlockData>();
@@ -36,7 +36,7 @@ public class WeaponPathUnlockData : ScriptableObject, IUnlockable
         data._unlockId = BuildUnlockId(weapon, path);
         data._displayName = $"{weapon.DisplayName} — {path}";
         data._unlockedFromStart = false;
-        data._requirement = new UnlockRequirement { ScrapPrice = scrapPrice };
+        data._requirement = new UnlockRequirement { RequiredAchievement = achievement, ScrapPrice = scrapPrice };
         return data;
     }
 

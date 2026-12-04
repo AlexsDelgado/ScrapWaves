@@ -32,24 +32,14 @@ public class TitleScreenControllerTests
     }
 
     [Test]
-    public void EnabledBuildSettingsOrder_MatchesProductionAndTestingDestinations()
+    public void BuildSettings_ProductionScenesEnabledAndTestScenesRemainOptional()
     {
-        string[] enabledScenePaths = EditorBuildSettings.scenes
-            .Where(scene => scene.enabled)
-            .Select(scene => scene.path)
-            .ToArray();
-
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                TitleScenePath,
-                "Assets/Scenes/GameplayScene.unity",
-                WeaponSandboxScenePath,
-                EnemiesTestingScenePath
-            },
-            enabledScenePaths);
+        var scenes = EditorBuildSettings.scenes;
+        CollectionAssert.AreEqual(new[] { TitleScenePath, "Assets/Scenes/GameplayScene.unity" },
+            scenes.Where(scene => scene.enabled).Take(2).Select(scene => scene.path).ToArray());
+        foreach (string testScene in new[] { WeaponSandboxScenePath, EnemiesTestingScenePath })
+            Assert.That(System.Array.FindIndex(scenes, scene => scene.path == testScene), Is.GreaterThan(1));
     }
-
     [Test]
     public void TitleScreenScene_HasAuthoredProductionMenuInRequiredOrder()
     {
@@ -59,37 +49,42 @@ public class TitleScreenControllerTests
         Button[] productionButtons =
         {
             controller.PlayButton,
-            controller.SettingsButton,
             controller.ObjectivesButton,
-            controller.QuitButton,
-            controller.TutorialButton
+            controller.SettingsButton,
+            controller.QuitButton
         };
 
+        Assert.That(controller.ScreenStack.HasPlayBinding, Is.True);
+        Assert.That(HasAncestorNamed(controller.StartRunButton.transform, "PlayScreen"), Is.True);
+        Assert.That(HasAncestorNamed(controller.TutorialButton.transform, "PlayScreen"), Is.True);
         Assert.That(productionButtons, Has.All.Not.Null, "Every production destination must be assigned in the scene.");
         CollectionAssert.AreEqual(
-            new[] { "PLAY", "SETTINGS", "OBJECTIVES", "QUIT", "PLAY TUTORIAL" },
+            new[] { "PLAY", "UNLOCKS", "SETTINGS", "QUIT" },
             productionButtons.Select(ReadButtonLabel).ToArray());
 
         MainMenuItemView[] productionItems = FindAllInScene<MainMenuItemView>(scene)
             .Where(item => !item.IsDeveloperEntry)
             .OrderBy(item => item.transform.GetSiblingIndex())
             .ToArray();
-        Assert.That(productionItems, Has.Length.EqualTo(5),
+        Assert.That(productionItems, Has.Length.EqualTo(4),
             "The production menu must not retain an unreferenced destination such as Credits.");
         Assert.That(productionItems, Has.All.Not.Null);
         Assert.That(productionItems, Has.All.Matches<MainMenuItemView>(item => item.HasRequiredReferences));
         Assert.That(productionItems, Has.All.Matches<MainMenuItemView>(item => !item.IsDeveloperEntry));
         Assert.That(productionItems, Has.All.Matches<MainMenuItemView>(item => HasAncestorNamed(item.transform, "MenuRoot")));
         Assert.That(productionItems.Select(item => item.transform.GetSiblingIndex()), Is.Ordered);
+        var slots = productionItems.Select(item => (RectTransform)item.transform).ToArray();
+        Assert.That(slots.Select(slot => slot.sizeDelta.x), Is.EqualTo(new[] { 550f, 500f, 500f, 350f }));
+        Assert.That(slots.Select(slot => slot.anchoredPosition.y), Is.Ordered.Descending);
         CollectionAssert.AreEqual(
             productionButtons.Select(button => button.GetComponent<MainMenuItemView>()).ToArray(),
             productionItems,
-            "Controller references must follow the same order as the five authored production slots.");
+            "Controller references must follow the same order as the four authored production slots.");
         Assert.That(
             FindAllInScene<TMP_Text>(scene).Any(text =>
                 string.Equals(text.text?.Trim(), "CREDITS", StringComparison.OrdinalIgnoreCase)),
             Is.False,
-            "Credits must be replaced by Objectives rather than left as hidden or decorative text.");
+            "Credits must be replaced by Unlocks rather than left as hidden or decorative text.");
 
         VerticalLayoutGroup[] automaticLayouts = FindAllInScene<VerticalLayoutGroup>(scene)
             .Where(layout => HasAncestorNamed(layout.transform, "MenuRoot"))
@@ -142,7 +137,7 @@ public class TitleScreenControllerTests
     }
 
     [Test]
-    public void TitleScreenScene_PlacesTitleLeftAndMenuRightWithinSafeArea()
+    public void TitleScreenScene_PlacesTitleAndMenuLeftWithLeaderboardsRight()
     {
         Scene scene = OpenTitleScene();
         RectTransform safeArea = FindNamedRectTransform(scene, "SafeArea");
@@ -153,8 +148,10 @@ public class TitleScreenControllerTests
         float safeCenterX = safeArea.rect.center.x;
         Assert.That(CenterXRelativeTo(safeArea, titleRoot), Is.LessThan(safeCenterX),
             "The title treatment should occupy the left side of the wireframe.");
-        Assert.That(CenterXRelativeTo(safeArea, menuRoot), Is.GreaterThan(safeCenterX),
-            "The production action stack should occupy the right side of the wireframe.");
+        Assert.That(CenterXRelativeTo(safeArea, menuRoot), Is.LessThan(safeCenterX),
+            "The production actions sit below the title in the left column.");
+        Assert.That(CenterXRelativeTo(safeArea, FindNamedRectTransform(scene, "DemoLeaderboardRoot")),
+            Is.GreaterThan(safeCenterX), "The leaderboard occupies the right column.");
     }
 
     [Test]

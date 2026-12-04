@@ -10,8 +10,9 @@ using UnityEngine.UI;
 public enum ObjectivesMenuTab
 {
     Objectives,
-    Unlocks,
-    Upgrades
+    Weapons,
+    Upgrades,
+    Items
 }
 
 /// <summary>
@@ -46,6 +47,8 @@ public class ObjectivesMenuUI : MonoBehaviour
     [SerializeField] private Button _objectivesTabButton;
     [SerializeField] private Button _unlocksTabButton;
     [SerializeField] private Button _upgradesTabButton;
+    [SerializeField] private Button _itemsTabButton;
+    [SerializeField] private GameObject _itemsTabSelectedState;
     [SerializeField] private GameObject _objectivesTabSelectedState;
     [SerializeField] private GameObject _unlocksTabSelectedState;
     [SerializeField] private GameObject _upgradesTabSelectedState;
@@ -83,6 +86,14 @@ public class ObjectivesMenuUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _unlockTypeText;
     [SerializeField] private TextMeshProUGUI _unlockStatusText;
     [SerializeField] private TextMeshProUGUI _unlockRequirementText;
+    [SerializeField] private TextMeshProUGUI _unlockDescriptionText;
+    [SerializeField] private GameObject _starterItemsFilter;
+    [SerializeField] private GameObject _arsenalRoot;
+    [SerializeField] private TMP_Text _arsenalCount;
+    [SerializeField] private UnlockCardView[] _arsenalCards = Array.Empty<UnlockCardView>();
+    [SerializeField] private WeaponPathsPanel _weaponPathsPanel;
+    private bool _usingArsenal;
+    private bool _showWeaponPaths;
     [SerializeField] private Button _purchaseButton;
     [SerializeField] private TextMeshProUGUI _purchaseButtonLabel;
     [SerializeField] private TextMeshProUGUI _purchaseFeedbackText;
@@ -99,7 +110,8 @@ public class ObjectivesMenuUI : MonoBehaviour
     private SaveManager _subscribedSaveManager;
     private ObjectiveRowView _selectedObjectiveRow;
     private UnlockCardView _selectedUnlockCard;
-    private IUnlockable _armedPurchase;
+    private bool _keepPurchaseSelection;
+    private bool _showStarterItems;
     private string _selectedAchievementId;
     private string _selectedUnlockId;
     private ObjectivesMenuTab _activeTab = ObjectivesMenuTab.Upgrades;
@@ -117,7 +129,6 @@ public class ObjectivesMenuUI : MonoBehaviour
     private bool _hideUnlockInsufficientScrap;
 
     public bool IsVisible => _isVisible;
-    public bool IsPurchaseArmed => _armedPurchase != null;
     public ObjectivesMenuTab ActiveTab => _activeTab;
     public string SelectedAchievementId => _selectedAchievementId;
     public string SelectedUnlockId => _selectedUnlockId;
@@ -207,8 +218,9 @@ public class ObjectivesMenuUI : MonoBehaviour
     {
         return tab switch
         {
-            ObjectivesMenuTab.Upgrades => ObjectivesMenuTab.Unlocks,
-            ObjectivesMenuTab.Unlocks => ObjectivesMenuTab.Objectives,
+            ObjectivesMenuTab.Upgrades => ObjectivesMenuTab.Weapons,
+            ObjectivesMenuTab.Weapons => ObjectivesMenuTab.Items,
+            ObjectivesMenuTab.Items => ObjectivesMenuTab.Objectives,
             _ => ObjectivesMenuTab.Upgrades
         };
     }
@@ -218,8 +230,9 @@ public class ObjectivesMenuUI : MonoBehaviour
         return tab switch
         {
             ObjectivesMenuTab.Upgrades => ObjectivesMenuTab.Objectives,
-            ObjectivesMenuTab.Unlocks => ObjectivesMenuTab.Upgrades,
-            _ => ObjectivesMenuTab.Unlocks
+            ObjectivesMenuTab.Weapons => ObjectivesMenuTab.Upgrades,
+            ObjectivesMenuTab.Items => ObjectivesMenuTab.Weapons,
+            _ => ObjectivesMenuTab.Items
         };
     }
 
@@ -253,7 +266,6 @@ public class ObjectivesMenuUI : MonoBehaviour
         if (!_isVisible)
             return;
 
-        CancelArmedPurchase(false);
         _isVisible = false;
         UnsubscribeFromProgression();
 
@@ -268,9 +280,14 @@ public class ObjectivesMenuUI : MonoBehaviour
         SetActiveTab(ObjectivesMenuTab.Objectives, true);
     }
 
-    public void ShowUnlocksTab()
+    public void ShowWeaponsTab()
     {
-        SetActiveTab(ObjectivesMenuTab.Unlocks, true);
+        SetActiveTab(ObjectivesMenuTab.Weapons, true);
+    }
+
+    public void ShowItemsTab()
+    {
+        SetActiveTab(ObjectivesMenuTab.Items, true);
     }
 
     public void ShowUpgradesTab()
@@ -281,12 +298,6 @@ public class ObjectivesMenuUI : MonoBehaviour
     /// <summary>Used by the visible Back control and by authored cancel handlers.</summary>
     public void HandleBackRequested()
     {
-        if (_armedPurchase != null)
-        {
-            CancelArmedPurchase(true);
-            return;
-        }
-
         if (_screenStack != null && _screenStack.CurrentState == TitleScreenLocalState.Objectives)
         {
             _screenStack.CloseCurrent();
@@ -373,6 +384,17 @@ public class ObjectivesMenuUI : MonoBehaviour
                     _hideUnlockInsufficientScrap = value;
                     RequestRefresh();
                 });
+            if (_starterItemsFilter != null)
+            {
+                unlocksBar?.AddOrBindChip(
+                    "ShowStarterItems", "Show base items", () => _showStarterItems,
+                    value =>
+                    {
+                        _showStarterItems = value;
+                        RequestRefresh();
+                    });
+            }
+
             if (_unlocksScrollRect != null)
                 ObjectivesFilterChipBar.SetTopInset(
                     _unlocksScrollRect.transform as RectTransform,
@@ -426,9 +448,15 @@ public class ObjectivesMenuUI : MonoBehaviour
     {
         WireButton(_backButton, HandleBackRequested);
         WireButton(_objectivesTabButton, ShowObjectivesTab);
-        WireButton(_unlocksTabButton, ShowUnlocksTab);
+        WireButton(_unlocksTabButton, ShowWeaponsTab);
+        WireButton(_itemsTabButton, ShowItemsTab);
         WireButton(_upgradesTabButton, ShowUpgradesTab);
         WireButton(_purchaseButton, HandlePurchaseRequested);
+        if (_weaponPathsPanel != null)
+        {
+            _weaponPathsPanel.TabRequested += ShowWeaponDetailsTab;
+            _weaponPathsPanel.UnlockRequested += HandlePathPurchaseRequested;
+        }
         RefreshDevButtons();
     }
 
@@ -438,9 +466,15 @@ public class ObjectivesMenuUI : MonoBehaviour
             _screenStack.ScreenOpened -= HandleScreenOpened;
         UnwireButton(_backButton, HandleBackRequested);
         UnwireButton(_objectivesTabButton, ShowObjectivesTab);
-        UnwireButton(_unlocksTabButton, ShowUnlocksTab);
+        UnwireButton(_unlocksTabButton, ShowWeaponsTab);
+        UnwireButton(_itemsTabButton, ShowItemsTab);
         UnwireButton(_upgradesTabButton, ShowUpgradesTab);
         UnwireButton(_purchaseButton, HandlePurchaseRequested);
+        if (_weaponPathsPanel != null)
+        {
+            _weaponPathsPanel.TabRequested -= ShowWeaponDetailsTab;
+            _weaponPathsPanel.UnlockRequested -= HandlePathPurchaseRequested;
+        }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         UnwireButton(_devResetProgressButton, HandleDevResetProgressRequested);
         UnwireButton(_devMaxUpgradesButton, HandleDevMaxUpgradesRequested);
@@ -497,7 +531,6 @@ public class ObjectivesMenuUI : MonoBehaviour
         save.ResetProgress();
         _selectedAchievementId = null;
         _selectedUnlockId = null;
-        _armedPurchase = null;
         _selectedObjectiveRow = null;
         _selectedUnlockCard = null;
         RequestRefresh();
@@ -517,7 +550,6 @@ public class ObjectivesMenuUI : MonoBehaviour
         save.DevSetScrap(DevScrapTarget);
         save.DevCommit();   // single write for the whole batch
 
-        _armedPurchase = null;
         RequestRefresh();
 
         if (_metaUpgradeShop == null)
@@ -614,7 +646,7 @@ public class ObjectivesMenuUI : MonoBehaviour
     {
         SaveManager saveManager = SaveManager.Instance;
         if (_scrapText != null)
-            _scrapText.text = saveManager != null ? $"SCRAP: {saveManager.Scrap}" : "SCRAP: ----";
+            _scrapText.text = saveManager != null ? $"{saveManager.Scrap:N0} SCRAP" : "- SCRAP";
 
         RefreshObjectiveRows(saveManager);
         RefreshUnlockCards(saveManager);
@@ -679,11 +711,16 @@ public class ObjectivesMenuUI : MonoBehaviour
     private void RefreshUnlockCards(SaveManager saveManager)
     {
         string selectionToRestore = _selectedUnlockId;
-        string armedId = _armedPurchase?.UnlockId;
         ClearUnlockCards();
 
         bool dataAvailable = saveManager != null && _catalog != null;
         int validCount = dataAvailable ? CountCatalogItems(_catalog) : 0;
+        bool arsenalAvailable = dataAvailable && _arsenalRoot != null && _catalog.Weapons.Count <= _arsenalCards.Length;
+        _usingArsenal = arsenalAvailable && _activeTab == ObjectivesMenuTab.Weapons;
+        SetActive(_arsenalRoot, _usingArsenal);
+        Transform unlockGrid = ResolveFilterBarParent(_unlocksScrollRect, _unlocksTabRoot);
+        if (unlockGrid != null && unlockGrid != _unlocksTabRoot?.transform)
+            SetActive(unlockGrid.gameObject, !_usingArsenal);
         bool templateAvailable = _unlockCardPrefab != null && _unlocksContent != null;
 
         SetActive(_unlocksDataUnavailableState, !dataAvailable || (validCount > 0 && !templateAvailable));
@@ -691,63 +728,76 @@ public class ObjectivesMenuUI : MonoBehaviour
         if (!dataAvailable || validCount == 0 || !templateAvailable)
         {
             SetActive(_unlocksEmptyState, dataAvailable && validCount == 0);
-            _armedPurchase = null;
             ClearUnlockDetails();
             return;
         }
 
-        for (int i = 0; i < _catalog.Weapons.Count; i++)
+        if (_activeTab == ObjectivesMenuTab.Items)
         {
-            WeaponData weapon = _catalog.Weapons[i];
-            if (weapon != null)
-                CreateUnlockCard(weapon, weapon.DisplayName, "WEAPON", saveManager);
+            for (int i = 0; i < _catalog.PassiveItems.Count; i++)
+            {
+                PassiveItemData item = _catalog.PassiveItems[i];
+                if (item != null && (_showStarterItems || !item.UnlockedFromStart))
+                    CreateUnlockCard(item, item.DisplayName, "PASSIVE", saveManager);
+            }
+        }
+        else
+        {
+            for (int i = 0; i < _catalog.Weapons.Count; i++)
+            {
+                WeaponData weapon = _catalog.Weapons[i];
+                if (weapon != null)
+                    CreateUnlockCard(weapon, weapon.DisplayName, "WEAPON", saveManager);
+            }
+
+            for (int i = 0; _weaponPathsPanel == null && !_usingArsenal && i < _catalog.WeaponPathUnlocks.Count; i++)
+            {
+                WeaponPathUnlockData path = _catalog.WeaponPathUnlocks[i];
+                if (path != null)
+                    CreateUnlockCard(path, path.DisplayName, "PATH", saveManager);
+            }
         }
 
-        for (int i = 0; i < _catalog.PassiveItems.Count; i++)
+        if (_usingArsenal && _arsenalCount != null)
         {
-            PassiveItemData passive = _catalog.PassiveItems[i];
-            if (passive != null)
-                CreateUnlockCard(passive, passive.DisplayName, "PASSIVE", saveManager);
+            int owned = 0, total = 0;
+            foreach (WeaponData weapon in _catalog.Weapons)
+            {
+                if (weapon == null) continue;
+                total++;
+                if (saveManager.IsUnlocked(weapon)) owned++;
+            }
+            _arsenalCount.text = $"{owned} / {total} unlocked";
         }
-
-        for (int i = 0; i < _catalog.WeaponPathUnlocks.Count; i++)
-        {
-            WeaponPathUnlockData pathUnlock = _catalog.WeaponPathUnlocks[i];
-            if (pathUnlock != null)
-                CreateUnlockCard(pathUnlock, pathUnlock.DisplayName, "PATH", saveManager);
-        }
-
         SetActive(_unlocksEmptyState, _unlockCards.Count == 0);
+        if (_unlockCards.Count == 0 && _unlocksEmptyState != null)
+        {
+            TMP_Text empty = _unlocksEmptyState.GetComponentInChildren<TMP_Text>(true);
+            if (empty != null)
+                empty.text = _activeTab == ObjectivesMenuTab.Items && !_showStarterItems
+                    ? "NO ITEMS TO SHOW\nTry Show Base Items or change the filters."
+                    : "NOTHING TO SHOW\nTry changing the filters.";
+        }
         if (_unlockCards.Count == 0)
         {
-            _armedPurchase = null;
             ClearUnlockDetails();
             return;
         }
 
         UnlockCardView selection = FindUnlockCard(selectionToRestore);
-        SelectUnlock(selection != null ? selection : _unlockCards[0]);
+        SelectUnlock(selection ?? (_keepPurchaseSelection ? null : _unlockCards[0]));
 
-        if (!string.IsNullOrEmpty(armedId) &&
-            _selectedUnlockCard != null &&
-            _selectedUnlockCard.State == UnlockCardState.Purchasable &&
-            _selectedUnlockCard.Item.Requirement != null &&
-            _selectedUnlockCard.Item.Requirement.ScrapPrice > 0 &&
-            _selectedUnlockCard.Item.UnlockId == armedId)
-        {
-            _armedPurchase = _selectedUnlockCard.Item;
-            UpdateUnlockDetails();
-        }
     }
 
     private void CreateUnlockCard(IUnlockable item, string displayName, string itemType, SaveManager saveManager)
     {
         UnlockCardState state = ResolveUnlockState(item, saveManager);
-        if (ShouldHideUnlock(state))
+        if (!_usingArsenal && ShouldHideUnlock(state))
             return;
 
-        if (_unlockCards.Count >= _authoredUnlocks.Length) { Debug.LogError("Objectives: authored unlock capacity exhausted. Re-author the title scene.", this); return; }
-        UnlockCardView card = _authoredUnlocks[_unlockCards.Count];
+        UnlockCardView[] slots = _usingArsenal ? _arsenalCards : _authoredUnlocks;
+        if (_unlockCards.Count >= slots.Length) { Debug.LogError("Objectives: authored unlock capacity exhausted. Re-author the title scene.", this); return; }
+        UnlockCardView card = slots[_unlockCards.Count];
         card.gameObject.SetActive(true);
         card.Bind(item, displayName, itemType, state, HandleUnlockFocused);
         _unlockCards.Add(card);
@@ -858,7 +908,13 @@ public class ObjectivesMenuUI : MonoBehaviour
 
             if (builder.Length > 0)
                 builder.Append("\n");
-            builder.Append("UNLOCKS: ").Append(item.UnlockId);
+            if (item is WeaponPathUnlockData path)
+            {
+                string name = path.Path == WeaponUpgradePath.PathA ? path.Weapon?.PathA?.PathName : path.Weapon?.PathB?.PathName;
+                builder.Append("REQUIRED FOR: ").Append(string.IsNullOrEmpty(name) ? path.DisplayName : name);
+            }
+            else
+                builder.Append("UNLOCKS: ").Append(item.UnlockId);
         }
     }
 
@@ -886,12 +942,6 @@ public class ObjectivesMenuUI : MonoBehaviour
 
     private void SelectUnlock(UnlockCardView card)
     {
-        if (_armedPurchase != null &&
-            (card == null || card.Item == null || card.Item.UnlockId != _armedPurchase.UnlockId))
-        {
-            CancelArmedPurchase(false);
-        }
-
         _selectedUnlockCard = card;
         _selectedUnlockId = card?.Item?.UnlockId;
 
@@ -900,7 +950,8 @@ public class ObjectivesMenuUI : MonoBehaviour
 
         SetPurchaseFeedback(string.Empty);
         UpdateUnlockDetails();
-        ScrollIntoView(_unlocksScrollRect, card != null ? card.transform as RectTransform : null);
+        if (!_usingArsenal)
+            ScrollIntoView(_unlocksScrollRect, card != null ? card.transform as RectTransform : null);
     }
 
     private void UpdateUnlockDetails()
@@ -918,13 +969,16 @@ public class ObjectivesMenuUI : MonoBehaviour
         SetText(_unlockNameText, _selectedUnlockCard.DisplayName);
         SetText(_unlockTypeText, _selectedUnlockCard.ItemType);
         SetText(_unlockStatusText, GetUnlockStateLabel(_selectedUnlockCard.State));
-        SetText(_unlockRequirementText, BuildRequirementText(requirement));
+        bool owned = _selectedUnlockCard.State == UnlockCardState.Owned;
+        SetText(_unlockRequirementText, owned ? string.Empty : BuildRequirementText(requirement));
+        SetText(_unlockDescriptionText, DescribeUnlock(item));
+        RefreshWeaponPaths(_activeTab == ObjectivesMenuTab.Weapons ? item as WeaponData : null);
 
         if (_purchaseButton == null)
             return;
 
-        bool purchasable = _selectedUnlockCard.State == UnlockCardState.Purchasable;
-        _purchaseButton.interactable = purchasable;
+        _purchaseButton.gameObject.SetActive(!owned);
+        _purchaseButton.interactable = _selectedUnlockCard.State == UnlockCardState.Purchasable;
 
         string actionLabel = _selectedUnlockCard.State switch
         {
@@ -932,16 +986,53 @@ public class ObjectivesMenuUI : MonoBehaviour
             UnlockCardState.AchievementLocked => "LOCKED",
             UnlockCardState.InsufficientScrap => requirement != null ? $"NEED {requirement.ScrapPrice} SCRAP" : "LOCKED",
             UnlockCardState.Unavailable => "UNAVAILABLE",
-            _ when _armedPurchase != null && _armedPurchase.UnlockId == item.UnlockId => $"CONFIRM — {requirement.ScrapPrice} SCRAP",
             _ when requirement != null && requirement.ScrapPrice > 0 => $"PURCHASE — {requirement.ScrapPrice} SCRAP",
             _ => "UNLOCK"
         };
         SetText(_purchaseButtonLabel, actionLabel);
     }
 
+    private static string DescribeUnlock(IUnlockable item) => item switch
+    {
+        WeaponData weapon => weapon.WeaponType switch
+        {
+            WeaponType.AutomaticCannon => "Rapid-fire weapon for sustained damage.",
+            WeaponType.Flamethrower => "Sweeps nearby enemies with a stream of fire.",
+            WeaponType.RocketLauncher => "Launches a rocket that damages enemies around its impact.",
+            WeaponType.Mortar => "Lobs shells into a targeted area.",
+            WeaponType.RotatingBlade => "Cuts through enemies at close range.",
+            _ => string.Empty
+        },
+        WeaponPathUnlockData path when path.Weapon != null =>
+            $"Adds an advanced tinkering path for {path.Weapon.DisplayName}.",
+        PassiveItemData passive => DescribePassive(passive),
+        _ => string.Empty
+    };
+
+    private static string DescribePassive(PassiveItemData item)
+    {
+        var summary = new StringBuilder();
+        foreach (PassiveStatBonus bonus in item.BonusesPerLevel)
+        {
+            if (bonus.ValuesPerLevel == null || bonus.ValuesPerLevel.Length == 0)
+                continue;
+            if (summary.Length > 0) summary.Append("  /  ");
+            string stat = System.Text.RegularExpressions.Regex.Replace(bonus.StatType.ToString(), "([a-z])([A-Z])", "$1 $2");
+            float value = bonus.GetValueForLevel(1);
+            summary.Append(stat).Append(' ');
+            if (bonus.ModifierType == StatModifierType.Multiplicative)
+                summary.Append('×').Append(value.ToString("0.##"));
+            else
+                summary.Append(value.ToString("+0.##;-0.##;0"));
+        }
+
+        return summary.Length == 0 ? "Available in the passive item pool once unlocked." : $"Level 1: {summary}";
+    }
+
     private void HandlePurchaseRequested()
     {
-        if (_selectedUnlockCard == null ||
+        if (_handlingPurchase ||
+            _selectedUnlockCard == null ||
             _selectedUnlockCard.Item == null ||
             _selectedUnlockCard.State != UnlockCardState.Purchasable ||
             SaveManager.Instance == null)
@@ -954,60 +1045,123 @@ public class ObjectivesMenuUI : MonoBehaviour
         if (requirement == null)
             return;
 
-        if (requirement.ScrapPrice > 0 &&
-            (_armedPurchase == null || _armedPurchase.UnlockId != item.UnlockId))
-        {
-            _armedPurchase = item;
-            SetPurchaseFeedback("PRESS AGAIN TO CONFIRM");
-            UpdateUnlockDetails();
-            return;
-        }
-
+        bool purchased;
         _handlingPurchase = true;
-        bool purchased = SaveManager.Instance.TryPurchase(item);
-        _handlingPurchase = false;
-        _armedPurchase = null;
-        RequestRefresh();
-        SetPurchaseFeedback(purchased ? "PURCHASE COMPLETE" : "PURCHASE REJECTED");
+        try { purchased = SaveManager.Instance.TryPurchase(item); }
+        finally { _handlingPurchase = false; }
+
+        // A purchase hidden by a filter must not make a repeated Submit buy the next card.
+        _keepPurchaseSelection = true;
+        try { RequestRefresh(); }
+        finally { _keepPurchaseSelection = false; }
+        SetPurchaseFeedback(purchased ? string.Empty : "PURCHASE REJECTED");
         UpdateUnlockDetails();
-    }
-
-    private void CancelArmedPurchase(bool restorePurchaseFocus)
-    {
-        if (_armedPurchase == null)
-            return;
-
-        _armedPurchase = null;
-        SetPurchaseFeedback("PURCHASE CANCELLED");
-        UpdateUnlockDetails();
-
-        if (restorePurchaseFocus && _purchaseButton != null && _purchaseButton.interactable)
-            Focus(_purchaseButton.gameObject);
     }
 
     private void ClearUnlockDetails()
     {
         _selectedUnlockCard = null;
         _selectedUnlockId = null;
+        _weaponPathsPanel?.Show(false, false);
         SetActive(_unlockDetailRoot, false);
         SetActive(_unlockDetailEmptyState, true);
         SetText(_unlockNameText, string.Empty);
         SetText(_unlockTypeText, string.Empty);
         SetText(_unlockStatusText, string.Empty);
         SetText(_unlockRequirementText, string.Empty);
+        SetText(_unlockDescriptionText, string.Empty);
         SetText(_purchaseButtonLabel, "UNAVAILABLE");
         SetPurchaseFeedback(string.Empty);
         if (_purchaseButton != null)
             _purchaseButton.interactable = false;
     }
 
+    private void ShowWeaponDetailsTab(bool paths)
+    {
+        if (!_isVisible || _activeTab != ObjectivesMenuTab.Weapons || _selectedUnlockCard?.Item is not WeaponData weapon)
+            return;
+        _showWeaponPaths = paths;
+        RefreshWeaponPaths(weapon);
+    }
+
+    private WeaponPathUnlockData FindPathUnlock(WeaponData weapon, WeaponUpgradePath path)
+    {
+        if (weapon == null || _catalog == null)
+            return null;
+        foreach (var data in _catalog.WeaponPathUnlocks)
+        {
+            if (data != null && data.Weapon == weapon && data.Path == path)
+                return data;
+        }
+        return null;
+    }
+
+    private void RefreshWeaponPaths(WeaponData weapon)
+    {
+        if (_weaponPathsPanel == null)
+            return;
+        _weaponPathsPanel.Show(weapon != null, _showWeaponPaths);
+        if (weapon == null || !_showWeaponPaths)
+            return;
+
+        SaveManager save = SaveManager.Instance;
+        var unlockB = FindPathUnlock(weapon, WeaponUpgradePath.PathB);
+        BindPath(weapon, WeaponUpgradePath.PathA, weapon.PathA, save);
+        BindPath(weapon, WeaponUpgradePath.PathB, weapon.PathB, save);
+
+        var required = unlockB?.Requirement?.RequiredAchievement;
+        bool achievementMissing = required != null && ResolveUnlockState(unlockB, save) == UnlockCardState.AchievementLocked;
+        _weaponPathsPanel.SetHint(achievementMissing ? $"Requires: {required.DisplayName}" : string.Empty);
+    }
+
+    private void BindPath(WeaponData weapon, WeaponUpgradePath path, WeaponUpgradePathData branch, SaveManager save)
+    {
+        var unlock = FindPathUnlock(weapon, path);
+        var state = branch == null ? UnlockCardState.Unavailable :
+            unlock != null ? ResolveUnlockState(unlock, save) :
+            path == WeaponUpgradePath.PathA || (save != null && save.IsPathUnlocked(weapon, path))
+                ? UnlockCardState.Owned : UnlockCardState.Unavailable;
+        string note = state switch
+        {
+            UnlockCardState.Owned => "Owned",
+            UnlockCardState.AchievementLocked => string.Empty,
+            UnlockCardState.InsufficientScrap => "Not enough Scrap",
+            UnlockCardState.Purchasable => string.Empty,
+            _ => "Unavailable"
+        };
+        bool hasPrice = state is UnlockCardState.AchievementLocked or UnlockCardState.Purchasable or UnlockCardState.InsufficientScrap;
+        string action = hasPrice ? (unlock.Requirement.ScrapPrice > 0
+            ? $"Unlock · {unlock.Requirement.ScrapPrice} Scrap" : "Unlock") : null;
+        _weaponPathsPanel.Bind(path, branch?.PathName, WeaponPathsPanel.Describe(weapon.WeaponType, path), note,
+            action, state == UnlockCardState.Purchasable);
+    }
+
+    private void HandlePathPurchaseRequested(WeaponUpgradePath path)
+    {
+        if (_handlingPurchase || !_isVisible || !_showWeaponPaths || _activeTab != ObjectivesMenuTab.Weapons ||
+            _selectedUnlockCard?.Item is not WeaponData weapon || SaveManager.Instance == null)
+            return;
+
+        var unlock = FindPathUnlock(weapon, path);
+        if (ResolveUnlockState(unlock, SaveManager.Instance) != UnlockCardState.Purchasable)
+            return;
+
+        bool purchased;
+        _handlingPurchase = true;
+        try { purchased = SaveManager.Instance.TryPurchase(unlock); }
+        finally { _handlingPurchase = false; }
+        RequestRefresh();
+        if (purchased) _weaponPathsPanel.FocusPathsTab();
+    }
+
     private void SetActiveTab(ObjectivesMenuTab tab, bool focus)
     {
-        if (tab != _activeTab)
-            CancelArmedPurchase(false);
-
+        bool categoryChanged = tab != _activeTab;
+        if (categoryChanged) _showWeaponPaths = false;
         _activeTab = tab;
         ApplyTabVisibility();
+        if (categoryChanged && (tab == ObjectivesMenuTab.Weapons || tab == ObjectivesMenuTab.Items))
+            RefreshUnlockCards(SaveManager.Instance);
         if (focus)
             FocusActiveTab();
     }
@@ -1015,14 +1169,18 @@ public class ObjectivesMenuUI : MonoBehaviour
     private void ApplyTabVisibility()
     {
         bool objectivesActive = _activeTab == ObjectivesMenuTab.Objectives;
-        bool unlocksActive = _activeTab == ObjectivesMenuTab.Unlocks;
+        bool weaponsActive = _activeTab == ObjectivesMenuTab.Weapons;
+        bool itemsActive = _activeTab == ObjectivesMenuTab.Items;
+        bool unlocksActive = weaponsActive || itemsActive;
         bool upgradesActive = _activeTab == ObjectivesMenuTab.Upgrades;
 
         SetActive(_objectivesTabRoot, objectivesActive);
         SetActive(_unlocksTabRoot, unlocksActive);
         SetActive(_upgradesTabRoot, upgradesActive);
         SetActive(_objectivesTabSelectedState, objectivesActive);
-        SetActive(_unlocksTabSelectedState, unlocksActive);
+        SetActive(_unlocksTabSelectedState, weaponsActive);
+        SetActive(_itemsTabSelectedState, itemsActive);
+        SetActive(_starterItemsFilter, itemsActive);
         SetActive(_upgradesTabSelectedState, upgradesActive);
 
         if (upgradesActive)
@@ -1055,10 +1213,12 @@ public class ObjectivesMenuUI : MonoBehaviour
         if (_selectedUnlockCard != null)
         {
             _selectedUnlockCard.Focus();
-            ScrollIntoView(_unlocksScrollRect, _selectedUnlockCard.transform as RectTransform);
+            if (!_usingArsenal) ScrollIntoView(_unlocksScrollRect, _selectedUnlockCard.transform as RectTransform);
         }
-        else if (_unlocksTabButton != null)
-            Focus(_unlocksTabButton.gameObject);
+        else if (_activeTab == ObjectivesMenuTab.Items && _starterItemsFilter != null && _starterItemsFilter.activeInHierarchy)
+            Focus(_starterItemsFilter);
+        else
+            Focus((_activeTab == ObjectivesMenuTab.Items ? _itemsTabButton : _unlocksTabButton)?.gameObject);
     }
 
     private static void ScrollIntoView(ScrollRect scrollRect, RectTransform target)

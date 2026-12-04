@@ -9,6 +9,9 @@ public sealed class SettingsScreenUI : MonoBehaviour
     [SerializeField] private Button _controlsCategoryButton;
     [SerializeField] private Button _audioCategoryButton;
     [SerializeField] private Button _feedbackCategoryButton;
+    [SerializeField] private GameObject _controlsCategorySelected;
+    [SerializeField] private GameObject _audioCategorySelected;
+    [SerializeField] private GameObject _feedbackCategorySelected;
     [SerializeField] private GameObject _controlsPanel;
     [SerializeField] private GameObject _audioPanel;
     [SerializeField] private GameObject _feedbackPanel;
@@ -48,7 +51,8 @@ public sealed class SettingsScreenUI : MonoBehaviour
     [SerializeField] private TitleScreenScreenStack _screenStack;
 
     private UserSettingsService _service;
-    private UserSettingsCategory _category = UserSettingsCategory.Controls;
+    [SerializeField] private TMP_Text _resolutionValue;
+    private UserSettingsCategory _category = UserSettingsCategory.Audio;
     private bool _resetCategoryArmed;
     private bool _resetAllArmed;
     private bool _listenersBound;
@@ -73,7 +77,7 @@ public sealed class SettingsScreenUI : MonoBehaviour
     {
         ConfigureRanges();
         BindControlListeners();
-        SetCategory(UserSettingsCategory.Controls, false);
+        SetCategory(_category, false);
         ResetConfirmationState();
     }
 
@@ -115,6 +119,13 @@ public sealed class SettingsScreenUI : MonoBehaviour
     private void SetCategory(UserSettingsCategory category, bool moveFocus)
     {
         _category = category;
+        if (_resolutionValue != null) _resolutionValue.text = $"{Screen.width} × {Screen.height}";
+        if (_controlsCategorySelected != null)
+            _controlsCategorySelected.SetActive(category == UserSettingsCategory.Controls);
+        if (_audioCategorySelected != null)
+            _audioCategorySelected.SetActive(category == UserSettingsCategory.Audio);
+        if (_feedbackCategorySelected != null)
+            _feedbackCategorySelected.SetActive(category == UserSettingsCategory.Feedback);
         if (_controlsPanel != null)
             _controlsPanel.SetActive(category == UserSettingsCategory.Controls);
         if (_audioPanel != null)
@@ -128,7 +139,7 @@ public sealed class SettingsScreenUI : MonoBehaviour
         Selectable target = category switch
         {
             UserSettingsCategory.Controls => _horizontalSensitivitySlider,
-            UserSettingsCategory.Audio => _sfxVolumeSlider,
+            UserSettingsCategory.Audio => _musicVolumeSlider,
             UserSettingsCategory.Feedback => _reducedMotionToggle,
             _ => null
         };
@@ -313,7 +324,7 @@ public sealed class SettingsScreenUI : MonoBehaviour
         _resetCategoryArmed = false;
         _resetAllArmed = false;
         if (_resetCategoryLabel != null)
-            _resetCategoryLabel.text = "RESET CATEGORY";
+            _resetCategoryLabel.text = "RESTORE DEFAULTS";
         if (_resetAllLabel != null)
             _resetAllLabel.text = "RESET ALL";
     }
