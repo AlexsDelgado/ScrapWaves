@@ -14,6 +14,10 @@ public sealed class ExitDoorTraversal : MonoBehaviour
     [SerializeField] private BoxCollider _panel;
     [SerializeField] private Bounds _aperture = new(new Vector3(0f, 1.67f, .36f), new Vector3(2.52f, 2.65f, .24f));
 
+    // The rigidbody can settle fractionally into the sill or closed panel.
+    // Keep this in world metres so a stretched door never grants a large grace zone.
+    private const float ContactSlopMetres = .10f;
+
     private ExitDoor _subscribedDoor;
     private PlayerMovement _player;
     private Rigidbody _body;
@@ -123,7 +127,11 @@ public sealed class ExitDoorTraversal : MonoBehaviour
         }
 
         float panelTop = PanelBoundsInDoorSpace().max.y;
-        bool fullyInArena = center.z - extents.z >= _aperture.max.z;
+        Vector3 doorScale = _door.transform.lossyScale;
+        float frontSlop = ContactSlopMetres / Mathf.Max(.0001f, Mathf.Abs(doorScale.z));
+        float floorMin = _aperture.min.y - ContactSlopMetres / Mathf.Max(.0001f, Mathf.Abs(doorScale.y));
+        bool fullyInArena = center.z >= _aperture.max.z
+            && center.z - extents.z >= _aperture.max.z - frontSlop;
 
         if (!_hasSample)
         {
@@ -139,7 +147,7 @@ public sealed class ExitDoorTraversal : MonoBehaviour
             Vector3 sweptRadii = Vector3.Max(radii, _previousRadii);
             float halfSegment = Mathf.Max(Mathf.Abs(segment.y), Mathf.Abs(_previousSegment.y));
             bool upright = IsUpright(segment) && IsUpright(_previousSegment);
-            if (!PathFitsOpening(_previousCenter, center, sweptExtents, sweptRadii, halfSegment, upright, panelTop))
+            if (!PathFitsOpening(_previousCenter, center, sweptExtents, sweptRadii, halfSegment, upright, panelTop, floorMin))
                 _approachedFromArena = false;
             else if (center.z + extents.z <= _aperture.min.z && center.z < _previousCenter.z)
             {
@@ -213,7 +221,7 @@ public sealed class ExitDoorTraversal : MonoBehaviour
     private static bool IsUpright(Vector3 segment) => Mathf.Abs(segment.x) <= .00001f && Mathf.Abs(segment.z) <= .00001f;
 
     private bool PathFitsOpening(Vector3 from, Vector3 to, Vector3 extents, Vector3 radii,
-        float halfSegment, bool upright, float panelTop)
+        float halfSegment, bool upright, float panelTop, float floorMin)
     {
         // Clip the swept body path to the doorway slab. Testing the whole segment prevents
         // a fast dash from skipping a thin trigger or arriving behind the frame from the side.
@@ -272,7 +280,7 @@ public sealed class ExitDoorTraversal : MonoBehaviour
             Vector3 movement = to - from;
             return CapsuleMarginFits(from.x - _aperture.min.x, movement.x, radii.x, offset, slope, a, b)
                 && CapsuleMarginFits(_aperture.max.x - from.x, -movement.x, radii.x, offset, slope, a, b)
-                && CapsuleMarginFits(from.y - halfSegment - _aperture.min.y, movement.y, radii.y, offset, slope, a, b)
+                && CapsuleMarginFits(from.y - halfSegment - floorMin, movement.y, radii.y, offset, slope, a, b)
                 && CapsuleMarginFits(_aperture.max.y - from.y - halfSegment, -movement.y, radii.y, offset, slope, a, b)
                 && CapsuleMarginFits(from.y - halfSegment - panelTop, movement.y, radii.y, offset, slope, a, b);
         }
@@ -285,7 +293,7 @@ public sealed class ExitDoorTraversal : MonoBehaviour
             const float tolerance = .00001f;
             return position.x - extents.x >= _aperture.min.x - tolerance
                 && position.x + extents.x <= _aperture.max.x + tolerance
-                && position.y - extents.y >= _aperture.min.y - tolerance
+                && position.y - extents.y >= floorMin - tolerance
                 && position.y + extents.y <= _aperture.max.y + tolerance
                 && position.y - extents.y >= panelTop - tolerance;
         }
