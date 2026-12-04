@@ -104824,6 +104824,7 @@ MonoBehaviour:
   _craftingStation: {fileID: 0}
   _exitDoor: {fileID: 0}
   _exitObjective: {fileID: 0}
+  _overheatManager: {fileID: 0}
   _craftingStationDelaySeconds: 20
   _guideDurationSeconds: 5
   _dialogueGuideDurationSeconds: 10
@@ -123655,13 +123656,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1935590269}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.053116936, y: -0.6873705, z: 0.050527446, w: 0.72259766}
-  m_LocalPosition: {x: 140.57716, y: -5.32, z: -19.41274}
+  m_LocalRotation: {x: 0.26766968, y: -0.083101116, z: 0.097243324, w: 0.95498216}
+  m_LocalPosition: {x: -25.889824, y: 189.97998, z: -153.21454}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1793030832}
-  m_LocalEulerAnglesHint: {x: 8.40831, y: -87.137596, z: 0}
+  m_LocalEulerAnglesHint: {x: 31.83, y: -7.212, z: 9.57}
 --- !u!114 &1935590271
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -123702,9 +123703,9 @@ Light:
   serializedVersion: 12
   m_Type: 0
   m_Color: {r: 1, g: 0.79, b: 0.24, a: 1}
-  m_Intensity: 4200
-  m_Range: 68
-  m_SpotAngle: 29
+  m_Intensity: 10000
+  m_Range: 11300.709
+  m_SpotAngle: 89.33708
   m_InnerSpotAngle: 14
   m_CookieSize2D: {x: 0.5, y: 0.5}
   m_Shadows:
@@ -135387,7 +135388,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 90fbc786a0c97dc4588c57ec5b3df6c7, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DoorEndgame
   _arenaCenter: {x: 0, y: 0, z: 0}
   _burstRadius: 18
@@ -135395,6 +135396,8 @@ MonoBehaviour:
   _incinerationGrowth: 1.45
   _initialIncinerationDamage: 3
   _fissureBlastSound: {fileID: 0}
+  _riftVisualSize: {x: 27.6, y: 69}
+  _riftVisualYaw: 35
 --- !u!1001 &8930610363562363115
 PrefabInstance:
   m_ObjectHideFlags: 0
