@@ -28,7 +28,7 @@ public sealed class ReticleHudAuthoringTests
         Assert.That(canvas.transform.parent, Is.EqualTo(ui.transform));
         Assert.That(hud.GetComponentsInChildren<Canvas>(true), Is.Empty);
         Assert.That(canvas.GetComponent<Canvas>().renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
-        foreach (string field in new[] { "_wideBracketRoot", "_circleDotRoot", "_mortarVRoot", "_rocketFrame" })
+        foreach (string field in new[] { "_wideBracketRoot", "_flameParenthesesRoot", "_circleDotRoot", "_mortarVRoot", "_rocketFrame" })
         {
             RectTransform shape = Read<RectTransform>(hud, field);
             Assert.That(shape.IsChildOf(canvas.transform), Is.True);
@@ -81,12 +81,38 @@ public sealed class ReticleHudAuthoringTests
         var (hud, ui) = CreateAuthored();
         int[] hierarchy = Hierarchy(ui);
         Invoke(hud, "Awake");
-        foreach (ReticleMode mode in new[] { ReticleMode.CircleDot, ReticleMode.WideBrackets, ReticleMode.Mortar, ReticleMode.RocketLock, ReticleMode.Hidden })
+        foreach (ReticleMode mode in new[] { ReticleMode.CircleDot, ReticleMode.WideBrackets, ReticleMode.FlameParentheses, ReticleMode.Mortar, ReticleMode.RocketLock, ReticleMode.Hidden })
             Invoke(hud, "ApplyMode", mode);
         hud.SetVisible(false);
         hud.SetVisible(true);
         Assert.That(Hierarchy(ui), Is.EqualTo(hierarchy));
         Assert.That(hud.transform.childCount, Is.Zero);
+    }
+
+    [Test]
+    public void FlamethrowerParentheses_HavePersistentMirroredSpritesAndDoNotAlterBlade()
+    {
+        var (hud, _) = CreateAuthored();
+        RectTransform flame = Read<RectTransform>(hud, "_flameParenthesesRoot");
+        RectTransform blade = Read<RectTransform>(hud, "_wideBracketRoot");
+        Image left = flame.Find("LeftArc").GetComponent<Image>();
+        Image right = flame.Find("RightArc").GetComponent<Image>();
+        Assert.That(right.sprite, Is.SameAs(left.sprite));
+        Assert.That(AssetDatabase.Contains(left.sprite), Is.True);
+        Assert.That(right.rectTransform.localScale.x, Is.EqualTo(-left.rectTransform.localScale.x));
+        Assert.That(right.rectTransform.anchoredPosition.x, Is.EqualTo(-left.rectTransform.anchoredPosition.x));
+        Assert.That(left.raycastTarget || right.raycastTarget, Is.False);
+        Assert.That(blade.Find("LeftVertical"), Is.Not.Null);
+
+        Invoke(hud, "ApplyMode", ReticleMode.FlameParentheses);
+        Assert.That(flame.gameObject.activeSelf, Is.True);
+        Assert.That(blade.gameObject.activeSelf, Is.False);
+        Invoke(hud, "ApplyManualCycle", true, 0.5f);
+        Assert.That(flame.GetComponent<CanvasGroup>().alpha,
+            Is.EqualTo(Read<float>(hud, "_incomingReticleOpacity")));
+        Invoke(hud, "ApplyMode", ReticleMode.WideBrackets);
+        Assert.That(blade.gameObject.activeSelf, Is.True);
+        Assert.That(flame.gameObject.activeSelf, Is.False);
     }
 
     [Test]

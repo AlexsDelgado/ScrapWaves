@@ -27,9 +27,12 @@ public class ReticleHud : MonoBehaviour
     [SerializeField] private Color _weakPointFlashColor = new Color(1f, 0f, 0f, 1f);
     [SerializeField, Min(0.01f)] private float _weakPointFlashDuration = 0.18f;
 
-    [Header("Blade / Flamethrower")]
+    [Header("Blade")]
     [SerializeField] private Vector2 _wideBracketFrameSize = new Vector2(250f, 70f);
     [SerializeField, Min(1f)] private float _wideBracketArmLength = 54f;
+
+    [Header("Flamethrower")]
+    [SerializeField] private Vector2 _flameFrameSize = new Vector2(250f, 70f);
 
     [Header("Cannon / Launcher")]
     [SerializeField, Min(8f)] private float _circleDiameter = 34f;
@@ -55,6 +58,7 @@ public class ReticleHud : MonoBehaviour
     [Header("Authored Views")]
     [SerializeField] private GameObject _canvasRoot;
     [SerializeField] private RectTransform _wideBracketRoot;
+    [SerializeField] private RectTransform _flameParenthesesRoot;
     [SerializeField] private RectTransform _circleDotRoot;
     [SerializeField] private RectTransform _mortarVRoot;
     [SerializeField] private RectTransform _rocketFrame;
@@ -242,6 +246,7 @@ public class ReticleHud : MonoBehaviour
             BuildUi(uiRoot);
             _authoredTintImages = _reticleTintImages.ToArray();
         }
+        AuthorFlamethrowerUi();
         AuthorManualCycleUi();
         if (_mortarMarkerRoot == null) BuildMortarMarker(uiRoot);
         AuthorMortarProfileMarkers(uiRoot);
@@ -252,11 +257,43 @@ public class ReticleHud : MonoBehaviour
         EditorUtility.SetDirty(this);
     }
 
+    public bool AuthorFlamethrowerUi()
+    {
+        if (_canvasRoot == null || _flameParenthesesRoot != null) return false;
+        _flameParenthesesRoot = CreateCenteredRoot("FlamethrowerParenthesesReticle", _flameFrameSize);
+        _flameParenthesesRoot.gameObject.layer = _canvasRoot.layer;
+        Sprite arc = CreateFlameArcSprite();
+        Vector2 arcSize = new(26f, 76f);
+        float x = _flameFrameSize.x * 0.5f - 9f;
+        arcSize.y *= _flameFrameSize.y / 70f;
+        var tintImages = new List<Image>(_authoredTintImages);
+        foreach (int side in new[] { -1, 1 })
+        {
+            string name = side < 0 ? "LeftArc" : "RightArc";
+            Vector2 position = new(side * x, 0f);
+            Image shadow = CreateImage(_flameParenthesesRoot, name + "_Shadow",
+                position + _shadowOffset, arcSize, _shadowColor, arc);
+            Image front = CreateImage(_flameParenthesesRoot, name, position, arcSize, _lineColor, arc);
+            shadow.gameObject.layer = front.gameObject.layer = _canvasRoot.layer;
+            Vector3 mirror = new(-side, 1f, 1f);
+            shadow.rectTransform.localScale = front.rectTransform.localScale = mirror;
+            tintImages.Add(front);
+        }
+        _authoredTintImages = tintImages.ToArray();
+        CanvasGroup group = _flameParenthesesRoot.gameObject.AddComponent<CanvasGroup>();
+        var groups = new List<CanvasGroup>(_reticleGroups) { group };
+        _reticleGroups = groups.ToArray();
+        _flameParenthesesRoot.gameObject.SetActive(false);
+        EditorUtility.SetDirty(this);
+        return true;
+    }
+
     public void AuthorManualCycleUi()
     {
         var groups = new List<CanvasGroup>();
-        foreach (RectTransform root in new[] { _wideBracketRoot, _circleDotRoot, _mortarVRoot, _rocketFrame })
+        foreach (RectTransform root in new[] { _wideBracketRoot, _circleDotRoot, _mortarVRoot, _rocketFrame, _flameParenthesesRoot })
         {
+            if (root == null) continue;
             CanvasGroup group = root.GetComponent<CanvasGroup>();
             if (group == null) group = root.gameObject.AddComponent<CanvasGroup>();
             groups.Add(group);
@@ -436,6 +473,7 @@ public class ReticleHud : MonoBehaviour
     private void ApplyMode(ReticleMode mode)
     {
         SetRootActive(_wideBracketRoot, mode == ReticleMode.WideBrackets);
+        SetRootActive(_flameParenthesesRoot, mode == ReticleMode.FlameParentheses);
         SetRootActive(_circleDotRoot, mode == ReticleMode.CircleDot);
         SetRootActive(_mortarVRoot, mode == ReticleMode.Mortar);
         SetRootActive(_rocketFrame, mode == ReticleMode.RocketLock);
@@ -852,6 +890,48 @@ public class ReticleHud : MonoBehaviour
 
 #if UNITY_EDITOR
     private const string ReticleResourceFolder = "Assets/Art/UI/Reticle";
+
+    private Sprite CreateFlameArcSprite()
+    {
+        EnsureResourceFolder();
+        string key = _lineThickness.ToString("R", CultureInfo.InvariantCulture).Replace('.', '_');
+        string path = ReticleResourceFolder + "/FlameParenthesis_" + key + ".asset";
+        foreach (Object existing in AssetDatabase.LoadAllAssetsAtPath(path))
+            if (existing is Sprite sprite) return sprite;
+
+        // Generate one round-ended arc at 3x resolution; both HUD sides share this sprite.
+        const int density = 3, width = 26, height = 76;
+        const float radius = 48f, centerX = 52f, endY = 35f;
+        int w = width * density, h = height * density;
+        float maxAngle = Mathf.Asin(endY / radius);
+        Texture2D texture = new(w, h, TextureFormat.RGBA32, false)
+        {
+            name = "FlameParenthesis",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        Color[] pixels = new Color[w * h];
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            float px = (x + 0.5f) / density;
+            float py = (y + 0.5f) / density - height * 0.5f;
+            float angle = Mathf.Clamp(Mathf.Atan2(py, centerX - px), -maxAngle, maxAngle);
+            Vector2 nearest = new(centerX - radius * Mathf.Cos(angle), radius * Mathf.Sin(angle));
+            float distance = Vector2.Distance(new Vector2(px, py), nearest);
+            float alpha = Mathf.Clamp01((_lineThickness * 0.5f - distance) * density + 0.5f);
+            pixels[y * w + x] = new Color(1f, 1f, 1f, alpha);
+        }
+        texture.SetPixels(pixels);
+        texture.Apply(false, true);
+        Sprite result = Sprite.Create(texture, new Rect(0f, 0f, w, h), Vector2.one * 0.5f, density,
+            0, SpriteMeshType.FullRect);
+        result.name = "FlameParenthesis";
+        AssetDatabase.CreateAsset(texture, path);
+        AssetDatabase.AddObjectToAsset(result, texture);
+        AssetDatabase.SaveAssetIfDirty(texture);
+        return result;
+    }
 
     private Sprite CreateRingSprite()
     {
