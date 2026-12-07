@@ -83,6 +83,7 @@ public class PlayerHealth : MonoBehaviour
 
     /// <summary>Daño directo (no burn); para flash de impacto en HUD.</summary>
     public event Action OnHitDamageTaken;
+    public event Action<int> OnHealthLost;
 
     /// <summary>Grants pickup/ability protection against hits and burn, without shortening an existing grant.</summary>
     public void GrantInvulnerability(float seconds)
@@ -283,12 +284,15 @@ public class PlayerHealth : MonoBehaviour
         if (amount <= 0 || _currentHealth <= 0 || _isDead)
             return;
 
+        int healthBefore = _currentHealth;
         int finalAmount = PlayerStatMath.ApplyDamageResistance(Stats, amount);
         _currentHealth -= finalAmount;
         if (_currentHealth < 0)
             _currentHealth = 0;
 
         RegisterDamageTaken(Time.time);
+        int healthLost = healthBefore - _currentHealth;
+        if (healthLost > 0) OnHealthLost?.Invoke(healthLost);
         OnHealthChanged?.Invoke();
 
         if (_currentHealth <= 0 && !_isDead)
@@ -386,6 +390,7 @@ public class PlayerHealth : MonoBehaviour
 
         AudioManager.TryPlayPlayerHurt();
         OnHitDamageTaken?.Invoke();
+        if (healthLost > 0) OnHealthLost?.Invoke(healthLost);
         OnHealthChanged?.Invoke();
 
         if (_currentHealth <= 0 && !_isDead)
