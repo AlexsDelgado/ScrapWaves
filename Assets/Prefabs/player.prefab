@@ -612,6 +612,7 @@ MonoBehaviour:
   _airborneDashRegenTime: 4
   _slideStartSpeedMultiplier: 1.5
   _minSlideSpeed: 2
+  _minimumDownhillSlideAngle: 5
   _postDashFrictionMultiplier: 3.5
   _postDashFrictionDuration: 0.18
   _knockbackWindow: 0.3
@@ -761,6 +762,8 @@ MonoBehaviour:
   _clearSwarmOnOverheatEnd: 0
   _logState: 0
   _swarmEnemyPool: {fileID: 0}
+  _preparationDuration: 5
+  _playerPlatformState: {fileID: 0}
 --- !u!54 &5549646721490838355
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -876,7 +879,6 @@ MonoBehaviour:
   _mortarInnerRingWidth: 0.07
   _mortarOuterRingWidth: 0.05
   _mortarSurfaceOffset: 0.04
-  _mortarPredictionInterval: 0.04
   _mortarLandingColor: {r: 1, g: 1, b: 1, a: 0.95}
   _mortarBlastColor: {r: 1, g: 0.45, b: 0.05, a: 0.7}
   _rocketMinimumFrameSize: {x: 180, y: 100}
@@ -930,6 +932,8 @@ MonoBehaviour:
   _pauseWhileChoosing: 1
   _thirdPersonCamera: {fileID: 0}
   _levelUpView: {fileID: 0}
+  _tutorialLevelUpView: {fileID: 0}
+  _tutorialDefinition: {fileID: 0}
   _weaponSelectionView: {fileID: 0}
   _content: {fileID: 11400000, guid: b6bdbdb8b2ea2f0448b4e11131c7221a, type: 2}
 --- !u!114 &901000003
@@ -1181,6 +1185,7 @@ MonoBehaviour:
   _showEmpty: 1
   _display: {fileID: 0}
   _canvas: {fileID: 0}
+  _showPickupFeedback: 0
 --- !u!114 &1631330456484713432
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1280,8 +1285,10 @@ MonoBehaviour:
   _locomotionPlayback: 1
   _velocityBlendTime: 0.08
   _stateBlendTime: 0.09
+  _slideRecoveryTime: 0.18
   _jumpPoseTime: 0.2
   _landingPoseTime: 0.22
+  _movingLandingBend: 4
   _upperBodyWeight: 1
   _actionBlendTime: 0.045
   _firePoseTime: 0.28
