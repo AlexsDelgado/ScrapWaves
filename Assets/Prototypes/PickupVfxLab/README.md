@@ -1,4 +1,4 @@
-# Pickup VFX Lab (visual prototype, not production integration)
+# Pickup VFX Lab
 
 Open PickupVfxLab.unity under Assets/Prototypes/PickupVfxLab.
 Play: Left/Right arrows compare variants. C toggles background clutter.
@@ -17,14 +17,14 @@ Outputs in Logs/PickupVfxPreview (not source-controlled):
 A scene validation menu checks missing/broken shaders, gameplay script isolation and build-list exclusion.
 
 This is a readability experiment: the cel/combined shader is deliberately simple and does not duplicate the complete production surface shader. Inspect color/detail loss as well as visibility. Bloom uses a prototype-only profile; it does not change production postprocessing.
-Recommended decision: compare 01 (quiet), 06 (balanced) and 07 (graphic). No option is automatically applied to the game.
+Gameplay uses Fresnel + Aura. The aura is shown on the ground outside pickup range and hides as the pickup starts moving toward the player. The Fresnel stays visible.
 
 
 ## Test on real gameplay drops (Unity Editor only)
 
 1. Open **ScrapWaves > Prototypes > Pickup VFX > Gameplay Tester**. Dock it next to the Game view if desired.
-2. Choose a style for **Crafting materials** and **Power-ups** independently. Both default to **Baseline (original)** in a new editor session.
+2. Choose a style for **Crafting materials** and **Power-ups** independently. Both default to **Fresnel + Aura (game default)**.
 3. Press Play from **TitleScreen** and start a run normally, or enter Play directly from **GameplayScene**. An **[Editor] Pickup VFX Tester** object appears in the Hierarchy during Play Mode; its Inspector exposes the same controls.
-4. Change styles mid-run to compare the same drops. The tester updates existing and newly spawned ground drops. **Reset both to Baseline** restores the original renderers.
+4. Change styles mid-run to compare the same drops. The tester updates existing and newly spawned ground drops. **Reset to game default** restores Fresnel + Aura. Select **Original** to compare against the unstyled art.
 
-This uses the live camera, scene lighting, and current bloom settings. It only previews crafting material drops and temporary power-up pickups; XP, Scrap, keys and pickup/loot behavior are unchanged. The tester and its material instances are temporary and never saved into the production scenes, prefabs or builds. Dropdown choices stay in the current Unity editor session only.
+This uses the live camera, scene lighting, and current bloom settings. Only crafting material drops and temporary power-ups use these effects. XP, Scrap, keys and pickup behavior are unchanged. The tester is editor-only; dropdown choices do not affect builds.

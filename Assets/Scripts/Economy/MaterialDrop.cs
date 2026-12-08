@@ -26,6 +26,13 @@ public class MaterialDrop : MonoBehaviour
 
     private bool _isFalling;
     private float _fallVelocity;
+    private GroundPickupReadability _readability;
+
+#if UNITY_EDITOR
+    public void PreviewReadabilityStyle(int style) => _readability?.SetStyle(style);
+#endif
+
+    private void OnDisable() => _readability?.ResetGround();
 
     private void Awake()
     {
@@ -68,6 +75,7 @@ public class MaterialDrop : MonoBehaviour
         if (prefab == null)
         {
             // Sin visual: no reactivar la esfera vacía; el pickup por distancia sigue funcionando.
+            _readability?.Bind(null, GroundPickupReadability.MaterialAccent, false);
             Debug.LogWarning($"MaterialDrop: no hay VisualPrefab para {material}. Asignalo en MaterialDropVisualCatalog.", this);
             return;
         }
@@ -83,6 +91,8 @@ public class MaterialDrop : MonoBehaviour
         }
 
         instance.SetActive(true);
+        _readability ??= new GroundPickupReadability(transform);
+        _readability.Bind(instance.transform, GroundPickupReadability.MaterialAccent, false);
     }
 
     private static void StripGameplayComponents(GameObject root)
@@ -126,18 +136,29 @@ public class MaterialDrop : MonoBehaviour
         if (_isFalling)
         {
             Vector3 fallPos = transform.position;
-            if (PickupGroundFall.Tick(ref fallPos, ref _fallVelocity, Time.deltaTime, _spawnHeightOffset, _groundMask))
+            if (PickupGroundFall.Tick(ref fallPos, ref _fallVelocity, Time.deltaTime, _spawnHeightOffset,
+                _groundMask, out var ground))
+            {
                 _isFalling = false;
+                transform.position = fallPos;
+                _readability?.SetGround(fallPos, ground);
+                return;
+            }
             transform.position = fallPos;
             return;
         }
 
         MaterialPickupReceiver receiver = MaterialPickupReceiver.Instance;
         if (receiver == null)
+        {
+            _readability?.UpdateAura(transform.position, false, _groundMask);
             return;
+        }
 
         Vector3 target = receiver.PickupPoint;
         float dist = Vector3.Distance(transform.position, target);
+        bool attracts = _magnetRadius > 0f && _magnetSpeed > 0f && dist <= _magnetRadius;
+        _readability?.UpdateAura(transform.position, attracts || dist <= _pickupRadius, _groundMask);
         if (dist <= _pickupRadius)
         {
             receiver.GrantMaterial(_material, _amount);
@@ -148,7 +169,7 @@ public class MaterialDrop : MonoBehaviour
             return;
         }
 
-        if (_magnetRadius > 0f && _magnetSpeed > 0f && dist <= _magnetRadius)
+        if (attracts)
             transform.position = Vector3.MoveTowards(transform.position, target, _magnetSpeed * Time.deltaTime);
     }
 }

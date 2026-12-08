@@ -17,13 +17,17 @@ public static class PickupGroundFall
     /// Avanza la caída un frame. Devuelve true cuando aterrizó (a partir de ahí dejar de llamarla
     /// y retomar el comportamiento normal del pickup).
     /// </summary>
-    public static bool Tick(ref Vector3 position, ref float verticalVelocity, float deltaTime, float groundOffset, LayerMask groundMask)
+    public static bool Tick(ref Vector3 position, ref float verticalVelocity, float deltaTime, float groundOffset, LayerMask groundMask) =>
+        Tick(ref position, ref verticalVelocity, deltaTime, groundOffset, groundMask, out _);
+
+    public static bool Tick(ref Vector3 position, ref float verticalVelocity, float deltaTime, float groundOffset,
+        LayerMask groundMask, out RaycastHit hit)
     {
         verticalVelocity += Gravity * deltaTime;
         position.y += verticalVelocity * deltaTime;
 
         Vector3 rayOrigin = new Vector3(position.x, position.y + GroundProbeHeight, position.z);
-        if (!Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, GroundProbeHeight + GroundProbeExtraDistance, groundMask, QueryTriggerInteraction.Ignore))
+        if (!Physics.Raycast(rayOrigin, Vector3.down, out hit, GroundProbeHeight + GroundProbeExtraDistance, groundMask, QueryTriggerInteraction.Ignore))
             return false;
 
         float groundY = hit.point.y + groundOffset;
