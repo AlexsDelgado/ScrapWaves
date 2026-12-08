@@ -346,16 +346,14 @@ public static class HudArtApplier
         RectTransform rt = NewChild(canvas, MaterialStripName);
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0f);
         rt.anchoredPosition = new Vector2(0f, bottom + 6f);
-        var layout = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
-        layout.childAlignment = TextAnchor.MiddleCenter;
-        layout.childControlWidth = layout.childControlHeight = false;
-        layout.childForceExpandWidth = layout.childForceExpandHeight = false;
-        var fitter = rt.gameObject.AddComponent<ContentSizeFitter>();
-        fitter.horizontalFit = fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        rt.sizeDelta = Vector2.zero;
 
         MaterialInventoryDisplayView view = MaterialInventoryDisplayView.Create(rt, MaterialDisplayLayout.Horizontal,
             showEmpty: true, showNames: false, iconSize: 40f, fontSize: 22f, spacing: 22f,
             iconLookup: t => AssetDatabase.LoadAssetAtPath<Sprite>($"{MaterialIconFolder}/Material_{t}.png"));
+        var content = (RectTransform)view.transform;
+        content.anchorMin = content.anchorMax = content.pivot = new Vector2(.5f, 0f);
+        content.anchoredPosition = Vector2.zero;
         rt.gameObject.AddComponent<MaterialInventoryHUD>().UseDisplay(view, showPickupFeedback: true);
     }
 

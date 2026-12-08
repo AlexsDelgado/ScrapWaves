@@ -256,9 +256,12 @@ public class MaterialInventoryDisplayView : MonoBehaviour
         rowLayout.childForceExpandWidth = false;
         rowLayout.childForceExpandHeight = false;
 
-        var fitter = rowGo.AddComponent<ContentSizeFitter>();
-        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        if (!CompactHorizontal)
+        {
+            var fitter = rowGo.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        }
 
         Sprite sprite = _iconLookup?.Invoke(type);
         if (sprite != null)
@@ -344,6 +347,8 @@ public class MaterialInventoryDisplayView : MonoBehaviour
             DestroyImmediate(existingLayout);
     }
 
+    private bool CompactHorizontal => _layout == MaterialDisplayLayout.Horizontal && !_showNames;
+
     private void ConfigureLayout()
     {
             if (_layout == MaterialDisplayLayout.Horizontal)
@@ -351,8 +356,8 @@ public class MaterialInventoryDisplayView : MonoBehaviour
                 var horizontal = gameObject.AddComponent<HorizontalLayoutGroup>();
                 horizontal.childAlignment = TextAnchor.MiddleCenter;
                 horizontal.spacing = _spacing;
-                horizontal.childControlWidth = false;
-                horizontal.childControlHeight = false;
+                horizontal.childControlWidth = CompactHorizontal;
+                horizontal.childControlHeight = CompactHorizontal;
                 horizontal.childForceExpandWidth = false;
                 horizontal.childForceExpandHeight = false;
             }
