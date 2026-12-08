@@ -162,7 +162,7 @@ Shader "ScrapWaves/Level/Below Level Fog"
                     crest = max(crest, smoothstep(0.66, 0.94, d) * (1.0 - smoothstep(0.99, 1.38, d)));
                 }
                 // The compressed outer shoulder remains visible against the darker cleared core.
-                density = density * (1.0 - 0.98 * cavity) + crest * (0.55 + 1.35 * density);
+                density *= 1.0 - 0.98 * cavity + 1.9 * crest;
                 return _Density * edge * height * density;
             }
 
@@ -235,35 +235,12 @@ Shader "ScrapWaves/Level/Below Level Fog"
                 #else
                     const int maxSteps = 16;
                 #endif
-                int steps = (int)clamp(ceil(span / 0.9), 4.0, (float)maxSteps);
-                float focusStart = entry;
-                float focusEnd = entry;
-                int beforeSteps = 0;
-                int focusSteps = 0;
-                // Reserve samples at the actor even when the rest of the ray crosses hundreds of metres.
-                if (_PlayerWake.w > 0)
-                {
-                    float3 toPlayer = _PlayerWake.xyz - input.positionWS;
-                    float centreT = dot(toPlayer, rayDir);
-                    float3 perpendicular = toPlayer - centreT * rayDir;
-                    float reach = 1.5 * _PlayerWake.w + _PlayerWakeHalfHeight;
-                    float halfChord = sqrt(max(0.0, reach * reach - dot(perpendicular, perpendicular)));
-                    focusStart = clamp(centreT - halfChord, entry, exitDistance);
-                    focusEnd = clamp(centreT + halfChord, entry, exitDistance);
-                    float detailSpan = focusEnd - focusStart;
-                    if (detailSpan > 0.01)
-                    {
-                        float front = focusStart - entry;
-                        float back = exitDistance - focusEnd;
-                        int minFront = front > 0.001 ? 1 : 0;
-                        int minBack = back > 0.001 ? 1 : 0;
-                        int detailBudget = front + back > 0.9 ? 3 * maxSteps / 4 : maxSteps;
-                        focusSteps = min((int)ceil(detailSpan / 0.46), min(detailBudget, maxSteps - minFront - minBack));
-                        int otherSteps = min(maxSteps - focusSteps, max(minFront + minBack, (int)ceil((front + back) / 0.9)));
-                        beforeSteps = clamp((int)round(otherSteps * front / max(front + back, 0.001)), minFront, otherSteps - minBack);
-                        steps = otherSteps + focusSteps;
-                    }
-                }
+                // All rays use the same foreground cells. Only the far cells expand for long sightlines.
+                // This keeps distant lighting independent of whether the ray grazes a player's wake.
+                float cellSize = min(span * 0.25, 16.0 / maxSteps);
+                int steps = (int)clamp(ceil(span / cellSize), 4.0, (float)maxSteps);
+                float extraDistance = max(0.0, span - maxSteps * cellSize);
+                float previousEnd = 0.0;
                 float jitter = lerp(0.25, 0.75, InterleavedGradientNoise(input.positionCS.xy, 0));
                 float opacityScale = _BaseColor.a * _Visibility;
                 float3 ambient = 0.16 + 0.45 * SampleSH(float3(0, 1, 0));
@@ -272,27 +249,12 @@ Shader "ScrapWaves/Level/Below Level Fog"
 
                 [loop] for (int i = 0; i < steps; ++i)
                 {
-                    float start = entry;
-                    float stepSize = span / steps;
-                    int segmentIndex = i;
-                    if (focusSteps > 0)
-                    {
-                        if (i < beforeSteps)
-                            stepSize = (focusStart - entry) / max(1, beforeSteps);
-                        else if (i < beforeSteps + focusSteps)
-                        {
-                            start = focusStart;
-                            stepSize = (focusEnd - focusStart) / focusSteps;
-                            segmentIndex -= beforeSteps;
-                        }
-                        else
-                        {
-                            start = focusEnd;
-                            stepSize = (exitDistance - focusEnd) / max(1, steps - beforeSteps - focusSteps);
-                            segmentIndex -= beforeSteps + focusSteps;
-                        }
-                    }
-                    float t = start + (segmentIndex + jitter) * stepSize;
+                    float cell = i + 1.0;
+                    float farFraction = saturate(2.0 * cell / maxSteps - 1.0);
+                    float nextEnd = min(span, cell * cellSize + extraDistance * farFraction * farFraction * farFraction);
+                    float stepSize = nextEnd - previousEnd;
+                    float t = entry + previousEnd + jitter * stepSize;
+                    previousEnd = nextEnd;
                     float3 positionWS = input.positionWS + t * rayDir;
                     float crest;
                     float density = SampleDensity(positionWS, originOS + t * dirOS, crest);
