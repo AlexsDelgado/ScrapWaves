@@ -14,6 +14,7 @@ public class ChallengeProgressTracker : MonoBehaviour
     private float _runMaxDamageInstance;
     private float _healthFullStamp = -1f;
     private bool _wasAtFullHealth;
+    private PlayerHealth _playerHealth;
 
     private void Awake()
     {
@@ -38,7 +39,9 @@ public class ChallengeProgressTracker : MonoBehaviour
         if (TutorialDirector.IsActive || SaveManager.Instance == null)
             return;
 
-        PlayerHealth health = FindAnyObjectByType<PlayerHealth>();
+        if (_playerHealth == null || !_playerHealth.gameObject.activeInHierarchy)
+            _playerHealth = FindAnyObjectByType<PlayerHealth>();
+        PlayerHealth health = _playerHealth;
         if (health == null || !health.IsAlive)
         {
             _runDamageFreeSeconds = 0f;

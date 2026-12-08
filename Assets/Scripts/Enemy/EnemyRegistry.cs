@@ -5,6 +5,7 @@ public static class EnemyRegistry
 {
     private static readonly List<Transform> _activeEnemies = new List<Transform>(256);
     private static readonly List<Collider> _candidateColliders = new List<Collider>(8);
+    private static readonly HashSet<Collider> _collectedColliders = new();
     private static readonly HashSet<Transform> _excludeScratch = new HashSet<Transform>();
     private static readonly List<float> _coneHitDistances = new List<float>(64);
 
@@ -72,6 +73,7 @@ public static class EnemyRegistry
     public static int CollectActiveEnemyColliders(List<Collider> results, bool includeTriggers = false)
     {
         results.Clear();
+        _collectedColliders.Clear();
 
         for (int i = _activeEnemies.Count - 1; i >= 0; i--)
         {
@@ -96,12 +98,13 @@ public static class EnemyRegistry
                 if (!includeTriggers && collider.isTrigger)
                     continue;
 
-                if (!results.Contains(collider))
+                if (_collectedColliders.Add(collider))
                     results.Add(collider);
             }
         }
 
         _candidateColliders.Clear();
+        _collectedColliders.Clear();
         return results.Count;
     }
 

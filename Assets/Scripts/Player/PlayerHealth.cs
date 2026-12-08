@@ -33,7 +33,8 @@ public class PlayerHealth : MonoBehaviour
 
     private readonly List<Collider> _playerCollisionColliders = new();
     private readonly List<Collider> _enemyCollisionColliders = new();
-    private readonly List<IgnoredEnemyCollisionPair> _ignoredEnemyCollisionPairs = new();
+    private HashSet<(Collider Player, Collider Enemy)> _ignoredEnemyCollisionPairs = new();
+    private HashSet<(Collider Player, Collider Enemy)> _nextEnemyCollisionPairs = new();
 
     private const float BurnTickInterval = 0.5f;
     private float _burnRemaining;
@@ -449,7 +450,6 @@ public class PlayerHealth : MonoBehaviour
     {
         CollectPlayerCollisionColliders();
         EnemyRegistry.CollectActiveEnemyColliders(_enemyCollisionColliders);
-        RemoveStaleEnemyCollisionIgnores();
 
         for (int p = 0; p < _playerCollisionColliders.Count; p++)
         {
@@ -463,13 +463,16 @@ public class PlayerHealth : MonoBehaviour
                 if (enemyCollider == null || playerCollider == enemyCollider)
                     continue;
 
-                if (ContainsIgnoredEnemyCollisionPair(playerCollider, enemyCollider))
-                    continue;
-
-                Physics.IgnoreCollision(playerCollider, enemyCollider, true);
-                _ignoredEnemyCollisionPairs.Add(new IgnoredEnemyCollisionPair(playerCollider, enemyCollider));
+                var pair = (playerCollider, enemyCollider);
+                _nextEnemyCollisionPairs.Add(pair);
+                if (!_ignoredEnemyCollisionPairs.Remove(pair))
+                    Physics.IgnoreCollision(playerCollider, enemyCollider, true);
             }
         }
+
+        // Only pairs absent from the new snapshot remain in the previous set.
+        ClearEnemyCollisionIgnores();
+        (_ignoredEnemyCollisionPairs, _nextEnemyCollisionPairs) = (_nextEnemyCollisionPairs, _ignoredEnemyCollisionPairs);
     }
 
     private void CollectPlayerCollisionColliders()
@@ -484,57 +487,14 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
-    private void RemoveStaleEnemyCollisionIgnores()
-    {
-        for (int i = _ignoredEnemyCollisionPairs.Count - 1; i >= 0; i--)
-        {
-            IgnoredEnemyCollisionPair pair = _ignoredEnemyCollisionPairs[i];
-            if (pair.PlayerCollider != null
-                && pair.EnemyCollider != null
-                && _playerCollisionColliders.Contains(pair.PlayerCollider)
-                && _enemyCollisionColliders.Contains(pair.EnemyCollider))
-                continue;
-
-            RestoreIgnoredEnemyCollisionPair(pair);
-            _ignoredEnemyCollisionPairs.RemoveAt(i);
-        }
-    }
-
-    private bool ContainsIgnoredEnemyCollisionPair(Collider playerCollider, Collider enemyCollider)
-    {
-        for (int i = 0; i < _ignoredEnemyCollisionPairs.Count; i++)
-        {
-            IgnoredEnemyCollisionPair pair = _ignoredEnemyCollisionPairs[i];
-            if (pair.PlayerCollider == playerCollider && pair.EnemyCollider == enemyCollider)
-                return true;
-        }
-
-        return false;
-    }
-
     private void ClearEnemyCollisionIgnores()
     {
-        for (int i = _ignoredEnemyCollisionPairs.Count - 1; i >= 0; i--)
-            RestoreIgnoredEnemyCollisionPair(_ignoredEnemyCollisionPairs[i]);
+        foreach (var pair in _ignoredEnemyCollisionPairs)
+        {
+            if (pair.Player != null && pair.Enemy != null)
+                Physics.IgnoreCollision(pair.Player, pair.Enemy, false);
+        }
 
         _ignoredEnemyCollisionPairs.Clear();
-    }
-
-    private static void RestoreIgnoredEnemyCollisionPair(IgnoredEnemyCollisionPair pair)
-    {
-        if (pair.PlayerCollider != null && pair.EnemyCollider != null)
-            Physics.IgnoreCollision(pair.PlayerCollider, pair.EnemyCollider, false);
-    }
-
-    private readonly struct IgnoredEnemyCollisionPair
-    {
-        public readonly Collider PlayerCollider;
-        public readonly Collider EnemyCollider;
-
-        public IgnoredEnemyCollisionPair(Collider playerCollider, Collider enemyCollider)
-        {
-            PlayerCollider = playerCollider;
-            EnemyCollider = enemyCollider;
-        }
     }
 }
