@@ -292,6 +292,53 @@ public class WeaponUpgradeEffectTests
     }
 
     [Test]
+    public void PlayerInvulnerability_UpdatesCollisionPairsWhenEnemiesChangeDuringTheGrant()
+    {
+        GameObject player = new("Invulnerable Player");
+        GameObject first = new("Departing Enemy");
+        GameObject second = new("Arriving Enemy");
+        try
+        {
+            Collider playerBody = player.AddComponent<CapsuleCollider>();
+            Collider playerFeet = player.AddComponent<BoxCollider>();
+            PlayerHealth health = player.AddComponent<PlayerHealth>();
+            Collider firstBody = first.AddComponent<BoxCollider>();
+            Collider secondBody = second.AddComponent<BoxCollider>();
+            Collider trigger = second.AddComponent<SphereCollider>();
+            trigger.isTrigger = true;
+            EnemyRegistry.Register(first.transform);
+            Physics.SyncTransforms();
+
+            health.GrantInvulnerability(10f);
+            Assert.That(Physics.GetIgnoreCollision(playerBody, firstBody), Is.True);
+            Assert.That(Physics.GetIgnoreCollision(playerFeet, firstBody), Is.True);
+
+            EnemyRegistry.Unregister(first.transform);
+            EnemyRegistry.Register(second.transform);
+            InvokePrivate(health, "Update");
+            InvokePrivate(health, "Update");
+            Assert.That(Physics.GetIgnoreCollision(playerBody, firstBody), Is.False);
+            Assert.That(Physics.GetIgnoreCollision(playerFeet, firstBody), Is.False);
+            Assert.That(Physics.GetIgnoreCollision(playerBody, secondBody), Is.True);
+            Assert.That(Physics.GetIgnoreCollision(playerFeet, secondBody), Is.True);
+            Assert.That(Physics.GetIgnoreCollision(playerBody, trigger), Is.False);
+
+            SetPrivateField(health, "_invulnerableUntil", Time.time - 0.1f);
+            InvokePrivate(health, "Update");
+            Assert.That(Physics.GetIgnoreCollision(playerBody, secondBody), Is.False);
+            Assert.That(Physics.GetIgnoreCollision(playerFeet, secondBody), Is.False);
+        }
+        finally
+        {
+            EnemyRegistry.Unregister(first.transform);
+            EnemyRegistry.Unregister(second.transform);
+            Object.DestroyImmediate(player);
+            Object.DestroyImmediate(first);
+            Object.DestroyImmediate(second);
+        }
+    }
+
+    [Test]
     public void ExplosiveProjectile_DetonatesWhenFastMovementSweepsThroughGround()
     {
         GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
