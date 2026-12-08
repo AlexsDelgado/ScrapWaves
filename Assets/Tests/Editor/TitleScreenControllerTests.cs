@@ -93,7 +93,7 @@ public class TitleScreenControllerTests
     }
 
     [Test]
-    public void TitleScreenScene_UsesBackgroundOnlyWireframeComposition()
+    public void TitleScreenScene_UsesSharedScrapyardBackdrop()
     {
         Scene scene = OpenTitleScene();
         Transform[] transforms = FindAllInScene<Transform>(scene);
@@ -121,19 +121,12 @@ public class TitleScreenControllerTests
             "Navigation tips are forbidden only on the main screen; local Objectives/Settings hints may remain.");
 
         ScrapMenuBackgroundController background = FindExactlyOneInScene<ScrapMenuBackgroundController>(scene);
-        Graphic proceduralGraphic = ReadObjectReference<Graphic>(background, "_proceduralBackground");
-        Material proceduralMaterial = ReadObjectReference<Material>(background, "_proceduralBackgroundMaterial");
-        RectTransform backgroundRect = proceduralGraphic.rectTransform;
-        const float tolerance = 0.01f;
-
-        Assert.That(Vector2.Distance(backgroundRect.anchorMin, Vector2.zero), Is.LessThan(tolerance));
-        Assert.That(Vector2.Distance(backgroundRect.anchorMax, Vector2.one), Is.LessThan(tolerance));
-        Assert.That(backgroundRect.offsetMin.sqrMagnitude, Is.LessThan(tolerance * tolerance));
-        Assert.That(backgroundRect.offsetMax.sqrMagnitude, Is.LessThan(tolerance * tolerance));
-        Assert.That(proceduralMaterial.shader, Is.Not.Null);
-        Assert.That(proceduralMaterial.shader.isSupported, Is.True);
-        Assert.That(ShaderUtil.ShaderHasError(proceduralMaterial.shader), Is.False);
-        Assert.That(proceduralMaterial.HasProperty("_MainTex"), Is.True);
+        Terrain terrain = ReadObjectReference<Terrain>(background, "_terrain");
+        Assert.That(terrain.transform.IsChildOf(background.transform), Is.True);
+        Assert.That(terrain.terrainData, Is.Not.Null);
+        Assert.That(background.GetComponentsInChildren<MeshRenderer>(true), Is.Not.Empty);
+        Assert.That(background.GetComponentsInChildren<Collider>(true), Is.Empty);
+        Assert.That(transforms.Any(transform => transform.name == "ProceduralScrapyardBackground"), Is.False);
     }
 
     [Test]

@@ -154,11 +154,7 @@ public static class TitleScreenAuthoringValidator
         if (screenPunches.Length == 1)
             RequireSerializedReference(screenPunches[0], "_profile", result);
         if (backgrounds.Length == 1)
-        {
-            RequireSerializedReference(backgrounds[0], "_proceduralBackground", result);
-            RequireSerializedReference(backgrounds[0], "_proceduralBackgroundMaterial", result);
-            ValidateBackgroundMaterial(backgrounds[0], result);
-        }
+            ValidateScrapyardBackdrop(backgrounds[0], result);
         if (audioFeedback.Length == 1)
         {
             RequireSerializedReference(audioFeedback[0], "_source", result);
@@ -182,12 +178,12 @@ public static class TitleScreenAuthoringValidator
         RequireNamedObject(roots, "SafeArea", result);
         RequireNamedObject(roots, "TitleRoot", result);
         RequireNamedObject(roots, "MenuRoot", result);
-        RequireNamedObject(roots, "ProceduralScrapyardBackground", result);
+        RequireNamedObject(roots, "Scrapyard Backdrop", result);
         RequireNamedObject(roots, "FeedbackCanvas", result);
         RequireNamedObject(roots, "PersistentSystemsRoot", result);
 
         Transform[] transforms = roots.SelectMany(root => root.GetComponentsInChildren<Transform>(true)).ToArray();
-        ValidateMainMenuComposition(transforms, backgrounds, result);
+        ValidateMainMenuComposition(transforms, result);
         if (transforms.Any(transform => transform.name.IndexOf("Version", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                         transform.name.IndexOf("BuildLabel", StringComparison.OrdinalIgnoreCase) >= 0))
         {
@@ -230,7 +226,6 @@ public static class TitleScreenAuthoringValidator
 
     private static void ValidateMainMenuComposition(
         Transform[] transforms,
-        ScrapMenuBackgroundController[] backgrounds,
         Result result)
     {
         string[] forbiddenNames =
@@ -285,45 +280,33 @@ public static class TitleScreenAuthoringValidator
                 result.Error("MenuRoot must occupy the left side of SafeArea.");
         }
 
-        if (backgrounds.Length != 1)
-            return;
-
-        SerializedProperty graphicProperty = new SerializedObject(backgrounds[0])
-            .FindProperty("_proceduralBackground");
-        Graphic graphic = graphicProperty?.objectReferenceValue as Graphic;
-        if (graphic == null)
-            return;
-
-        RectTransform rect = graphic.rectTransform;
-        const float tolerance = 0.01f;
-        if (Vector2.Distance(rect.anchorMin, Vector2.zero) > tolerance ||
-            Vector2.Distance(rect.anchorMax, Vector2.one) > tolerance ||
-            rect.offsetMin.sqrMagnitude > tolerance * tolerance ||
-            rect.offsetMax.sqrMagnitude > tolerance * tolerance)
-        {
-            result.Error("The authored procedural background must stretch edge-to-edge with zero offsets.");
-        }
     }
 
-    private static void ValidateBackgroundMaterial(ScrapMenuBackgroundController background, Result result)
+    private static void ValidateScrapyardBackdrop(ScrapMenuBackgroundController background, Result result)
     {
-        SerializedProperty materialProperty = new SerializedObject(background)
-            .FindProperty("_proceduralBackgroundMaterial");
-        Material material = materialProperty?.objectReferenceValue as Material;
-        if (material == null)
-            return;
+        RequireSerializedReference(background, "_terrain", result);
+        if (background.GetComponentsInChildren<MeshRenderer>(true).Length == 0)
+            result.Error("The scrapyard backdrop is missing its prop meshes.");
+        if (background.GetComponentsInChildren<Collider>(true).Length != 0 ||
+            background.GetComponentsInChildren<MonoBehaviour>(true).Any(behaviour => behaviour != background))
+            result.Error("The menu backdrop must not contain gameplay scripts or colliders.");
 
-        Shader shader = material.shader;
-        if (shader == null)
+        SerializedProperty patrols = new SerializedObject(background).FindProperty("_patrols");
+        if (patrols.arraySize == 0)
+            result.Error("The scrapyard backdrop has no patrols.");
+        for (int i = 0; i < patrols.arraySize; i++)
         {
-            result.Error("The authored procedural background material has no shader.");
-            return;
+            SerializedProperty patrol = patrols.GetArrayElementAtIndex(i);
+            foreach (string reference in new[] { "actor", "entry", "exit" })
+                if (patrol.FindPropertyRelative(reference).objectReferenceValue == null)
+                    result.Error($"Backdrop patrol {i + 1} is missing {reference}.");
         }
 
-        if (!shader.isSupported || ShaderUtil.ShaderHasError(shader))
-            result.Error($"The authored procedural background shader '{shader.name}' is unsupported or has compiler errors.");
-        if (!material.HasProperty("_MainTex"))
-            result.Error("The authored procedural background material is missing the UI _MainTex property.");
+        foreach (Transform screen in background.gameObject.scene.GetRootGameObjects()
+                     .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                     .Where(candidate => candidate.name is "PlayScreen" or "ObjectivesScreen" or "SettingsScreen"))
+            if (screen.TryGetComponent<Image>(out var tint) && tint.enabled && tint.color.a >= 1f)
+                result.Error($"{screen.name} fully obscures the shared scrapyard backdrop.");
     }
 
     private static void ValidateControllerReferences(TitleScreenController controller, Result result)

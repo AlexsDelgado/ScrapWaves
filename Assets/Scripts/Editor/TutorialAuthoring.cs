@@ -230,7 +230,7 @@ public static class TutorialAuthoring
         Label("Body",help,"Every time you play, you complete objectives and collect Scrap. This scrap can be used to upgrade your starting stats, as well as upgrading your items and unlocking new items and weapon variants.",24,new Vector2(32,-128),new Vector2(830,146),Paper);
         var close=Button("Close",help,"E  CONTINUE",new Vector2(598,-302),new Vector2(270,42));
         var info=Button("Tutorial info",root.transform,"i   PROGRESSION HELP",new Vector2(0,0),new Vector2(275,44));
-        var infoRt=info.GetComponent<RectTransform>();infoRt.anchorMin=infoRt.anchorMax=new Vector2(1,1);infoRt.pivot=new Vector2(1,1);infoRt.anchoredPosition=new Vector2(-36,-22);
+        var infoRt=info.GetComponent<RectTransform>();infoRt.anchorMin=infoRt.anchorMax=new Vector2(1,1);infoRt.pivot=new Vector2(1,1);infoRt.anchoredPosition=new Vector2(-390,-122);
         var accent=Rect("Tutorial pending",title.ObjectivesButton.transform,new Vector2(1,.5f),new Vector2(8,40),new Vector2(-52,0)); accent.pivot=new Vector2(1,.5f);accent.gameObject.AddComponent<Image>().color=Sage;
 
         var accentGroup=accent.gameObject.AddComponent<CanvasGroup>();accentGroup.alpha=0;accentGroup.blocksRaycasts=false;
