@@ -25,6 +25,7 @@ public static class CraftingStationRotation
         public IRandomSource Random = new RandomSource();
         public CraftingStation Active;
         public bool Initialized;
+        public bool Rotates = true;
     }
 
     private static readonly Dictionary<int, ScenePool> Pools = new Dictionary<int, ScenePool>();
@@ -53,7 +54,7 @@ public static class CraftingStationRotation
         ScenePool pool = GetOrCreate(station.gameObject.scene);
         if (pool.Stations.Contains(station)) return;
         pool.Stations.Add(station);
-        station.SetAvailability(false);
+        station.SetAvailability(!pool.Rotates);
         // Late arrivals do not replace a healthy active station.
         if (pool.Initialized && pool.Active == null) Activate(pool, Choose(pool, null));
     }
@@ -74,11 +75,15 @@ public static class CraftingStationRotation
         if (!scene.IsValid() || !scene.isLoaded) return;
         ScenePool pool = GetOrCreate(scene);
         if (pool.Initialized) return;
+        pool.Rotates = GameManager.Instance == null || VictoryTier.Current.CanRotateBenches;
         // Also supports authored scenes and deterministic EditMode fixtures before MonoBehaviour callbacks run.
         foreach (GameObject root in scene.GetRootGameObjects())
             foreach (CraftingStation station in root.GetComponentsInChildren<CraftingStation>(true))
                 Register(station);
         pool.Initialized = true;
+        if (!pool.Rotates)
+            foreach (CraftingStation station in pool.Stations)
+                station.SetAvailability(true);
         Activate(pool, Choose(pool, null));
     }
 
@@ -92,8 +97,7 @@ public static class CraftingStationRotation
     internal static bool CompleteTransaction(CraftingStation station)
     {
         Scene scene = station.gameObject.scene;
-        if (!Pools.TryGetValue(scene.handle, out ScenePool pool) || pool.Active != station) return false;
-        if (GameManager.Instance != null && !VictoryTier.Current.CanRotateBenches) return false;
+        if (!Pools.TryGetValue(scene.handle, out ScenePool pool) || !pool.Rotates || pool.Active != station) return false;
         double roll = pool.Random.NextDouble();
         if (roll >= station.CurrentBreakChancePercent / 100d)
         {
@@ -147,7 +151,7 @@ public static class CraftingStationRotation
     {
         CraftingStation previous = pool.Active;
         pool.Active = next;
-        if (previous != null) previous.SetAvailability(false);
+        if (pool.Rotates && previous != null) previous.SetAvailability(false);
         if (next != null) next.SetAvailability(true);
         ActiveStationChanged?.Invoke(next);
     }
