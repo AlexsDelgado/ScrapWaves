@@ -1041,7 +1041,7 @@ public sealed class RunMenuUiTests
     private static void AssertFonts(GameObject root)
     {
         TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
-            "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+            "Assets/Fonts/Barlow/Barlow Regular SDF.asset");
         foreach (TMP_Text text in root.GetComponentsInChildren<TMP_Text>(true)) Assert.That(text.font, Is.EqualTo(font), text.name);
     }
 

@@ -19,7 +19,7 @@ public static class RunMenuPrefabBuilder
     public const string WeaponSelectionPrefabPath = PrefabFolder + "/WeaponSelectionMenu.prefab";
     public const string CraftingPrefabPath = PrefabFolder + "/CraftingMenu.prefab";
     public const string ContentPath = "Assets/Data/UI/RunMenus/RunMenuContent.asset";
-    private const string FontPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
+    private const string FontPath = "Assets/Fonts/Barlow/Barlow Regular SDF.asset";
 
     // Match the authored title screen and pause menu. Each resulting Graphic remains editable.
     private static readonly Color DeepSteel = new(0.067f, 0.078f, 0.075f, 1f);
