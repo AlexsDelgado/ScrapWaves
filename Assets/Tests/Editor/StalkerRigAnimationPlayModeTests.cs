@@ -64,6 +64,14 @@ public sealed class StalkerRigAnimationPlayModeTests
     }
 
     [UnityTest]
+    public IEnumerator SecondBoss_EndlessSpawnUsesTheNewJaw()
+    {
+        SaveAndClearScene();
+        yield return new EnterPlayMode();
+        yield return RunOverheatSpawn(secondBoss: true, endless: true);
+    }
+
+    [UnityTest]
     public IEnumerator ActualBoss_SurfaceChaseSteersUnderAPlatformAndBurrowsWithoutHidingTail()
     {
         SaveAndClearScene();
@@ -281,7 +289,7 @@ public sealed class StalkerRigAnimationPlayModeTests
     }
 
 
-    private IEnumerator RunOverheatSpawn(bool secondBoss = false)
+    private IEnumerator RunOverheatSpawn(bool secondBoss = false, bool endless = false)
     {
         Transform target = CreateScene();
         GameObject ground = GameObject.Find("Stalker rig test ground");
@@ -326,6 +334,17 @@ public sealed class StalkerRigAnimationPlayModeTests
         typeof(BossManager).GetField("_overheatCycleIndex", PrivateInstance).SetValue(manager, secondBoss ? 3 : 1);
         typeof(BossManager).GetField("_spawnDistance", PrivateInstance).SetValue(manager, 35f);
         managerRoot.SetActive(true);
+        if (endless)
+        {
+            typeof(BossManager).GetField("_exitPhaseActive", PrivateInstance).SetValue(manager, true);
+            EnemyHealth endlessBoss = manager.SpawnEndlessBoss(false, platform, target.position, 1f);
+            Assert.That(endlessBoss, Is.Not.Null);
+            yield return null;
+            Assert.That(endlessBoss.GetComponent<DestroyerBehavior>(), Is.Not.Null);
+            Assert.That(endlessBoss.transform.Find("VisualRoot/Jaw Hinge/Destroyer Jaw").GetComponent<MeshFilter>().sharedMesh, Is.Not.Null);
+            Assert.That(endlessBoss.CurrentHealth, Is.GreaterThan(0));
+            yield break;
+        }
         int defeats = 0;
         manager.OnBossDefeated += () => defeats++;
         typeof(OverheatManager).GetMethod("OnMaxHeatReached", PrivateInstance).Invoke(overheat, null);

@@ -10,11 +10,13 @@ public sealed class PlayerStatusRim : MonoBehaviour
     [SerializeField] private PlayerHealth _health;
     [SerializeField] private PlayerMovement _movement;
 
-    [Header("Healing")]
-    [SerializeField, ColorUsage(false, true)] private Color _healColor = new(.12f, 1f, .24f);
-    [SerializeField, Min(0f)] private float _healIntensity = 1.35f;
-    [SerializeField, Min(.01f)] private float _healDuration = .35f;
-    [SerializeField, Min(0f)] private float _healCooldown = .55f;
+    [Header("Shield")]
+    [SerializeField, ColorUsage(false, true)] private Color _shieldColor = new(.22f, .55f, 1f);
+    [SerializeField, Min(0f)] private float _shieldIntensity = .3f;
+    [SerializeField, Min(0f)] private float _shieldPulseAmount = .3f;
+    [SerializeField, Min(.1f)] private float _shieldPulsePeriod = 1.6f;
+    [SerializeField, Min(0f)] private float _shieldHitIntensity = 2.3f;
+    [SerializeField, Min(.01f)] private float _shieldHitDuration = .18f;
 
     [Header("Damage")]
     [SerializeField, ColorUsage(false, true)] private Color _damageColor = new(1f, .075f, .045f);
@@ -30,9 +32,10 @@ public sealed class PlayerStatusRim : MonoBehaviour
 
     private MaterialPropertyBlock _block;
     private bool _overridden;
-    private float _healElapsed;
-    private float _healRemaining;
-    private float _healCooldownRemaining;
+    private Color _appliedColor;
+    private float _appliedIntensity;
+    private float _shieldPhase;
+    private float _shieldHitRemaining;
     private float _damageRemaining;
     private float _damageCooldownRemaining;
 
@@ -42,7 +45,7 @@ public sealed class PlayerStatusRim : MonoBehaviour
             return;
 
         _block ??= new MaterialPropertyBlock();
-        _health.OnHealed += ShowHeal;
+        _health.OnShieldHit += ShowShieldHit;
         _health.OnHealthLost += ShowDamage;
         _health.OnPlayerDied += ResetRim;
         _health.OnReset += ResetRim;
@@ -52,7 +55,7 @@ public sealed class PlayerStatusRim : MonoBehaviour
     {
         if (_health != null)
         {
-            _health.OnHealed -= ShowHeal;
+            _health.OnShieldHit -= ShowShieldHit;
             _health.OnHealthLost -= ShowDamage;
             _health.OnPlayerDied -= ResetRim;
             _health.OnReset -= ResetRim;
@@ -61,23 +64,13 @@ public sealed class PlayerStatusRim : MonoBehaviour
         ResetRim();
     }
 
-    private void ShowHeal(int restored)
-    {
-        if (restored <= 0 || _healCooldownRemaining > 0f || _damageRemaining > 0f ||
-            _movement.IsStunned || EntranceCinematic.StartupHeld || GameplayPause.IsUiPaused)
-            return;
-
-        _healElapsed = 0f;
-        _healRemaining = _healDuration;
-        _healCooldownRemaining = Mathf.Max(_healCooldown, _healDuration);
-    }
+    private void ShowShieldHit() => _shieldHitRemaining = _shieldHitDuration;
 
     private void ShowDamage(int lost)
     {
         if (lost <= 0 || _damageCooldownRemaining > 0f)
             return;
 
-        _healRemaining = 0f;
         _damageRemaining = _damageDuration;
         _damageCooldownRemaining = Mathf.Max(.22f, _damageDuration);
     }
@@ -98,31 +91,38 @@ public sealed class PlayerStatusRim : MonoBehaviour
     {
         Color color = Color.clear;
         float intensity = 0f;
-        if (_movement.IsStunned)
-            _healRemaining = 0f;
+        bool shielded = _health.ShieldCharges > 0;
+        bool stunned = _movement.IsStunned;
+        float shieldIdle = shielded ? _shieldIntensity : 0f;
+        if (shielded && !reduced)
+            shieldIdle += _shieldPulseAmount * (.5f - .5f * Mathf.Cos(_shieldPhase * 2f * Mathf.PI));
 
-        if (_damageRemaining > 0f && (!reduced || !_movement.IsStunned))
+        if (_damageRemaining > 0f && (!reduced || !stunned))
         {
             color = _damageColor;
             float t = Mathf.Clamp01(_damageRemaining / _damageDuration);
             intensity = _damageIntensity * (reduced ? 1f : t * t);
         }
-        else if (_movement.IsStunned)
+        else if (_shieldHitRemaining > 0f && (!reduced || !stunned))
+        {
+            color = _shieldColor;
+            float t = Mathf.Clamp01(_shieldHitRemaining / _shieldHitDuration);
+            intensity = Mathf.Lerp(shieldIdle, Mathf.Max(shieldIdle, _shieldHitIntensity), t * t);
+        }
+        else if (stunned)
         {
             color = _stunColor;
             intensity = _stunIntensity;
         }
-        else if (_healRemaining > 0f)
+        else if (shielded)
         {
-            color = _healColor;
-            float t = Mathf.Clamp01(_healElapsed / _healDuration);
-            intensity = _healIntensity * (reduced ? 1f : Mathf.Sin(Mathf.PI * t));
+            color = _shieldColor;
+            intensity = shieldIdle;
         }
 
         Apply(color, reduced ? intensity * _reducedIntensityScale : intensity);
-        _healElapsed += delta;
-        _healRemaining = Mathf.Max(0f, _healRemaining - delta);
-        _healCooldownRemaining = Mathf.Max(0f, _healCooldownRemaining - delta);
+        _shieldPhase = shielded && !reduced ? Mathf.Repeat(_shieldPhase + delta / _shieldPulsePeriod, 1f) : 0f;
+        _shieldHitRemaining = Mathf.Max(0f, _shieldHitRemaining - delta);
         _damageRemaining = Mathf.Max(0f, _damageRemaining - delta);
         _damageCooldownRemaining = Mathf.Max(0f, _damageCooldownRemaining - delta);
     }
@@ -137,16 +137,21 @@ public sealed class PlayerStatusRim : MonoBehaviour
             return;
         }
 
+        if (_overridden && _appliedColor == color && _appliedIntensity == intensity)
+            return;
+
         _body.GetPropertyBlock(_block);
         _block.SetColor(EffectColor, color);
         _block.SetFloat(ColorAmount, intensity);
         _body.SetPropertyBlock(_block);
+        _appliedColor = color;
+        _appliedIntensity = intensity;
         _overridden = true;
     }
 
     private void ResetRim()
     {
-        _healElapsed = _healRemaining = _healCooldownRemaining = 0f;
+        _shieldPhase = _shieldHitRemaining = 0f;
         _damageRemaining = _damageCooldownRemaining = 0f;
         Apply(Color.clear, 0f);
     }

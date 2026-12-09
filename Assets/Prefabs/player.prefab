@@ -6962,10 +6962,12 @@ MonoBehaviour:
   _body: {fileID: 4985613070881601391}
   _health: {fileID: 552200006}
   _movement: {fileID: 6237314531817170951}
-  _healColor: {r: 0.12, g: 1, b: 0.24, a: 1}
-  _healIntensity: 1.35
-  _healDuration: 0.35
-  _healCooldown: 0.55
+  _shieldColor: {r: 0.22, g: 0.55, b: 1, a: 1}
+  _shieldIntensity: 0.3
+  _shieldPulseAmount: 0.3
+  _shieldPulsePeriod: 1.6
+  _shieldHitIntensity: 2.3
+  _shieldHitDuration: 0.18
   _damageColor: {r: 1, g: 0.075, b: 0.045, a: 1}
   _damageIntensity: 1.85
   _damageDuration: 0.15

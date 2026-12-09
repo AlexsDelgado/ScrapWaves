@@ -21,15 +21,18 @@ public class DestroyerBehavior : EnemyBehaviorBase
     private float[] _suctionHealthThresholds = { 0.75f, 0.50f, 0.25f };
 
     [Header("Hunt - Misiles")]
-    [SerializeField] private Transform _missileMuzzle;
+    [SerializeField] private Transform _leftEyeMuzzle;
+    [SerializeField] private Transform _rightEyeMuzzle;
     [SerializeField] private GameObject _missilePrefab;
-    [SerializeField, Min(0.1f)] private float _missileInterval = 1.2f;
+    [SerializeField, Min(0.1f)] private float _missileIntervalMin = .8f;
+    [SerializeField, Min(0.1f)] private float _missileIntervalMax = 1.6f;
     [SerializeField, Min(1)] private int _missileDamage = 12;
     [SerializeField, Min(0.1f)] private float _missileSpeed = 10f;
     [SerializeField, Min(0f)] private float _missileTurnRateDegPerSec = 90f;
 
     [Header("Succión - Boca y pull")]
     [SerializeField] private Transform _mouth;
+    [SerializeField] private DestroyerSuctionVfx _suctionVfx;
     [SerializeField] private DestroyerMouthWeakPoint _weakPoint;
     [SerializeField, Min(0f), Tooltip("Aceleración continua de succión aplicada al jugador (PlayerCombatHooks.TryPull).")]
     private float _playerPullAcceleration = 14f;
@@ -56,6 +59,17 @@ public class DestroyerBehavior : EnemyBehaviorBase
     [SerializeField, Min(1f), Tooltip("Si nadie llega a la boca ni se rompe el weak point, corta la succión igual (evita softlock).")]
     private float _maxSuctionDuration = 15f;
 
+    [Header("Jaw")]
+    [SerializeField] private Transform _jaw;
+    [SerializeField] private Transform _upperLip;
+    [SerializeField, Range(0f, 45f)] private float _upperLipOpenAngle = 25f;
+    [SerializeField, Range(0f, 90f)] private float _jawOpenAngle = 60f;
+    [SerializeField, Min(.01f)] private float _jawOpenSeconds = .22f;
+    [SerializeField, Min(.01f)] private float _jawCloseSeconds = .18f;
+
+    private Quaternion _jawClosed;
+    private Quaternion _upperLipClosed;
+    private float _jawOpenness;
     private readonly List<Transform> _swarmScratch = new List<Transform>(64);
 
     [SerializeField, Min(0f)] private float _enrageStartingBonus = .10f;
@@ -65,10 +79,12 @@ public class DestroyerBehavior : EnemyBehaviorBase
     private float _normalAnimatorSpeed;
     private bool _animatorAdjusted;
     public float EnrageSpeed => VictoryBossTempo.Resolve(_health, false, _enrageStartingBonus, _enrageMaximumBonus);
+    internal bool CanAnimateWalk => _state == State.Hunt && _health != null && _health.CurrentHealth > 0 && !EmergenceBlocksGameplay;
     private float BossDelta => Time.deltaTime * EnrageSpeed;
     private State _state;
     private int _nextSuctionThresholdIndex;
     private float _missileTimer;
+    private bool _fireFromRightEye;
     private float _suctionTimer;
 
     protected override void Awake()
@@ -76,15 +92,20 @@ public class DestroyerBehavior : EnemyBehaviorBase
         base.Awake();
         _health = GetComponent<EnemyHealth>();
         _animator = GetComponentInChildren<Animator>();
+        if (_jaw != null) _jawClosed = _jaw.localRotation;
+        if (_upperLip != null) _upperLipClosed = _upperLip.localRotation;
     }
 
     protected override void OnEnable()
     {
         base.OnEnable();
         _state = State.Hunt;
+        ResetSuctionPresentation();
+        if (_health != null) _health.OnDied += ResetSuctionPresentation;
         if (_animator != null) _normalAnimatorSpeed = _animator.speed;
         _nextSuctionThresholdIndex = 0;
-        _missileTimer = _missileInterval;
+        _fireFromRightEye = false;
+        _missileTimer = NextMissileDelay();
         _suctionTimer = 0f;
 
         if (_weakPoint != null)
@@ -98,6 +119,8 @@ public class DestroyerBehavior : EnemyBehaviorBase
     {
         if (_animatorAdjusted && _animator != null) _animator.speed = _normalAnimatorSpeed;
         _animatorAdjusted = false;
+        if (_health != null) _health.OnDied -= ResetSuctionPresentation;
+        ResetSuctionPresentation();
         if (_weakPoint != null)
             _weakPoint.OnWeakPointDestroyed -= HandleWeakPointDestroyed;
     }
@@ -121,6 +144,30 @@ public class DestroyerBehavior : EnemyBehaviorBase
                 TickSuction();
                 break;
         }
+
+        TickJaw(BossDelta);
+    }
+
+    private void TickJaw(float delta)
+    {
+        if (_jaw == null || _health.CurrentHealth <= 0) return;
+        bool open = _state == State.Suction;
+        float goal = open ? 1f : 0f;
+        if (_jawOpenness == goal) return;
+        float duration = open ? _jawOpenSeconds : _jawCloseSeconds;
+        _jawOpenness = Mathf.MoveTowards(_jawOpenness, goal, delta / Mathf.Max(.01f, duration));
+        float easedOpenness = Mathf.SmoothStep(0f, 1f, _jawOpenness);
+        _jaw.localRotation = _jawClosed * Quaternion.AngleAxis(_jawOpenAngle * easedOpenness, Vector3.right);
+        if (_upperLip != null)
+            _upperLip.localRotation = _upperLipClosed * Quaternion.AngleAxis(-_upperLipOpenAngle * easedOpenness, Vector3.right);
+    }
+
+    private void ResetSuctionPresentation()
+    {
+        _suctionVfx?.Clear();
+        _jawOpenness = 0f;
+        if (_jaw != null) _jaw.localRotation = _jawClosed;
+        if (_upperLip != null) _upperLip.localRotation = _upperLipClosed;
     }
 
     private void FixedUpdate()
@@ -137,25 +184,34 @@ public class DestroyerBehavior : EnemyBehaviorBase
         if (_missileTimer <= 0f)
         {
             FireMissile();
-            _missileTimer = _missileInterval;
+            _missileTimer = NextMissileDelay();
         }
 
         if (ShouldBeginSuction())
             BeginSuction();
     }
 
+    private float NextMissileDelay()
+    {
+        float min = Mathf.Max(.1f, _missileIntervalMin);
+        return UnityEngine.Random.Range(min, Mathf.Max(min, _missileIntervalMax));
+    }
+
     private void FireMissile()
     {
-        if (_missilePrefab == null || _missileMuzzle == null)
+        Transform muzzle = _fireFromRightEye ? _rightEyeMuzzle : _leftEyeMuzzle;
+        Transform target = Player;
+        if (_missilePrefab == null || muzzle == null || target == null)
             return;
 
-        Vector3 dir = Player.position - _missileMuzzle.position;
+        Vector3 dir = target.position - muzzle.position;
         dir.y = 0f;
         if (dir.sqrMagnitude < 0.0001f)
             dir = transform.forward;
         dir.Normalize();
 
-        EnemySeekingMissile.Launch(_missilePrefab, _missileMuzzle.position, dir, Player, EnemyOutgoingDamageScale.ScaleFrom(this, _missileDamage), _missileSpeed * EnrageSpeed, _missileTurnRateDegPerSec * EnrageSpeed);
+        EnemySeekingMissile.Launch(_missilePrefab, muzzle.position, dir, target, EnemyOutgoingDamageScale.ScaleFrom(this, _missileDamage), _missileSpeed * EnrageSpeed, _missileTurnRateDegPerSec * EnrageSpeed);
+        _fireFromRightEye = !_fireFromRightEye;
     }
 
     private bool ShouldBeginSuction()
@@ -178,6 +234,7 @@ public class DestroyerBehavior : EnemyBehaviorBase
 
         SetGenericMovement(false);
         _health.SetInvincible(true, blockDot: true);
+        _suctionVfx?.StartFlow();
 
         if (_weakPoint != null)
             _weakPoint.Reactivate();
@@ -265,7 +322,8 @@ public class DestroyerBehavior : EnemyBehaviorBase
             return;
 
         _state = State.Hunt;
-        _missileTimer = _missileInterval;
+        _suctionVfx?.StopFlow();
+        _missileTimer = NextMissileDelay();
 
         if (_weakPoint != null)
             _weakPoint.Deactivate();

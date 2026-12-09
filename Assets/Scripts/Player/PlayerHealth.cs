@@ -55,6 +55,7 @@ public class PlayerHealth : MonoBehaviour
 
     /// <summary>Cambios en cargas de escudo (equipar/subir de nivel, consumir, recargar).</summary>
     public event Action OnShieldChanged;
+    public event Action OnShieldHit;
 
     /// <summary>Se dispara una vez al llegar a 0 HP (para <see cref="GameManager"/>).</summary>
     public event System.Action OnPlayerDied;
@@ -374,6 +375,7 @@ public class PlayerHealth : MonoBehaviour
             RegisterDamageTaken(Time.time);
             ChallengeProgressTracker.NotifyPlayerDamaged(this, _currentHealth, _currentHealth);
             OnShieldChanged?.Invoke();
+            OnShieldHit?.Invoke();
             return 0;
         }
 
