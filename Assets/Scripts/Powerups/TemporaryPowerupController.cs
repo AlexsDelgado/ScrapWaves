@@ -404,6 +404,7 @@ public class TemporaryPowerupController : MonoBehaviour
             return;
 
         GameObject go = new("[PowerupBuffParticles]");
+        go.SetActive(false);
         go.transform.SetParent(transform, false);
         go.transform.localPosition = BuffParticleLocalPos;
         go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
@@ -453,7 +454,5 @@ public class TemporaryPowerupController : MonoBehaviour
             ?? Shader.Find("Sprites/Default");
         if (shader != null)
             renderer.material = new Material(shader);
-
-        go.SetActive(false);
     }
 }

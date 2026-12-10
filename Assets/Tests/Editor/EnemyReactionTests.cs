@@ -518,6 +518,83 @@ public sealed class EnemyReactionTests
         finally { Object.DestroyImmediate(source); }
     }
 
+    [Test]
+    public void EnemyRim_RedHitReturnsToYellowUntilRecoveryEnds()
+    {
+        GameObject target = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        try
+        {
+            EnemyHitFeedback feedback = target.AddComponent<EnemyHitFeedback>();
+            Assert.That(feedback.FlashShellCount, Is.Zero);
+            Renderer source = target.GetComponent<Renderer>();
+            Material original = source.sharedMaterial;
+
+            feedback.SetStunned(true);
+            Renderer shell = target.transform.Find("[Enemy Hit Flash] " + target.name).GetComponent<Renderer>();
+            Assert.That(shell.sharedMaterial.shader.name, Is.EqualTo("ScrapWaves/GameFeel/Enemy Status Rim"));
+            Assert.That(ShaderUtil.ShaderHasError(shell.sharedMaterial.shader), Is.False);
+            AssertRim(shell, new Color(1f, 0.8f, 0.075f));
+
+            WeaponFeedbackContext hit = Context(damage: 2);
+            feedback.Play(in hit, reducedFlash: false);
+            AssertRim(shell, new Color(1f, 0.075f, 0.045f));
+            SetPrivateField(feedback, "_remaining", 0.00001f);
+            typeof(EnemyHitFeedback).GetMethod("RestoreVisuals", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(feedback, null);
+            AssertRim(shell, new Color(1f, 0.8f, 0.075f));
+
+            EnemyReactionRuntime.ApplyUserPreferences(false, false);
+            feedback.Play(in hit, reducedFlash: true);
+            AssertRim(shell, new Color(1f, 0.8f, 0.075f));
+            feedback.SetStunned(false);
+            Assert.That(shell.enabled, Is.False);
+            Assert.That(source.sharedMaterial, Is.SameAs(original));
+        }
+        finally { Object.DestroyImmediate(target); }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void EnemyRim_ChaserCrashUsesItsExistingRecoveryAndClearsOnDespawn(bool elite)
+    {
+        GameObject target = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        try
+        {
+            ChargerEnemyBehavior chaser = target.AddComponent<ChargerEnemyBehavior>();
+            SetPrivateField(chaser, "_overcharged", elite);
+            typeof(ChargerEnemyBehavior).GetMethod("OnCrash", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(chaser, null);
+            Assert.That(chaser.CurrentPresentationPhase, Is.EqualTo(ChargerEnemyBehavior.PresentationPhase.Recover));
+            Renderer shell = target.transform.Find("[Enemy Hit Flash] " + target.name).GetComponent<Renderer>();
+            AssertRim(shell, new Color(1f, 0.8f, 0.075f));
+
+            SetPrivateField(chaser, "_stateTimer", 0f);
+            typeof(ChargerEnemyBehavior).GetMethod("TickRecover", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(chaser, null);
+            Assert.That(chaser.CurrentPresentationPhase, Is.EqualTo(ChargerEnemyBehavior.PresentationPhase.Chase));
+            Assert.That(shell.enabled, Is.False);
+
+            typeof(ChargerEnemyBehavior).GetMethod("OnCrash", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(chaser, null);
+            Assert.That(shell.enabled, Is.True);
+            chaser.OnPoolDespawn();
+            Assert.That(shell.enabled, Is.False);
+        }
+        finally { Object.DestroyImmediate(target); }
+    }
+
+    private static void AssertRim(Renderer shell, Color expected)
+    {
+        Assert.That(shell.enabled, Is.True);
+        MaterialPropertyBlock block = new();
+        shell.GetPropertyBlock(block);
+        Color actual = block.GetColor("_EffectColor");
+        Assert.That(actual.r, Is.EqualTo(expected.r).Within(0.001f));
+        Assert.That(actual.g, Is.EqualTo(expected.g).Within(0.001f));
+        Assert.That(actual.b, Is.EqualTo(expected.b).Within(0.001f));
+        Assert.That(block.GetFloat("_ColorAmount"), Is.GreaterThan(0f));
+    }
+
     private static WeaponFeedbackContext Context(int damage, bool critical = false, bool weakPoint = false, bool kill = false)
     {
         return new WeaponFeedbackContext(

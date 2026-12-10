@@ -92,6 +92,38 @@ public sealed class PowerupVfxStartupTests
         yield return new ExitPlayMode();
     }
 
+    [UnityTest]
+    public IEnumerator InvulnerabilityPowerup_ConfiguresAndReusesParticlesWithoutStartupWarning()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        var root = new GameObject("Buff particle fixture");
+        try
+        {
+            var powerups = root.AddComponent<TemporaryPowerupController>();
+            powerups.Apply(TemporaryPowerupType.Invulnerability);
+
+            var particles = root.GetComponentInChildren<ParticleSystem>();
+            Assert.That(particles, Is.Not.Null);
+            Assert.That(particles.main.duration, Is.EqualTo(1f));
+            Assert.That(particles.main.playOnAwake, Is.False);
+            Assert.That(particles.isPlaying, Is.True);
+            LogAssert.NoUnexpectedReceived();
+
+            powerups.Apply(TemporaryPowerupType.Invulnerability);
+            Assert.That(root.GetComponentsInChildren<ParticleSystem>(true), Has.Length.EqualTo(1));
+            Assert.That(particles.isPlaying, Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+        finally
+        {
+            Object.Destroy(root);
+        }
+
+        yield return null;
+        yield return new ExitPlayMode();
+    }
+
     [UnityTearDown]
     public IEnumerator RestoreMode()
     {
