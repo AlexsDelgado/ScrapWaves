@@ -41,6 +41,9 @@ public partial class BasicProjectileWeapon
             .Add("Heat", (Heat != null ? Heat.NormalizedHeat : 0f) * 100f, "%");
         sections.Add(state);
         CollectDiagnostics(sections);
+        foreach (WeaponDiagnosticSection section in sections)
+            if (section.Name == "Manual")
+                section.Add("Aim convergence distance", ReticleAimProvider.ResolveConvergenceDistance(Runtime, this), " m");
         return new WeaponDiagnosticsSnapshot(sections);
     }
 

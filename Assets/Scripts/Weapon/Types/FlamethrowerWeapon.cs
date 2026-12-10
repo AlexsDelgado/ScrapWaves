@@ -74,7 +74,7 @@ public sealed class FlamethrowerWeapon : BasicProjectileWeapon
             if (section == automatic && !ShouldApplyAutomaticStatus()) section.Add("Status", "No burn in base automatic mode");
             else if (t.FlameBurnDuration <= 0f && !HasAuthoredNitrogenControl(section == active))
                 section.Add("Status", "Disabled by inherited burn-duration guard");
-            else if (IsLiquidNitrogenPath()) section.Add("Status", GetNitrogenStatusDescription(section == active));
+            else if (IsLiquidNitrogenPath()) AddNitrogenDiagnostics(section, section == active);
             else
             {
                 if (Stats != null && Stats.GetDefinition(StatType.DamageMultiplier) != null
@@ -848,16 +848,23 @@ public sealed class FlamethrowerWeapon : BasicProjectileWeapon
                 || values.NitrogenHitsToMinimum.Enabled || values.NitrogenSlowDurationSeconds.Enabled;
     }
 
-    private string GetNitrogenStatusDescription(bool ability)
+    private void AddNitrogenDiagnostics(WeaponDiagnosticSection section, bool ability)
     {
+        section.Add("Status", "Liquid Nitrogen replaces burn");
         if (ability)
         {
             float freeze = GetAbilityFreezeDuration();
             Vector2 slow = GetAbilitySlowSettings(freeze);
-            return $"Freeze {freeze:0.###} s; movement {slow.x:0.###}x for {slow.y:0.###} s total; replaces burn";
+            section.Add("Freeze duration", freeze, " s")
+                .Add("Slowed movement speed", slow.x, "x")
+                .Add("Total slow duration", slow.y, " s");
+            return;
         }
         var ramp = GetNitrogenSlowSettings();
-        return $"Movement ramps from {ramp.initial:0.###}x to {ramp.minimum:0.###}x over {ramp.hits} hits, lasts {ramp.duration:0.###} s; replaces burn";
+        section.Add("Initial slowed movement speed", ramp.initial, "x")
+            .Add("Minimum slowed movement speed", ramp.minimum, "x")
+            .Add("Hits to minimum speed", ramp.hits)
+            .Add("Slow duration", ramp.duration, " s");
     }
 
     private float GetJellifiedFuelLevelScale()

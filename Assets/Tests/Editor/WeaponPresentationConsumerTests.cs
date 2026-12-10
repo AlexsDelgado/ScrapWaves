@@ -37,9 +37,9 @@ public sealed class WeaponPresentationConsumerTests
         AssertObservationOnly(weapon, () =>
         {
             CraftingUpgradePreview preview = CraftingUpgradePreview.Build(weapon);
-            Assert.That(preview.Changes.Any(row => row.Label == "Q Ability cooldown duration"
+            Assert.That(preview.Changes.Any(row => row.Section == "Ability" && row.Label == "Ability cooldown duration"
                 && row.Value == "3 s → 8 s"), Is.True, string.Join("; ", preview.Changes.Select(row => row.Label + "=" + row.Value)));
-            Assert.That(preview.Notice, Does.Contain("other modes and Q"));
+            Assert.That(preview.Format(), Does.Contain("<b>Ability</b>").And.Contain("Ability cooldown duration"));
         });
     }
 
@@ -55,7 +55,7 @@ public sealed class WeaponPresentationConsumerTests
         AssertObservationOnly(weapon, () =>
         {
             CraftingUpgradePreview preview = CraftingUpgradePreview.Build(weapon);
-            Assert.That(preview.Changes.Any(row => row.Label == "Manual Explosion radius"
+            Assert.That(preview.Changes.Any(row => row.Section == "Manual" && row.Label == "Explosion radius"
                 && row.Value == "0.5 m → 4 m"), Is.True);
             Assert.That(preview.Notice, Does.Not.StartWith("No changes"));
         });
@@ -83,20 +83,15 @@ public sealed class WeaponPresentationConsumerTests
         BasicProjectileWeapon weapon = Weapon(data, Stats(), 5, WeaponUpgradePath.None);
         CraftingUpgradePreview preview = CraftingUpgradePreview.BuildAdvanced(weapon, WeaponUpgradePath.PathA);
         Assert.That(preview.Changes.Length, Is.GreaterThan(12));
-        Assert.That(preview.Rows.Length, Is.EqualTo(3));
-        Assert.That(preview.Notice.Split('\n').Length, Is.EqualTo(2));
-        Assert.That(preview.Notice.Length, Is.LessThan(210));
-        Assert.That(preview.Notice, Does.Contain($"Showing 3 of {preview.Changes.Length}"));
-        string advanced = CraftingUpgradePreview.DescribeAdvanced(weapon, WeaponUpgradePath.PathA);
-        Assert.That(advanced.Split('\n').Length, Is.EqualTo(2));
-        Assert.That(advanced.Split('\n').All(line => line.Length <= 70), Is.True, advanced);
-        Assert.That(advanced, Does.Contain("17 s").And.Contain("further stat changes"));
-        string prose = new string('X', 200);
-        string withProse = CraftingUpgradePreview.DescribeAdvanced(weapon, WeaponUpgradePath.PathA, prose);
-        Assert.That(withProse.Split('\n').All(line => line.Length <= 70), Is.True, withProse);
-        Assert.That(preview.Changes.Any(row => row.Label == "Manual Explosion radius"
+        string text = string.Join("\n", Enumerable.Range(0, 3).Select(column => preview.Format(column, 3)));
+        Assert.That(text.Split('\n').Where(line => !line.StartsWith("<color=")), Is.EqualTo(preview.Changes.Select(row => row.ToString())));
+        Assert.That(text, Does.Contain("17 s").And.Contain("<b>Ability</b>").And.Not.Contain("(non-critical)"));
+        foreach (var row in preview.Changes)
+            Assert.That(text, Does.Contain(row.ToString()));
+        Assert.That(preview.Changes.All(row => !row.Label.Contains("(")), Is.True);
+        Assert.That(preview.Changes.Any(row => row.Section == "Manual" && row.Label == "Explosion radius"
             && row.Value == "0.5 m → 4 m"), Is.True);
-        Assert.That(preview.Changes.Any(row => row.Label == "Q Critical chance"), Is.True);
+        Assert.That(preview.Changes.Any(row => row.Section == "Ability" && row.Label == "Critical chance"), Is.True);
     }
 
     [TestCase("AutomaticCannon")]
@@ -121,9 +116,9 @@ public sealed class WeaponPresentationConsumerTests
                 Assert.That(Flatten(actual), Is.EqualTo(Flatten(expected)), name + " " + path);
                 CraftingUpgradePreview preview = CraftingUpgradePreview.BuildAdvanced(weapon, path);
                 string after = path == WeaponUpgradePath.PathA ? "7 s" : "2 s";
-                Assert.That(preview.Changes.Any(row => row.Label == "Q Ability cooldown duration"
+                Assert.That(preview.Changes.Any(row => row.Section == "Ability" && row.Label == "Ability cooldown duration"
                     && row.Value == "13 s → " + after), Is.True);
-                Assert.That(CraftingUpgradePreview.DescribeAdvanced(weapon, path), Does.Contain(after));
+                Assert.That(preview.Format(), Does.Contain(after));
             }
         });
         Assert.That(weapon.Runtime.Level, Is.EqualTo(5));

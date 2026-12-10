@@ -11,7 +11,15 @@ public readonly struct WeaponDiagnosticValue
 {
     public string Label { get; }
     public string Value { get; }
-    public WeaponDiagnosticValue(string label, string value) { Label = label; Value = value; }
+    public float? Number { get; }
+    public string Unit { get; }
+    public WeaponDiagnosticValue(string label, string value, float? number = null, string unit = "")
+    {
+        Label = label;
+        Value = value;
+        Number = number;
+        Unit = unit;
+    }
 }
 
 public sealed class WeaponDiagnosticSection
@@ -26,7 +34,13 @@ public sealed class WeaponDiagnosticSection
         return this;
     }
     internal WeaponDiagnosticSection Add(string label, float value, string unit = "") =>
-        Add(label, value.ToString("0.###", CultureInfo.InvariantCulture) + unit);
+        AddNumber(label, value, unit);
+
+    private WeaponDiagnosticSection AddNumber(string label, float value, string unit)
+    {
+        _values.Add(new WeaponDiagnosticValue(label, value.ToString("0.###", CultureInfo.InvariantCulture) + unit, value, unit));
+        return this;
+    }
 }
 
 public sealed class WeaponDiagnosticsSnapshot

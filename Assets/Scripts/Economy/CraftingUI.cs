@@ -6,6 +6,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
+using TMPro;
 
 /// <summary>Presentation controller for the authored crafting menu on the player prefab.</summary>
 [DisallowMultipleComponent]
@@ -270,12 +271,76 @@ public class CraftingUI : MonoBehaviour
     public static void BindUpgradePreview(CraftingMenuView view, IWeaponBehaviour behaviour, bool maximum = false)
     {
         CraftingUpgradePreview preview = CraftingUpgradePreview.Build(behaviour, maximum);
-        for (int i = 0; i < 3; i++)
+        if (view.UpgradePreviewNotice != null)
+            view.UpgradePreviewNotice.text = view.UpgradeStatsColumns?.Length > 0 && preview.Changes.Length == 0
+                ? string.Empty : preview.Notice;
+        if (view.UpgradeStatsColumns?.Length > 0)
         {
-            view.UpgradeStatLabels[i].text = preview.Rows[i].Label;
-            view.UpgradeStatValues[i].text = preview.Rows[i].Value;
+            BindStatSnapshot(view.UpgradeStatsColumns, preview);
+            return;
         }
-        if (view.UpgradePreviewNotice != null) view.UpgradePreviewNotice.text = preview.Notice;
+
+        for (int i = 0; i < view.UpgradeStatLabels.Length; i++)
+        {
+            view.UpgradeStatLabels[i].text = i < preview.Changes.Length
+                ? $"{preview.Changes[i].Section} {preview.Changes[i].Label}" : string.Empty;
+            view.UpgradeStatValues[i].text = i < preview.Changes.Length ? preview.Changes[i].Value : string.Empty;
+        }
+    }
+
+    public static void BindStatSnapshot(TMP_Text[] columns, CraftingUpgradePreview preview)
+    {
+        RectTransform frame = (RectTransform)columns[0].transform.parent;
+        float minSize = Mathf.Max(1f, columns[0].fontSizeMin);
+        float maxSize = Mathf.Max(minSize, columns[0].fontSizeMax);
+        int maxColumns = Mathf.Clamp(preview?.Changes.Length ?? 0, 1, columns.Length);
+        int count = 1;
+        float size = maxSize;
+        var copy = new string[columns.Length];
+        var sections = preview?.FormatBySection();
+        bool fits = false;
+        while (!fits)
+        {
+            for (count = 1; count <= maxColumns; count++)
+            {
+                float width = Mathf.Max(1f, frame.rect.width / count - 20f);
+                float height = Mathf.Max(1f, frame.rect.height - 12f);
+                fits = true;
+                for (int i = 0; i < count; i++)
+                {
+                    copy[i] = sections?.Length == count ? sections[i] : preview?.Format(i, count) ?? string.Empty;
+                    columns[i].fontSize = size;
+                    Vector2 preferred = columns[i].GetPreferredValues(copy[i], width, 0f);
+                    fits &= preferred.y <= height && preferred.x <= width + .5f;
+                }
+                if (!fits && sections?.Length == count && count > 1)
+                {
+                    fits = true;
+                    for (int i = 0; i < count; i++)
+                    {
+                        copy[i] = preview.Format(i, count);
+                        Vector2 preferred = columns[i].GetPreferredValues(copy[i], width, 0f);
+                        fits &= preferred.y <= height && preferred.x <= width + .5f;
+                    }
+                }
+                if (fits || (count == maxColumns && size <= minSize)) break;
+            }
+            if (fits || size <= minSize) break;
+            size = Mathf.Max(minSize, size - 1f);
+        }
+        for (int i = 0; i < columns.Length; i++)
+        {
+            bool active = i < count;
+            columns[i].gameObject.SetActive(active);
+            if (!active) continue;
+            RectTransform rect = columns[i].rectTransform;
+            rect.anchorMin = new Vector2((float)i / count, 0f);
+            rect.anchorMax = new Vector2((float)(i + 1) / count, 1f);
+            rect.offsetMin = new Vector2(10f, 6f);
+            rect.offsetMax = new Vector2(-10f, -6f);
+            columns[i].text = copy[i];
+            columns[i].fontSize = size;
+        }
     }
 
     // Neutral configured tuning, shared with gameplay; CSV metadata is never the authority here.
@@ -356,6 +421,14 @@ public class CraftingUI : MonoBehaviour
         string description = copy == null ? string.Empty
             : _offeredPath == WeaponUpgradePath.PathA ? copy.PathADescription : copy.PathBDescription;
         _view.AdvancedDescriptionText.text = available ? description : string.Empty;
+        if (_view.AdvancedStatsColumns?.Length > 0)
+        {
+            IWeaponBehaviour behaviour = null;
+            foreach (IWeaponBehaviour equipped in _weaponManager.GetEquippedWeapons())
+                if (equipped?.Runtime?.Data == weapon) { behaviour = equipped; break; }
+            BindStatSnapshot(_view.AdvancedStatsColumns,
+                available ? CraftingUpgradePreview.BuildAdvanced(behaviour, _offeredPath) : null);
+        }
         _view.AdvancedNoticeText.text = "Accept: apply this path and upgrade to LV 6. No extra cost.\n"
             + (canDecline ? "Decline: keep LV 5; no refund. The next purchase uses the retry price and guarantees the other path."
                 : guaranteed ? "This is your guaranteed retry. Decline is unavailable; accept to continue."

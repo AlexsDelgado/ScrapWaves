@@ -37,9 +37,7 @@ public class CraftingGameplayPreviewTests
                     WeaponDiagnosticsSnapshot preview=live.CaptureUpgradeDiagnostics(level+1);
                     Assert.That(Flatten(preview),Is.EqualTo(Flatten(future.CaptureDiagnostics())),name+" "+level+" "+path+" "+mode);
                     var readout=CraftingUpgradePreview.Build(live);
-                    Assert.That(readout.Rows.Length,Is.EqualTo(3));
-                    Assert.That(readout.Notice,Does.Contain(mode==WeaponState.Manual?"Manual:":"Automatic:"));
-                    Assert.That(readout.Notice,Does.Contain("Changes also include other modes and Q"));
+                    foreach (var row in readout.Changes) Assert.That(readout.Format(), Does.Contain(row.Value));
                     Assert.That(JsonUtility.ToJson(live.Runtime),Is.EqualTo(runtime));
                     Assert.That(UnityEngine.Random.state,Is.EqualTo(random));
                 }
@@ -51,19 +49,18 @@ public class CraftingGameplayPreviewTests
     }
 
     [Test]
-    public void StaleCsvRowsCannotOverrideLiveDamage_AndUnchangedValuesAreHonest()
+    public void StaleCsvRowsCannotOverrideLiveDamage()
     {
         WeaponData data=Copy("RocketLauncher");
+        PlayerStats stats=Stats(); BasicProjectileWeapon live=Weapon(data,stats,null,1,WeaponUpgradePath.None,WeaponState.Automatic);
+        string gameplay = CraftingUpgradePreview.Build(live).Format();
+        string current = CraftingUI.FormatTuning(data,"Damage",1,WeaponUpgradePath.None);
+        string next = CraftingUI.FormatTuning(data,"Damage",2,WeaponUpgradePath.None);
         data.BalanceStats.Add(new WeaponBalanceStatRow{StatId="Damage",Level=1,Zone=WeaponBalanceZone.Basic,Value=999});
         data.BalanceStats.Add(new WeaponBalanceStatRow{StatId="Damage",Level=2,Zone=WeaponBalanceZone.Basic,Value=1999});
-        PlayerStats stats=Stats(); BasicProjectileWeapon live=Weapon(data,stats,null,1,WeaponUpgradePath.None,WeaponState.Automatic);
-        CraftingUpgradePreview readout=CraftingUpgradePreview.Build(live);
-        Assert.That(readout.Rows[0].Value,Is.EqualTo("25 (unchanged)"));
-        Assert.That(readout.Notice,Does.StartWith("No changes to these gameplay stats."));
-        Assert.That(CraftingUI.FormatTuning(data,"Damage",1,WeaponUpgradePath.None),Is.EqualTo("25"));
-        Assert.That(CraftingUI.FormatTuning(data,"Damage",2,WeaponUpgradePath.None),Is.EqualTo("25"));
-        stats.AddModifier(new StatModifier(StatType.DamageMultiplier,1f,StatUpgradeSource.LevelUp));
-        Assert.That(CraftingUpgradePreview.Build(live).Rows[0].Value,Is.EqualTo("50 (unchanged)"));
+        Assert.That(CraftingUpgradePreview.Build(live).Format(), Is.EqualTo(gameplay));
+        Assert.That(CraftingUI.FormatTuning(data,"Damage",1,WeaponUpgradePath.None), Is.EqualTo(current));
+        Assert.That(CraftingUI.FormatTuning(data,"Damage",2,WeaponUpgradePath.None), Is.EqualTo(next));
     }
 
     [Test]
@@ -74,27 +71,72 @@ public class CraftingGameplayPreviewTests
         var root=Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/RunMenus/CraftingMenu.prefab"));_cleanup.Add(root);
         var view=root.GetComponent<CraftingMenuView>();int children=root.GetComponentsInChildren<Transform>(true).Length;
         CraftingUI.BindUpgradePreview(view,live);
-        Assert.That(view.UpgradeStatLabels[0].text,Is.EqualTo("Auto damage / hit"));
-        Assert.That(view.UpgradeStatValues[0].text,Is.EqualTo("46 → 54"));
-        Assert.That(view.UpgradeStatLabels[1].text,Is.EqualTo("Manual capacity"));
-        Assert.That(view.UpgradeStatValues[1].text,Is.EqualTo("70 → 75"));
-        Assert.That(view.UpgradePreviewNotice,Is.Not.Null);
-        Assert.That(view.UpgradePreviewNotice.text,Does.Contain("gameplay stat changes."));
+        Assert.That(view.UpgradeStatsColumns[0].GetComponentInParent<UnityEngine.UI.ScrollRect>(true), Is.Null);
+        var preview = CraftingUpgradePreview.Build(live);
+        Assert.That(preview.Changes.Select(row => row.Section).Distinct(), Is.EqualTo(new[] { "Manual", "Auto", "Ability" }));
+        Assert.That(preview.Changes.Any(row => row.Section == "Manual" && row.Label == "Ammo capacity"), Is.True);
+        AssertGroupedSnapshot(view.UpgradeStatsColumns, preview);
+        AssertFits(view.UpgradeStatsColumns);
+        Assert.That(view.UpgradePreviewNotice.text, Is.EqualTo("UPGRADE STATS"));
         Assert.That(root.GetComponentsInChildren<Transform>(true).Length,Is.EqualTo(children));
     }
 
+    [TestCase("Flamethrower")] [TestCase("RocketLauncher")] [TestCase("Mortar")]
+    [TestCase("AutomaticCannon")] [TestCase("RotatingBlade")]
+    public void RevealedPathsFitInTheAuthoredSnapshot(string name)
+    {
+        var live = Weapon(Copy(name), Stats(), null, 5, WeaponUpgradePath.None, WeaponState.Automatic);
+        var root = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/RunMenus/CraftingMenu.prefab"));
+        _cleanup.Add(root);
+        var view = root.GetComponent<CraftingMenuView>();
+        foreach (var path in new[] { WeaponUpgradePath.PathA, WeaponUpgradePath.PathB })
+        {
+            var preview = CraftingUpgradePreview.BuildAdvanced(live, path);
+            CraftingUI.BindStatSnapshot(view.AdvancedStatsColumns, preview);
+            var used = view.AdvancedStatsColumns.Where(column => column.gameObject.activeSelf).ToArray();
+            AssertGroupedSnapshot(used, preview);
+            AssertFits(used);
+            Assert.That(view.AdvancedStatsColumns[0].GetComponentInParent<UnityEngine.UI.ScrollRect>(true), Is.Null);
+        }
+    }
+
     [Test]
-    public void ModeHeatAndMaximumAreExplicit_WithoutHypotheticalLevelEleven()
+    public void MaximumLevelDoesNotShowHypotheticalLevelEleven()
     {
         WeaponData data=Copy("RotatingBlade"); PlayerStats stats=Stats(); HeatManager heat=stats.gameObject.AddComponent<HeatManager>();
         Set(heat,"_currentHeat",heat.TotalHeatCapacity);
         BasicProjectileWeapon live=Weapon(data,stats,heat,10,WeaponUpgradePath.PathB,WeaponState.Manual);
         var preview=CraftingUpgradePreview.Build(live,true);
-        string damage=live.CaptureDiagnostics().Sections.Single(section=>section.Name=="Manual").Values.Single(value=>value.Label=="Damage / hit (non-critical)").Value;
-        Assert.That(preview.Rows[0].Value,Is.EqualTo(damage));
-        Assert.That(preview.Notice,Does.StartWith("Maximum level."));
-        Assert.That(preview.Notice,Does.Contain("Manual:"));
+        Assert.That(preview.Changes, Is.Empty);
+        Assert.That(preview.Format(), Is.EqualTo("Max level."));
         Assert.That(live.Runtime.Level,Is.EqualTo(10));
+    }
+
+    private static void AssertGroupedSnapshot(TMPro.TMP_Text[] columns, CraftingUpgradePreview preview)
+    {
+        var displayed = new List<(string Section, string Stat)>();
+        foreach (var column in columns.Where(column => column.gameObject.activeSelf))
+        {
+            string section = null;
+            foreach (string line in column.text.Split('\n'))
+            {
+                if (line.StartsWith("<color=", StringComparison.Ordinal))
+                    section = line.Split('>')[2].Split('<')[0];
+                else
+                    displayed.Add((section, line));
+            }
+        }
+        Assert.That(displayed, Is.EqualTo(preview.Changes.Select(row => (row.Section, row.ToString()))));
+    }
+
+    private static void AssertFits(TMPro.TMP_Text[] columns)
+    {
+        foreach (var column in columns.Where(column => column.gameObject.activeSelf))
+        {
+            var rect = column.rectTransform.rect;
+            Assert.That(column.GetPreferredValues(column.text, rect.width, 0f).y,
+                Is.LessThanOrEqualTo(rect.height + .5f), column.text);
+        }
     }
 
     private WeaponData Copy(string name) { var data=Object.Instantiate(AssetDatabase.LoadAssetAtPath<WeaponData>("Assets/ScriptableObjects/WeaponSO/"+name+".asset"));_cleanup.Add(data);return data; }

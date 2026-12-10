@@ -290,10 +290,11 @@ public static class RunMenuPrefabBuilder
         AcrossTop(view.UpgradeNameText.rectTransform, 0f, 0f, 44f);
         view.UpgradeLevelText = Label(panel, "Level", "LV 1 → 2", 29f);
         AcrossTop(view.UpgradeLevelText.rectTransform, 0f, 48f, 40f);
-        TMP_Text configuredHeading = Label(panel, "ConfiguredStatsHeading", "Configured weapon stats", 18f,
+        TMP_Text configuredHeading = Label(panel, "ConfiguredStatsHeading", "UPGRADE STATS", 18f,
             FontStyles.Normal, TextAlignmentOptions.Left, MutedSteel);
-        AcrossTop(configuredHeading.rectTransform, 0f, 88f, 40f);
+        AcrossTop(configuredHeading.rectTransform, 0f, 78f, 20f);
         view.UpgradePreviewNotice = configuredHeading;
+        view.UpgradeStatsColumns = CreateStatSnapshot(panel, 0f, 0f, 101f, 204f);
         string[] labels = { "Damage", "Auto range", "Manual ammo" };
         view.UpgradeStatLabels = new TMP_Text[3];
         view.UpgradeStatValues = new TMP_Text[3];
@@ -306,15 +307,40 @@ public static class RunMenuPrefabBuilder
             view.UpgradeStatLabels[i] = label;
             view.UpgradeStatValues[i] = Label(stat, "Value", "—", 29f, FontStyles.Bold);
             AcrossTop(view.UpgradeStatValues[i].rectTransform, 0f, 45f, 46f);
+            stat.gameObject.SetActive(false);
         }
-        Rule(panel, "CostRule", 0f, 1084f, 246f);
+        Rule(panel, "CostRule", 0f, 1084f, 308f);
         TMP_Text costHeading = Label(panel, "CostHeading", "COST", 19f, FontStyles.Bold);
-        AcrossTop(costHeading.rectTransform, 0f, 272f, 26f);
+        AcrossTop(costHeading.rectTransform, 0f, 312f, 16f);
         view.UpgradeCostText = Label(panel, "Cost", "—", 26f, FontStyles.Bold);
-        AcrossTop(view.UpgradeCostText.rectTransform, 0f, 306f, 52f);
+        AcrossTop(view.UpgradeCostText.rectTransform, 0f, 329f, 47f);
         view.UpgradeButton = Button(panel, "UpgradeButton", "UPGRADE", true, out TMP_Text buttonText);
         view.UpgradeButtonText = buttonText;
         AcrossBottom((RectTransform)view.UpgradeButton.transform, 0f, 0f, 54f);
+    }
+
+    private static TMP_Text[] CreateStatSnapshot(RectTransform parent, float inset, float width, float top, float height)
+    {
+        RectTransform frame = Rect(parent, "Stat Changes");
+        if (width > 0f) Top(frame, inset, width, top, height);
+        else AcrossTop(frame, 0f, top, height);
+        ImageGraphic(frame, new Color(.04f, .06f, .05f, .86f), false);
+        var columns = new TMP_Text[3];
+        for (int i = 0; i < columns.Length; i++)
+        {
+            var body = Label(frame, "Stats " + (i + 1), string.Empty, 22f, FontStyles.Normal, TextAlignmentOptions.TopLeft);
+            var rect = body.rectTransform;
+            rect.anchorMin = new Vector2(i / 3f, 0f);
+            rect.anchorMax = new Vector2((i + 1) / 3f, 1f);
+            rect.offsetMin = new Vector2(10f, 6f);
+            rect.offsetMax = new Vector2(-10f, -6f);
+            body.textWrappingMode = TextWrappingModes.Normal;
+            body.overflowMode = TextOverflowModes.Overflow;
+            body.fontSizeMin = 13f;
+            body.fontSizeMax = 22f;
+            columns[i] = body;
+        }
+        return columns;
     }
 
     private static void CreateTinkerPanel(RectTransform parent, CraftingMenuView view)
@@ -427,7 +453,7 @@ public static class RunMenuPrefabBuilder
         view.TinkerChoicePanel = overlay.gameObject;
         RectTransform window = CreateWindow(overlay, new Vector2(1400f, 480f));
         TMP_Text title = Label(window, "Title", "CHOOSE YOUR NEW WEAPON", 38f, FontStyles.Bold, TextAlignmentOptions.Center);
-        Top(title.rectTransform, 44f, 1312f, 34f, 54f);
+        Top(title.rectTransform, 44f, 1312f, 25f, 45f);
         TMP_Text subtitle = Label(window, "Subtitle", "Choose 1 of 2 weapons", 27f, FontStyles.Normal, TextAlignmentOptions.Center, MutedSteel);
         Top(subtitle.rectTransform, 44f, 1312f, 94f, 40f);
         RectTransform candidates = Rect(window, "Candidates");
@@ -495,7 +521,7 @@ public static class RunMenuPrefabBuilder
             25f, FontStyles.Normal, TextAlignmentOptions.TopLeft);
         AcrossTop(view.AdvancedPurchaseNoticeText.rectTransform, 0f, 116f, 120f);
         TMP_Text costHeading = Label(purchase, "PurchaseCostHeading", "PURCHASE COST", 19f, FontStyles.Bold);
-        AcrossTop(costHeading.rectTransform, 0f, 272f, 26f);
+        AcrossTop(costHeading.rectTransform, 0f, 312f, 16f);
         view.AdvancedPurchaseCostText = Label(purchase, "PurchaseCost", "-", 25f, FontStyles.Bold);
         AcrossTop(view.AdvancedPurchaseCostText.rectTransform, 0f, 329f, 44f);
         view.AdvancedPurchaseCostText.gameObject.SetActive(view.AdvancedReadout == null);
@@ -508,31 +534,34 @@ public static class RunMenuPrefabBuilder
         view.AdvancedChoicePanel = overlay.gameObject;
         RectTransform window = CreateWindow(overlay, new Vector2(1400f, 760f));
         TMP_Text title = Label(window, "Title", "ADVANCED TINKERING OFFER", 38f, FontStyles.Bold, TextAlignmentOptions.Center);
-        Top(title.rectTransform, 44f, 1312f, 34f, 54f);
+        Top(title.rectTransform, 44f, 1312f, 25f, 45f);
         view.AdvancedChoiceNameText = Label(window, "WeaponName", "Weapon", 29f, FontStyles.Bold, TextAlignmentOptions.Center);
-        Top(view.AdvancedChoiceNameText.rectTransform, 44f, 1312f, 102f, 40f);
+        Top(view.AdvancedChoiceNameText.rectTransform, 44f, 1312f, 72f, 35f);
         view.AdvancedChoiceLevelText = Label(window, "Level", "LV 5 → 6", 25f,
             FontStyles.Normal, TextAlignmentOptions.Center, MutedSteel);
-        Top(view.AdvancedChoiceLevelText.rectTransform, 44f, 1312f, 146f, 36f);
+        Top(view.AdvancedChoiceLevelText.rectTransform, 44f, 1312f, 109f, 29f);
 
         view.AdvancedPathText.transform.SetParent(window, false);
         view.AdvancedPathText.text = string.Empty;
         view.AdvancedPathText.alignment = TextAlignmentOptions.Center;
-        Top(view.AdvancedPathText.rectTransform, 44f, 1312f, 208f, 44f);
+        Top(view.AdvancedPathText.rectTransform, 44f, 1312f, 143f, 38f);
         view.AdvancedDescriptionText.transform.SetParent(window, false);
         view.AdvancedDescriptionText.text = string.Empty;
         view.AdvancedDescriptionText.alignment = TextAlignmentOptions.TopLeft;
-        Top(view.AdvancedDescriptionText.rectTransform, 44f, 1312f, 274f, 100f);
-        Rule(window, "CostRule", 44f, 1312f, 390f);
+        Top(view.AdvancedDescriptionText.rectTransform, 44f, 1312f, 183f, 49f);
+        view.AdvancedDescriptionText.fontSize = 22f;
+        view.AdvancedDescriptionText.gameObject.SetActive(true);
+        view.AdvancedStatsColumns = CreateStatSnapshot(window, 44f, 1312f, 236f, 306f);
+        Rule(window, "CostRule", 44f, 1312f, 548f);
         view.AdvancedCostText.transform.SetParent(window, false);
         view.AdvancedCostText.gameObject.SetActive(true);
         view.AdvancedCostText.text = "Cost paid";
         view.AdvancedCostText.alignment = TextAlignmentOptions.TopLeft;
-        Top(view.AdvancedCostText.rectTransform, 44f, 1312f, 410f, 62f);
+        Top(view.AdvancedCostText.rectTransform, 44f, 1312f, 556f, 33f);
         view.AdvancedNoticeText.transform.SetParent(window, false);
         view.AdvancedNoticeText.text = "Accept applies the upgrade. Decline keeps the weapon unchanged. Materials already spent are not refunded.";
         view.AdvancedNoticeText.alignment = TextAlignmentOptions.TopLeft;
-        Top(view.AdvancedNoticeText.rectTransform, 44f, 1312f, 486f, 146f);
+        Top(view.AdvancedNoticeText.rectTransform, 44f, 1312f, 594f, 62f);
 
         RectTransform actions = (RectTransform)view.AcceptButton.transform.parent;
         actions.SetParent(window, false);
