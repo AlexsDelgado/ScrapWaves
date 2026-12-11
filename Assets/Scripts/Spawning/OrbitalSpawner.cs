@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -83,16 +82,7 @@ public class OrbitalSpawner : MonoBehaviour
     private float _nextSpawnTime;
     private float _wipeSpawnTime = float.PositiveInfinity;
     private float _runStartTime;
-    private readonly List<GameObject> _spawned = new(256);
-
-    public int ActiveSpawnedCount
-    {
-        get
-        {
-            PruneSpawned();
-            return _spawned.Count;
-        }
-    }
+    public int ActiveSpawnedCount => EnemySpawnPopulationMember.CountOwned(this);
 
     /// <summary>Lo llama <see cref="BalanceTuningHub"/> antes de que nadie lea valores.</summary>
     public void SetProfile(SpawnBalanceProfile profile) => _profile = profile;
@@ -356,8 +346,7 @@ public class OrbitalSpawner : MonoBehaviour
                     out _))
             {
                 _difficultyManager?.ApplySpawnModifiers(instance, encounterScale);
-                EnemySpawnPopulationMember.RecordSpawn(instance, EnemySpawnSource.Orbital);
-                _spawned.Add(instance);
+                EnemySpawnPopulationMember.RecordSpawn(instance, EnemySpawnSource.Orbital, this);
                 spawnedAny = true;
             }
         }
@@ -368,37 +357,7 @@ public class OrbitalSpawner : MonoBehaviour
     public void ClearSpawned()
     {
         CancelWipeSpawn();
-        if (EnemyPoolRegistry.UseEnemyPool && EnemyPoolRegistry.Instance != null)
-        {
-            for (int i = _spawned.Count - 1; i >= 0; i--)
-            {
-                GameObject go = _spawned[i];
-                if (go != null && go.activeSelf)
-                    EnemyPoolRegistry.Instance.Release(go);
-            }
-        }
-        else
-        {
-            for (int i = _spawned.Count - 1; i >= 0; i--)
-            {
-                if (_spawned[i] != null)
-                {
-                    Destroy(_spawned[i]);
-                    EnemyPoolProfiler.RegisterDestroy();
-                }
-            }
-        }
-
-        _spawned.Clear();
-    }
-
-    private void PruneSpawned()
-    {
-        for (int i = _spawned.Count - 1; i >= 0; i--)
-        {
-            if (_spawned[i] == null)
-                _spawned.RemoveAt(i);
-        }
+        EnemySpawnPopulationMember.ClearOwned(this);
     }
 
     private PlayerStats ResolvePlayerStats()

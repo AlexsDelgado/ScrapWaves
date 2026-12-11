@@ -18,6 +18,7 @@ public class EnemyPoolRegistry : MonoBehaviour
         [Min(1)] public int MaxSize = 128;
     }
 
+    internal const int DefaultInitialSize = 8;
     private static EnemyPoolRegistry s_Instance;
 
     [SerializeField, Tooltip("Si está activo, los spawners usan pool en lugar de Instantiate por enemigo.")]
@@ -160,6 +161,20 @@ public class EnemyPoolRegistry : MonoBehaviour
             || pool.HasAvailableInstance;
     }
 
+    internal bool TryWarmOne(GameObject prefab)
+    {
+        if (prefab == null || !_useEnemyPool || !_allowPoolGrowth)
+            return false;
+
+        int id = prefab.GetInstanceID();
+        if (!_poolsByPrefabId.TryGetValue(id, out EnemyPrefabPool pool))
+        {
+            RegisterPrefab(new Entry { Prefab = prefab, InitialSize = 0, MaxSize = 128 });
+            pool = _poolsByPrefabId[id];
+        }
+        return pool.TryWarmOne(DefaultInitialSize);
+    }
+
     public bool TryGet(GameObject prefab, out GameObject instance)
     {
         instance = null;
@@ -170,7 +185,7 @@ public class EnemyPoolRegistry : MonoBehaviour
         int id = prefab.GetInstanceID();
         if (!_poolsByPrefabId.TryGetValue(id, out EnemyPrefabPool pool))
         {
-            RegisterPrefab(new Entry { Prefab = prefab, InitialSize = 8, MaxSize = 128 });
+            RegisterPrefab(new Entry { Prefab = prefab, InitialSize = DefaultInitialSize, MaxSize = 128 });
             _poolsByPrefabId.TryGetValue(id, out pool);
         }
 

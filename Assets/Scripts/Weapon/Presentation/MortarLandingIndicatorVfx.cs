@@ -35,6 +35,7 @@ public sealed class MortarLandingIndicatorVfx : MonoBehaviour, IWeaponVfxPrewarm
     private Vector3 _contactPoint, _contactNormal = Vector3.up;
     private Transform _ignoredRoot;
     private bool _groundConforming;
+    private bool _reuseStaticBlast;
     private int _lastGroundRefreshFrame = -1;
 
     public float BlastRadius => _blastRadius;
@@ -74,11 +75,22 @@ public sealed class MortarLandingIndicatorVfx : MonoBehaviour, IWeaponVfxPrewarm
         float blastRadius,
         float travelTime,
         WeaponUpgradePath path,
-        Transform ignoredRoot = null)
+        Transform ignoredRoot = null) =>
+        ConfigureGroundContact(contactPoint, normal, blastRadius, travelTime, path, ignoredRoot, false);
+
+    public void ConfigureGroundContact(
+        Vector3 contactPoint,
+        Vector3 normal,
+        float blastRadius,
+        float travelTime,
+        WeaponUpgradePath path,
+        Transform ignoredRoot,
+        bool reuseStaticBlast)
     {
         _contactPoint = contactPoint;
         _contactNormal = normal.sqrMagnitude > 0.0001f ? normal.normalized : Vector3.up;
         _ignoredRoot = ignoredRoot;
+        _reuseStaticBlast = reuseStaticBlast;
         _groundConforming = _contactNormal.y >= 0.2f;
         if (!_groundConforming) _groundConformer?.Restore();
         ConfigureLayers(contactPoint + _contactNormal * _groundSurfaceOffset,
@@ -134,7 +146,7 @@ public sealed class MortarLandingIndicatorVfx : MonoBehaviour, IWeaponVfxPrewarm
         CacheLayers();
         _groundConformer ??= new MortarGroundConformer(_renderers, _blastRadiusRing);
         _groundConformer.Conform(_contactPoint, _contactNormal, _ignoredRoot,
-            _groundSurfaceOffset, _groundProjectionDistance, _maximumSurfaceDeviation);
+            _groundSurfaceOffset, _groundProjectionDistance, _maximumSurfaceDeviation, _reuseStaticBlast);
 #if UNITY_EDITOR
         GroundConformCount++;
 #endif

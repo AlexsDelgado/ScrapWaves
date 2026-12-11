@@ -57,7 +57,6 @@ public class ZoneSpawner : MonoBehaviour
     private bool _armed = true;
     private PlayerHealth _playerHealth;
     private readonly HashSet<Collider> _preparationEntries = new();
-    private readonly List<GameObject> _spawned = new(16);
 
     public bool IsArmed => _armed;
     public GameObject ConfiguredEnemyPrefab => _spawnCount > 0 ? _enemyPrefab : null;
@@ -196,8 +195,7 @@ public class ZoneSpawner : MonoBehaviour
                 _difficultyManager?.ApplySpawnModifiers(instance);
                 // In-world ambushes stay independent of the orbital cycle cap, even when
                 // this pooled instance previously belonged to an orbital or objective spawn.
-                EnemySpawnPopulationMember.RecordSpawn(instance, EnemySpawnSource.InWorld);
-                _spawned.Add(instance);
+                EnemySpawnPopulationMember.RecordSpawn(instance, EnemySpawnSource.InWorld, this);
             }
         }
     }
@@ -213,31 +211,7 @@ public class ZoneSpawner : MonoBehaviour
     }
 
     /// <summary>Devuelve al pool o destruye los enemigos que spawneo esta zona (QA / Clear all).</summary>
-    public void ClearSpawned()
-    {
-        if (EnemyPoolRegistry.UseEnemyPool && EnemyPoolRegistry.Instance != null)
-        {
-            for (int i = _spawned.Count - 1; i >= 0; i--)
-            {
-                GameObject go = _spawned[i];
-                if (go != null && go.activeSelf)
-                    EnemyPoolRegistry.Instance.Release(go);
-            }
-        }
-        else
-        {
-            for (int i = _spawned.Count - 1; i >= 0; i--)
-            {
-                if (_spawned[i] != null)
-                {
-                    Destroy(_spawned[i]);
-                    EnemyPoolProfiler.RegisterDestroy();
-                }
-            }
-        }
-
-        _spawned.Clear();
-    }
+    public void ClearSpawned() => EnemySpawnPopulationMember.ClearOwned(this);
 
     private void OnDrawGizmosSelected()
     {

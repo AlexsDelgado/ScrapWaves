@@ -22,7 +22,6 @@ public class ScrapPickup : MonoBehaviour, IPickable
         if (SaveManager.Instance != null)
         {
             SaveManager.Instance.AddScrap(1);
-            SaveManager.Instance.SaveNow();
         }
 
         if (_pool != null)

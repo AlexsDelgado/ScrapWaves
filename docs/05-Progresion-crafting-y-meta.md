@@ -10,7 +10,7 @@ Actualiza `DumpsterFire-DEV-Player_Progression.docx` (21-7). El reparto de decis
 | Build | Cada level-up, 2–3 pasivos (equipar o subir uno que ya está) |
 | Loadout de armas | Inicio de run (una de dos) y estación de crafting. El level-up no da armas |
 
-`WeaponLevelUpHandler` sigue en el proyecto y no lo llama `LevelUpOrchestrator`. `UpgradeManager` está obsoleto.
+`WeaponLevelUpHandler` sigue en el proyecto y no lo llama `LevelUpOrchestrator`. El antiguo `UpgradeManager` se retiró; no tenía referencias en producción ni en QA.
 
 ## XP
 

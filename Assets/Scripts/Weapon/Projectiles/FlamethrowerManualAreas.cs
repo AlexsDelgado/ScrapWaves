@@ -319,16 +319,17 @@ public sealed class FlamethrowerManualAreas : MonoBehaviour
                     || (_owner != null && collider.transform.IsChildOf(_owner))) continue;
                 IDamageable receiver = WeaponDamageApplier.GetDamageIdentity(EnemyCombatVolumes.ResolveWeaponReceiver(collider));
                 if (receiver is not Component target || receiver is PlayerHealth) continue;
+                bool seen = _seen.TryGetValue(receiver, out int existing);
+                if (seen && (area.Mode != WeaponFeedbackMode.Manual || _targets[existing].Mode == WeaponFeedbackMode.Manual))
+                    continue;
                 Vector3 point = collider.ClosestPoint(center);
                 // Reverse visibility also catches a center embedded by a moving obstacle.
                 if (TryWorldHit(center, point - center, out _) || TryWorldHit(point, center - point, out _)) continue;
                 var candidate = new Hit { Target = target.transform, Origin = center, Mode = area.Mode,
                     Distance = _owner != null ? (point - _owner.position).sqrMagnitude : 0f };
-                if (_seen.TryGetValue(receiver, out int existing))
+                if (seen)
                 {
-                    // A coincident manual/automatic tick is still one hit; retain manual contact/status rules.
-                    if (area.Mode == WeaponFeedbackMode.Manual && _targets[existing].Mode == WeaponFeedbackMode.Automatic)
-                        _targets[existing] = candidate;
+                    _targets[existing] = candidate;
                     continue;
                 }
                 _seen.Add(receiver, _targets.Count);

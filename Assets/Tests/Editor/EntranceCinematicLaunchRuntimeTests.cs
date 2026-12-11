@@ -53,8 +53,9 @@ public sealed class EntranceCinematicLaunchRuntimeTests
             yield return WaitForSelection(playCinematic: true); // Real natural completion.
             yield return SelectFirstWeapon();
 
+            int retryFrom = SceneManager.GetActiveScene().handle;
             Invoke(Object.FindFirstObjectByType<RunEndScreenUI>(), "Retry");
-            yield return WaitForGameplay();
+            yield return WaitForGameplay(retryFrom);
             yield return WaitForSelection(playCinematic: false);
             yield return SelectFirstWeapon();
 
@@ -64,9 +65,10 @@ public sealed class EntranceCinematicLaunchRuntimeTests
             yield return SelectFirstWeapon();
 
             // A scene opened without a menu request retains the established cinematic workflow.
+            int directFrom = SceneManager.GetActiveScene().handle;
             SceneNavigation.PrepareForSceneChange();
             SceneManager.LoadScene(SceneNavigation.PlaySceneName);
-            yield return WaitForGameplay();
+            yield return WaitForGameplay(directFrom);
             yield return WaitForPlayback();
             input.SetKeys(Key.Space);
             yield return Until(() => Intro().IsFinished, 3f, "Direct-entry skip did not finalize.");
@@ -107,8 +109,9 @@ public sealed class EntranceCinematicLaunchRuntimeTests
             yield return WaitForTutorial(playCinematic: false);
             Assert.That(SaveManager.Instance.ShouldAutoPlayTutorial, Is.False);
 
+            int retryFrom = SceneManager.GetActiveScene().handle;
             Invoke(Object.FindFirstObjectByType<RunEndScreenUI>(), "Retry");
-            yield return WaitForGameplay();
+            yield return WaitForGameplay(retryFrom);
             yield return WaitForTutorial(playCinematic: false);
             Assert.That(SaveManager.Instance.ShouldAutoPlayTutorial, Is.False,
                 "Retry must replay the active lesson without changing the completed profile.");
@@ -371,13 +374,16 @@ public sealed class EntranceCinematicLaunchRuntimeTests
         var title = Object.FindFirstObjectByType<TitleScreenController>();
         title.PlayButton.onClick.Invoke();
         yield return Until(() => !title.ScreenStack.IsInputLocked, 5f, "Play window did not finish opening");
+        int previousScene = SceneManager.GetActiveScene().handle;
         if (replay) title.PlayTutorial();
         else title.StartRunButton.onClick.Invoke();
-        yield return WaitForGameplay();
+        yield return WaitForGameplay(previousScene);
     }
 
     private static IEnumerator ReturnToMenu()
     {
+        yield return Until(() => ScrapSceneTransition.Instance == null || !ScrapSceneTransition.Instance.IsTransitioning,
+            5f, "The gameplay transition did not release its overlay.");
         Assert.That(SceneNavigation.LoadTitle(), Is.True);
         yield return WaitForMenu();
         Assert.That(EntranceCinematic.StartupHeld, Is.False);
@@ -411,13 +417,13 @@ public sealed class EntranceCinematicLaunchRuntimeTests
         return $"Scene='{scene.name}', path='{scene.path}'; title: {titleState}; presentation: {presentationState}; transition: {transitionState}; timeScale={Time.timeScale}, playing={Application.isPlaying}.";
     }
 
-    private static IEnumerator WaitForGameplay()
+    private static IEnumerator WaitForGameplay(int previousScene)
     {
-        // LoadScene is completed on the following frame, even when reloading the same name.
-        yield return null;
-        yield return null;
-        yield return Until(() => SceneManager.GetActiveScene().name == SceneNavigation.PlaySceneName && Intro() != null,
-            15f, "The menu/retry did not load GameplayScene.");
+        yield return Until(() =>
+        {
+            Scene active = SceneManager.GetActiveScene();
+            return active.handle != previousScene && active.name == SceneNavigation.PlaySceneName && Intro() != null;
+        }, 15f, "The menu/retry did not activate a new GameplayScene.");
     }
 
     private static IEnumerator WaitForPlayback()

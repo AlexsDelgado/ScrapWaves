@@ -27,7 +27,7 @@ public sealed class EnemyHitFeedback : MonoBehaviour
     [SerializeField] private AnimationCurve _responseCurve = AnimationCurve.EaseInOut(0f, 1f, 1f, 0f);
 
     private readonly List<VisualState> _visuals = new();
-    private readonly List<(Renderer Source, Renderer Shell)> _flashShells = new();
+    private readonly List<(Renderer Source, Renderer Shell, float[] Weights)> _flashShells = new();
     private bool _shellsInitialized;
     private bool _stunned;
     private MaterialPropertyBlock _block;
@@ -38,6 +38,8 @@ public sealed class EnemyHitFeedback : MonoBehaviour
     private float _displacement;
     private float _squash;
     private bool _reducedFlash;
+    private float _lastRimVisibility = -1f;
+    private bool _lastRimShowsDamage;
 
     public bool IsPlaying => _remaining > 0f;
     public EnemyReactionTier CurrentTier { get; private set; }
@@ -201,7 +203,11 @@ public sealed class EnemyHitFeedback : MonoBehaviour
                 continue;
             Renderer shell = CreateFlashShell(source, material);
             if (shell != null)
-                _flashShells.Add((source, shell));
+            {
+                int shapes = shell is SkinnedMeshRenderer skin && skin.sharedMesh != null
+                    ? skin.sharedMesh.blendShapeCount : 0;
+                _flashShells.Add((source, shell, shapes > 0 ? new float[shapes] : null));
+            }
         }
     }
 
@@ -258,30 +264,43 @@ public sealed class EnemyHitFeedback : MonoBehaviour
         if (visible && !_shellsInitialized)
             CreateFlashShells();
 
-        if (visible && _flashShells.Count > 0)
+        bool updateProperties = _lastRimVisibility != visibility || _lastRimShowsDamage != showDamage;
+        if (visible && _flashShells.Count > 0 && updateProperties)
         {
             _block.Clear();
             _block.SetColor(EffectColorId, showDamage ? DamageColor : StunColor);
             _block.SetFloat(ColorAmountId, visibility);
+            _lastRimVisibility = visibility;
+            _lastRimShowsDamage = showDamage;
         }
 
         for (int i = 0; i < _flashShells.Count; i++)
         {
-            (Renderer source, Renderer shell) = _flashShells[i];
+            var (source, shell, weights) = _flashShells[i];
             if (shell == null)
                 continue;
             bool show = visible && source != null && source.enabled && !source.forceRenderingOff &&
                 source.gameObject.activeInHierarchy;
-            shell.enabled = show;
+            bool wasEnabled = shell.enabled;
+            if (wasEnabled != show)
+                shell.enabled = show;
             if (!show)
                 continue;
 
-            if (source is SkinnedMeshRenderer skinned && skinned.sharedMesh != null && shell is SkinnedMeshRenderer copy)
+            if (weights != null && source is SkinnedMeshRenderer skinned && skinned.sharedMesh != null &&
+                shell is SkinnedMeshRenderer copy)
             {
-                for (int shape = 0; shape < skinned.sharedMesh.blendShapeCount; shape++)
-                    copy.SetBlendShapeWeight(shape, skinned.GetBlendShapeWeight(shape));
+                int count = Mathf.Min(weights.Length, skinned.sharedMesh.blendShapeCount);
+                for (int shape = 0; shape < count; shape++)
+                {
+                    float weight = skinned.GetBlendShapeWeight(shape);
+                    if (wasEnabled && weights[shape] == weight) continue;
+                    copy.SetBlendShapeWeight(shape, weight);
+                    weights[shape] = weight;
+                }
             }
-            shell.SetPropertyBlock(_block);
+            if (updateProperties || !wasEnabled)
+                shell.SetPropertyBlock(_block);
         }
     }
 

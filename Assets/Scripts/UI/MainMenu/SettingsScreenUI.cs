@@ -39,6 +39,15 @@ public sealed class SettingsScreenUI : MonoBehaviour
     [SerializeField] private Toggle _screenFlashToggle;
     [SerializeField] private TMP_Text _screenFlashValue;
 
+    [Header("Authored Graphics rows")]
+    [SerializeField] private Button _graphicsCategoryButton;
+    [SerializeField] private GameObject _graphicsCategorySelected;
+    [SerializeField] private GameObject _graphicsPanel;
+    [SerializeField] private Button _graphicsPresetButton;
+    [SerializeField] private TMP_Text _graphicsPresetValue;
+    [SerializeField] private Button _displayPresetButton;
+    [SerializeField] private TMP_Text _displayPresetValue;
+
     [Header("Authored reset and failure states")]
     [SerializeField] private Button _resetCategoryButton;
     [SerializeField] private TMP_Text _resetCategoryLabel;
@@ -71,7 +80,14 @@ public sealed class SettingsScreenUI : MonoBehaviour
                                          _musicVolumeSlider != null &&
                                          _reducedMotionToggle != null &&
                                          _screenShakeToggle != null &&
-                                         _screenFlashToggle != null;
+                                         _screenFlashToggle != null &&
+                                         _graphicsCategoryButton != null &&
+                                         _graphicsCategorySelected != null &&
+                                         _graphicsPanel != null &&
+                                         _graphicsPresetButton != null &&
+                                         _graphicsPresetValue != null &&
+                                         _displayPresetButton != null &&
+                                         _displayPresetValue != null;
 
     private void Awake()
     {
@@ -132,6 +148,10 @@ public sealed class SettingsScreenUI : MonoBehaviour
             _audioPanel.SetActive(category == UserSettingsCategory.Audio);
         if (_feedbackPanel != null)
             _feedbackPanel.SetActive(category == UserSettingsCategory.Feedback);
+        if (_graphicsCategorySelected != null)
+            _graphicsCategorySelected.SetActive(category == UserSettingsCategory.Graphics);
+        if (_graphicsPanel != null)
+            _graphicsPanel.SetActive(category == UserSettingsCategory.Graphics);
         ResetConfirmationState();
 
         if (!moveFocus)
@@ -141,6 +161,7 @@ public sealed class SettingsScreenUI : MonoBehaviour
             UserSettingsCategory.Controls => _horizontalSensitivitySlider,
             UserSettingsCategory.Audio => _musicVolumeSlider,
             UserSettingsCategory.Feedback => _reducedMotionToggle,
+            UserSettingsCategory.Graphics => _graphicsPresetButton,
             _ => null
         };
         if (target != null)
@@ -212,6 +233,17 @@ public sealed class SettingsScreenUI : MonoBehaviour
         SetToggleText(_screenShakeValue, screenShake);
         SetToggleText(_screenFlashValue, screenFlash);
 
+        if (_graphicsPresetValue != null)
+            _graphicsPresetValue.text = _service.LowGraphics ? "LOW" : "STANDARD";
+        if (_displayPresetValue != null)
+            _displayPresetValue.text = _service.DisplayPreset switch
+            {
+                UserDisplayPreset.Window720p => "720P WINDOW",
+                UserDisplayPreset.Window900p => "900P WINDOW",
+                UserDisplayPreset.BorderlessNative => "NATIVE BORDERLESS",
+                _ => "GAME DEFAULT"
+            };
+
         bool shakeRelevant = !reducedMotion;
         if (_screenShakeToggle != null)
             _screenShakeToggle.interactable = shakeRelevant;
@@ -238,6 +270,8 @@ public sealed class SettingsScreenUI : MonoBehaviour
         SetInteractable(_reducedMotionToggle, available);
         SetInteractable(_screenShakeToggle, available);
         SetInteractable(_screenFlashToggle, available);
+        SetInteractable(_graphicsPresetButton, available);
+        SetInteractable(_displayPresetButton, available);
         SetInteractable(_resetCategoryButton, available);
         SetInteractable(_resetAllButton, available);
     }
@@ -250,6 +284,7 @@ public sealed class SettingsScreenUI : MonoBehaviour
         _controlsCategoryButton?.onClick.AddListener(() => SetCategory(UserSettingsCategory.Controls));
         _audioCategoryButton?.onClick.AddListener(() => SetCategory(UserSettingsCategory.Audio));
         _feedbackCategoryButton?.onClick.AddListener(() => SetCategory(UserSettingsCategory.Feedback));
+        _graphicsCategoryButton?.onClick.AddListener(() => SetCategory(UserSettingsCategory.Graphics));
         _horizontalSensitivitySlider?.onValueChanged.AddListener(SetHorizontalSensitivity);
         _verticalSensitivitySlider?.onValueChanged.AddListener(SetVerticalSensitivity);
         _invertYToggle?.onValueChanged.AddListener(SetInvertY);
@@ -258,6 +293,8 @@ public sealed class SettingsScreenUI : MonoBehaviour
         _reducedMotionToggle?.onValueChanged.AddListener(SetReducedMotion);
         _screenShakeToggle?.onValueChanged.AddListener(SetScreenShake);
         _screenFlashToggle?.onValueChanged.AddListener(SetScreenFlash);
+        _graphicsPresetButton?.onClick.AddListener(ToggleGraphicsPreset);
+        _displayPresetButton?.onClick.AddListener(CycleDisplayPreset);
         _resetCategoryButton?.onClick.AddListener(HandleResetCategory);
         _resetAllButton?.onClick.AddListener(HandleResetAll);
     }
@@ -275,6 +312,8 @@ public sealed class SettingsScreenUI : MonoBehaviour
         _reducedMotionToggle?.onValueChanged.RemoveListener(SetReducedMotion);
         _screenShakeToggle?.onValueChanged.RemoveListener(SetScreenShake);
         _screenFlashToggle?.onValueChanged.RemoveListener(SetScreenFlash);
+        _graphicsPresetButton?.onClick.RemoveListener(ToggleGraphicsPreset);
+        _displayPresetButton?.onClick.RemoveListener(CycleDisplayPreset);
         _resetCategoryButton?.onClick.RemoveListener(HandleResetCategory);
         _resetAllButton?.onClick.RemoveListener(HandleResetAll);
         // Category listeners are static for this authored instance and are released with the object.
@@ -288,6 +327,27 @@ public sealed class SettingsScreenUI : MonoBehaviour
     private void SetReducedMotion(bool value) => _service?.SetReducedMotion(value);
     private void SetScreenShake(bool value) => _service?.SetScreenShake(value);
     private void SetScreenFlash(bool value) => _service?.SetScreenFlash(value);
+
+    private void ToggleGraphicsPreset()
+    {
+        if (_service != null)
+            _service.SetLowGraphics(!_service.LowGraphics);
+    }
+
+    private void CycleDisplayPreset()
+    {
+        if (_service == null)
+            return;
+
+        UserDisplayPreset next = _service.DisplayPreset switch
+        {
+            UserDisplayPreset.Default => UserDisplayPreset.Window720p,
+            UserDisplayPreset.Window720p => UserDisplayPreset.Window900p,
+            UserDisplayPreset.Window900p => UserDisplayPreset.BorderlessNative,
+            _ => UserDisplayPreset.Default
+        };
+        _service.SetDisplayPreset(next);
+    }
 
     private void HandleResetCategory()
     {

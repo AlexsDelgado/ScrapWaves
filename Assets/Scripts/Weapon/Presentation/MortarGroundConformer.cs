@@ -29,6 +29,12 @@ public sealed class MortarGroundConformer : IDisposable
         public int[] RetainedVertices, TriangleEdgeSlots;
         public Sample[] EdgeSamples;
         public bool[] EdgeSampled, RetainedVertexMask;
+        public bool IsBlast;
+        public TerrainCollider CachedTerrain;
+        public TerrainData CachedTerrainData;
+        public Matrix4x4 CachedTerrainTransform, CachedLayerTransform;
+        public Vector3 CachedContact, CachedNormal;
+        public float CachedUntil, CachedOffset, CachedDistance, CachedDeviation;
     }
 
     private readonly List<Layer> _layers = new();
@@ -37,6 +43,7 @@ public sealed class MortarGroundConformer : IDisposable
     private readonly Dictionary<Collider, bool> _terrainValidity = new();
     private readonly bool _enableBoxFastPath;
     private BoxCollider _singleBox;
+    private TerrainCollider _singleStaticTerrain;
     private Vector3 _contact, _normal;
     private Transform _ignoredRoot;
     private float _offset, _probeDistance, _maximumDeviation;
@@ -64,14 +71,15 @@ public sealed class MortarGroundConformer : IDisposable
             var layer = new Layer
             {
                 Filter = filter,
-                Source = source
+                Source = source,
+                IsBlast = filter.transform == blastRadiusLayer
             };
             // The wide blast annulus needs one extra sampling level to follow
             // small ground curvature at production radii. Refine once, retaining
             // its original vertices first; the small pulse and solid layers keep
             // their authored density and all shared assets remain unchanged.
             bool planar = source.bounds.size.y <= 0.0001f;
-            if (planar && filter.transform == blastRadiusLayer)
+            if (planar && layer.IsBlast)
                 layer.Copy = SubdivideAnnulus(source);
             Mesh restMesh = layer.Copy != null ? layer.Copy : source;
             layer.Rest = restMesh.vertices;
@@ -189,7 +197,7 @@ public sealed class MortarGroundConformer : IDisposable
     }
 
     public void Conform(Vector3 contact, Vector3 normal, Transform ignoredRoot,
-        float surfaceOffset, float projectionDistance, float maximumDeviation)
+        float surfaceOffset, float projectionDistance, float maximumDeviation, bool reuseStaticBlast = false)
     {
         _contact = contact;
         _normal = normal.normalized;
@@ -204,6 +212,7 @@ public sealed class MortarGroundConformer : IDisposable
         foreach (Layer layer in _layers)
         {
             if (layer.Filter == null || layer.Source == null) continue;
+            if (reuseStaticBlast && layer.IsBlast && CanReuseBlast(layer)) continue;
             if (layer.Copy == null)
             {
                 layer.Copy = UnityEngine.Object.Instantiate(layer.Source);
@@ -265,12 +274,38 @@ public sealed class MortarGroundConformer : IDisposable
             layer.Copy.RecalculateNormals();
             layer.Copy.RecalculateBounds();
             layer.Filter.sharedMesh = layer.Copy;
+            layer.CachedTerrain = reuseStaticBlast && layer.IsBlast ? _singleStaticTerrain : null;
+            if (layer.CachedTerrain != null)
+            {
+                layer.CachedTerrainData = layer.CachedTerrain.terrainData;
+                layer.CachedTerrainTransform = layer.CachedTerrain.transform.localToWorldMatrix;
+                layer.CachedLayerTransform = layer.Filter.transform.localToWorldMatrix;
+                layer.CachedContact = _contact;
+                layer.CachedNormal = _normal;
+                layer.CachedOffset = _offset;
+                layer.CachedDistance = _probeDistance;
+                layer.CachedDeviation = _maximumDeviation;
+                layer.CachedUntil = Time.unscaledTime + .12f;
+            }
         }
     }
+
+    private bool CanReuseBlast(Layer layer) =>
+        _singleStaticTerrain != null && layer.CachedTerrain == _singleStaticTerrain &&
+        layer.Filter.sharedMesh == layer.Copy && layer.Copy != null &&
+        Time.unscaledTime < layer.CachedUntil &&
+        layer.CachedTerrainData == _singleStaticTerrain.terrainData &&
+        layer.CachedTerrainTransform == _singleStaticTerrain.transform.localToWorldMatrix &&
+        layer.CachedLayerTransform == layer.Filter.transform.localToWorldMatrix &&
+        layer.CachedContact == _contact && layer.CachedNormal == _normal &&
+        Mathf.Approximately(layer.CachedOffset, _offset) &&
+        Mathf.Approximately(layer.CachedDistance, _probeDistance) &&
+        Mathf.Approximately(layer.CachedDeviation, _maximumDeviation);
 
     private void PrepareProjectionQueries()
     {
         _singleBox = null;
+        _singleStaticTerrain = null;
         Vector3 minimum = new(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
         Vector3 maximum = new(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
         bool hasVertices = false;
@@ -312,6 +347,8 @@ public sealed class MortarGroundConformer : IDisposable
             only = candidate;
         }
         _singleBox = only as BoxCollider;
+        if (only is TerrainCollider terrain && terrain.attachedRigidbody == null)
+            _singleStaticTerrain = terrain;
 #if UNITY_EDITOR
         if (_singleBox != null) BoxFastPathCount++;
 #endif

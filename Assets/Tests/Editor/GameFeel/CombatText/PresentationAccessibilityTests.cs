@@ -139,6 +139,8 @@ public sealed class PresentationAccessibilityTests
             UnityEngine.Object.DestroyImmediate(root);
             if (File.Exists(path))
                 File.Delete(path);
+            if (File.Exists(path + ".bak"))
+                File.Delete(path + ".bak");
         }
     }
 

@@ -90,7 +90,7 @@ public static class WeaponStatAuthoringValidation
         File.WriteAllText(Path.Combine(output, "player-build-before.json"), JsonUtility.ToJson(before, true));
         BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
-            scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray(),
+            scenes = WindowsReleaseSceneGuard.GetConfiguredReleaseScenes(),
             locationPathName = Path.Combine(output, "WindowsPlayer", "ScrapWaves.exe"),
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None

@@ -202,7 +202,7 @@ public sealed class OverheatEnemyCapTests
 
         Set(zone, "_spawnCount", 8);
         Invoke(zone, "SpawnAmbush");
-        Assert.That(Get<List<GameObject>>(zone, "_spawned"), Does.Contain(firstOrbital),
+        Assert.That(firstOrbital.GetComponent<EnemySpawnPopulationMember>().Source, Is.EqualTo(EnemySpawnSource.InWorld),
             "The fixture must reuse the very same object previously admitted as orbital.");
         Assert.That(_pool.TotalLeased, Is.EqualTo(8));
         Assert.That(_orbital.CappedActiveEnemies, Is.Zero);
@@ -260,6 +260,30 @@ public sealed class OverheatEnemyCapTests
             Assert.That(_orbital.CappedActiveEnemies, Is.Zero);
             Assert.That(_pool.TotalLeased, Is.Zero);
         }
+    }
+
+    [Test]
+    public void ReusedLeaseBelongsOnlyToTheNewSpawner()
+    {
+        Set(_profile, "_maxActiveEnemiesByCycle", new[] { 1 });
+        SpawnWave();
+        GameObject enemy = FirstActiveEnemy();
+        GameObject ownerRoot = NewObject("Other spawner");
+        ownerRoot.AddComponent<BoxCollider>();
+        MonoBehaviour otherOwner = ownerRoot.AddComponent<ZoneSpawner>();
+        Assert.That(_orbital.ActiveSpawnedCount, Is.EqualTo(1));
+
+        EnemySpawnPopulationMember.RecordSpawn(enemy, EnemySpawnSource.InWorld, otherOwner);
+        Assert.That(_orbital.ActiveSpawnedCount, Is.Zero);
+        Assert.That(EnemySpawnPopulationMember.CountOwned(otherOwner), Is.EqualTo(1));
+        _orbital.ClearSpawned();
+        Assert.That(_pool.TotalLeased, Is.EqualTo(1));
+
+        EnemySpawnPopulationMember.ClearOwned(otherOwner);
+        Assert.That(_pool.TotalLeased, Is.Zero);
+        Assert.That(EnemySpawnPopulationMember.CountOwned(otherOwner), Is.Zero);
+        SpawnWave();
+        Assert.That(_orbital.ActiveSpawnedCount, Is.EqualTo(1));
     }
 
     [Test]
@@ -340,6 +364,10 @@ public sealed class OverheatEnemyCapTests
         MovePlayer(1.02f);
         Assert.That(_player.CanSpawnObjectives, Is.True);
         Invoke(_elites, "TryReleasePendingSpawn");
+        Assert.That(_elites.ElitesRemaining, Is.Zero);
+        Assert.That(_elites.IsWaitingForBase, Is.True);
+        Invoke(_overheat, "TickPreparation", _overheat.ConfiguredPreparationDuration);
+        Invoke(_elites, "TryReleasePendingSpawn");
         Assert.That(_elites.ElitesRemaining, Is.EqualTo(1));
         Assert.That(_orbital.CappedActiveEnemies, Is.EqualTo(2), "Required objectives bypass admission but still contribute to population.");
         Invoke(_elites, "TryReleasePendingSpawn");
@@ -375,6 +403,9 @@ public sealed class OverheatEnemyCapTests
     {
         Set(_profile, "_maxActiveEnemiesByCycle", new[] { 1 });
         SpawnWave();
+        GameObject difficulty = NewObject("Difficulty manager");
+        difficulty.AddComponent<DifficultyManager>();
+        _lifecycle.SetActive(difficulty, true);
         GameObject root = NewObject("Required bosses");
         BossManager bosses = root.AddComponent<BossManager>();
         Set(bosses, "_overheatManager", _overheat);
@@ -395,6 +426,10 @@ public sealed class OverheatEnemyCapTests
         Set(bosses, "_bossCountOnMultiCycle", 4);
         MovePlayer(1.02f);
         Assert.That(_player.CanSpawnObjectives, Is.True);
+        Invoke(bosses, "TryReleasePendingSpawn");
+        Assert.That(bosses.IsWaitingForBase, Is.True);
+        Assert.That(bosses.HasActiveBosses, Is.False);
+        Invoke(_overheat, "TickPreparation", _overheat.ConfiguredPreparationDuration);
         Invoke(bosses, "TryReleasePendingSpawn");
         // Own instantiated boss cleanup before disabling the manager. This also supplies
         // EditMode lifecycle cleanup for components added by the real spawn path.
@@ -511,7 +546,10 @@ public sealed class OverheatEnemyCapTests
         SpawnWave();
         ZoneSpawner zone = CreateZone(1);
         Invoke(zone, "SpawnAmbush");
-        GameObject survivor = Get<List<GameObject>>(zone, "_spawned")[0];
+        EnemySpawnPopulationMember lease = Array.Find(_poolHolder.GetComponentsInChildren<EnemySpawnPopulationMember>(false),
+            member => member.Source == EnemySpawnSource.InWorld);
+        Assert.That(lease, Is.Not.Null);
+        GameObject survivor = lease.gameObject;
         EnemyVerticalEngagement dormant = survivor.GetComponent<EnemyVerticalEngagement>();
         dormant.EnterDormancy();
         Assert.That(dormant.IsDormant, Is.True);

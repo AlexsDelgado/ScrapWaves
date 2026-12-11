@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -145,6 +146,34 @@ public class OverheatEliteWaveSpawner : MonoBehaviour
         {
             _overheatManager.OnOverheatStarted += OnOverheatStarted;
             _overheatManager.OnOverheatFinished += OnOverheatFinished;
+        }
+    }
+
+    private IEnumerator Start()
+    {
+        if (!Application.isPlaying)
+            yield break;
+
+        var prefabs = new List<GameObject>(3);
+        CollectElitePrefabs(prefabs, positiveCountsOnly: true);
+        yield return null;
+
+        int next = 0;
+        while (prefabs.Count > 0 && isActiveAndEnabled)
+        {
+            EnemyPoolRegistry registry = EnemyPoolRegistry.Instance;
+            if (registry == null || !EnemyPoolRegistry.UseEnemyPool)
+                yield break;
+
+            if (!registry.TryWarmOne(prefabs[next]))
+            {
+                prefabs.RemoveAt(next);
+                if (next >= prefabs.Count) next = 0;
+                continue;
+            }
+
+            next = (next + 1) % prefabs.Count;
+            yield return null;
         }
     }
 

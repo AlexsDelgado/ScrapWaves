@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static class GameplaySceneBuilder
 {
-    public const string ScenePath = "Assets/Scenes/GameplayScene.unity";
+    public const string ScenePath = WindowsReleaseSceneGuard.GameplayScenePath;
     private const string SourceScenePath = "Assets/Scenes/SampleScene.unity";
     private const string EnemyBulletPrefabPath = "Assets/Prefabs/EnemyBullet.prefab";
 
@@ -19,6 +19,9 @@ public static class GameplaySceneBuilder
         Scene scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         WarnAboutLegacyExitDoors(scene);
         EnsureGameplayPools();
+        foreach (GameObject root in scene.GetRootGameObjects())
+            if (root.TryGetComponent<XPPool>(out _) || root.TryGetComponent<SwarmEnemyPool>(out _))
+                root.SetActive(false);
         ApplyBuildSettings();
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -65,7 +68,6 @@ public static class GameplaySceneBuilder
 
         GetOrAdd<EnemyTimedAreaPool>(root);
         GetOrAdd<ExplosionRadiusVfxPool>(root);
-        GetOrAdd<EnemyPoolProfilerHud>(root);
     }
 
     private static void WireRegistryRoulette(EnemyPoolRegistry registry)
@@ -94,13 +96,15 @@ public static class GameplaySceneBuilder
 
     public static void ApplyBuildSettings()
     {
-        EditorBuildSettings.scenes = new[]
+        var previous = EditorBuildSettings.scenes;
+        var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>
         {
-            new EditorBuildSettingsScene("Assets/Scenes/TitleScreen.unity", true),
-            new EditorBuildSettingsScene(ScenePath, true),
-            new EditorBuildSettingsScene(SourceScenePath, false),
-            new EditorBuildSettingsScene("Assets/Scenes/Testing/WeaponTestingSandbox.unity", true),
-            new EditorBuildSettingsScene("Assets/Scenes/Testing/enemiesTesting.unity", true)
+            new(WindowsReleaseSceneGuard.TitleScenePath, true),
+            new(ScenePath, true)
         };
+        foreach (EditorBuildSettingsScene entry in previous)
+            if (entry.path != WindowsReleaseSceneGuard.TitleScenePath && entry.path != ScenePath)
+                scenes.Add(new EditorBuildSettingsScene(entry.path, false));
+        EditorBuildSettings.scenes = scenes.ToArray();
     }
 }

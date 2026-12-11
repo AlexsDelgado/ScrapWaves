@@ -582,7 +582,7 @@ public class ReticleHud : MonoBehaviour
             _authoredMortarMarker.gameObject.SetActive(true);
             WeaponUpgradePath path = runtime.HasAdvancedPath ? runtime.SelectedPath : WeaponUpgradePath.None;
             _authoredMortarMarker.ConfigureGroundContact(presentationPoint, normal,
-                Mathf.Max(0f, mortar.ManualFootprintRadius), mortar.ManualTravelTime, path, transform);
+                Mathf.Max(0f, mortar.ManualFootprintRadius), mortar.ManualTravelTime, path, transform, reuseStaticBlast: true);
             if (_mortarMarkerRoot != null)
                 _mortarMarkerRoot.SetActive(false);
             return;

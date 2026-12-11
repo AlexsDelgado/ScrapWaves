@@ -42,6 +42,8 @@ public sealed class ScrapSceneTransitionTests
 
         Assert.That(_fixture.Transition.TryLoad(SceneDestination.Play), Is.True);
         Assert.That(_fixture.Transition.TryLoad(SceneDestination.WeaponSandbox), Is.False);
+        Assert.That(SceneNavigation.Load(SceneDestination.WeaponSandbox), Is.False,
+            "A direct navigation request must not steal the transition's reserved scene load.");
 
         Advance(0.299f);
 

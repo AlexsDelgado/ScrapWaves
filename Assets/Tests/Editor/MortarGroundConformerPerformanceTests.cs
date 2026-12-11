@@ -185,6 +185,32 @@ public sealed class MortarGroundConformerPerformanceTests
         Assert.That(pair.Fast.BoxFastPathCount, Is.EqualTo(1));
     }
 
+    [Test]
+    public void HeldAimOnSingleTerrain_ReusesBlastButRefreshesForMotionOrNewSupport()
+    {
+        var data = Keep(new TerrainData { heightmapResolution = 33, size = new Vector3(40f, 2f, 40f) });
+        GameObject terrain = Keep(Terrain.CreateTerrainGameObject(data));
+        terrain.transform.position = Anchor - new Vector3(20f, 0f, 20f);
+        Pair pair = Markers();
+        Conform(pair, Anchor, Vector3.up, reuseStaticBlast: true);
+        long first = pair.Fast.RaycastCount;
+
+        Conform(pair, Anchor, Vector3.up, phase: .6f, reuseStaticBlast: true);
+        AssertEquivalent(pair);
+        long held = pair.Fast.RaycastCount - first;
+        Assert.That(held, Is.LessThan(first * .6f));
+
+        long beforeMotion = pair.Fast.RaycastCount;
+        Vector3 newContact = Anchor + Vector3.right * .2f;
+        Conform(pair, newContact, Vector3.up, phase: .6f, reuseStaticBlast: true);
+        AssertEquivalent(pair);
+        Assert.That(pair.Fast.RaycastCount - beforeMotion, Is.GreaterThan(held));
+
+        Box("New terrain obstruction", new Vector3(.2f, .03f, 0f), new Vector3(3f, .05f, 4f));
+        Conform(pair, newContact, Vector3.up, phase: .6f, reuseStaticBlast: true);
+        AssertEquivalent(pair);
+    }
+
     private Pair Markers()
     {
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MarkerPath);
@@ -211,7 +237,7 @@ public sealed class MortarGroundConformerPerformanceTests
     }
 
     private static void Conform(Pair pair, Vector3 contact, Vector3 normal, float radius = 2.5f,
-        float phase = .35f, Transform ignoredRoot = null)
+        float phase = .35f, Transform ignoredRoot = null, bool reuseStaticBlast = false)
     {
         foreach (MortarLandingIndicatorVfx marker in new[] { pair.FastMarker, pair.GenericMarker })
         {
@@ -220,7 +246,7 @@ public sealed class MortarGroundConformerPerformanceTests
                 .Invoke(marker, new object[] { phase });
         }
         Physics.SyncTransforms();
-        pair.Fast.Conform(contact, normal, ignoredRoot, Offset, 3f, .06f);
+        pair.Fast.Conform(contact, normal, ignoredRoot, Offset, 3f, .06f, reuseStaticBlast);
         pair.Generic.Conform(contact, normal, ignoredRoot, Offset, 3f, .06f);
     }
 

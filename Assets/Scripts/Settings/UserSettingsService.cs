@@ -8,6 +8,15 @@ public sealed class UserSettingsService : MonoBehaviour
     public const string PlayerPrefsKey = "ScrapWaves.UserSettings.v1.Data";
     private const float SaveDebounceSeconds = 0.2f;
 
+#if UNITY_EDITOR
+    public static string EditorTestPlayerPrefsKey { get; set; }
+
+    private string _editorStorageKey;
+    private string StorageKey => _editorStorageKey ??= EditorTestPlayerPrefsKey ?? PlayerPrefsKey;
+#else
+    private const string StorageKey = PlayerPrefsKey;
+#endif
+
     public static UserSettingsService Instance { get; private set; }
     public static event Action<UserSettingsService> InstanceChanged;
 
@@ -75,6 +84,16 @@ public sealed class UserSettingsService : MonoBehaviour
     {
         get { EnsureInitialized(); return _data.ScreenFlash; }
         set => SetScreenFlash(value);
+    }
+
+    public bool LowGraphics
+    {
+        get { EnsureInitialized(); return _data.LowGraphics; }
+    }
+
+    public UserDisplayPreset DisplayPreset
+    {
+        get { EnsureInitialized(); return _data.DisplayPreset; }
     }
 
     private void Awake()
@@ -207,6 +226,25 @@ public sealed class UserSettingsService : MonoBehaviour
         Commit(UserSettingsChange.ScreenFlash);
     }
 
+    public void SetLowGraphics(bool value)
+    {
+        EnsureInitialized();
+        if (_data.LowGraphics == value)
+            return;
+        _data.LowGraphics = value;
+        Commit(UserSettingsChange.LowGraphics);
+    }
+
+    public void SetDisplayPreset(UserDisplayPreset value)
+    {
+        EnsureInitialized();
+        value = UserSettingsData.SanitizeDisplayPreset(value);
+        if (_data.DisplayPreset == value)
+            return;
+        _data.DisplayPreset = value;
+        Commit(UserSettingsChange.DisplayPreset);
+    }
+
     public void ResetCategory(UserSettingsCategory category)
     {
         EnsureInitialized();
@@ -216,6 +254,7 @@ public sealed class UserSettingsService : MonoBehaviour
             UserSettingsCategory.Controls => UserSettingsChange.Controls,
             UserSettingsCategory.Audio => UserSettingsChange.Audio,
             UserSettingsCategory.Feedback => UserSettingsChange.Feedback,
+            UserSettingsCategory.Graphics => UserSettingsChange.Graphics,
             _ => UserSettingsChange.None
         };
         Apply(defaults, requested);
@@ -256,9 +295,9 @@ public sealed class UserSettingsService : MonoBehaviour
         _data = UserSettingsData.CreateDefault();
         try
         {
-            if (PlayerPrefs.HasKey(PlayerPrefsKey))
+            if (PlayerPrefs.HasKey(StorageKey))
             {
-                string json = PlayerPrefs.GetString(PlayerPrefsKey, string.Empty);
+                string json = PlayerPrefs.GetString(StorageKey, string.Empty);
                 UserSettingsData loaded = string.IsNullOrWhiteSpace(json)
                     ? null
                     : JsonUtility.FromJson<UserSettingsData>(json);
@@ -323,6 +362,10 @@ public sealed class UserSettingsService : MonoBehaviour
             _data.ScreenShake = source.ScreenShake;
         if ((requested & UserSettingsChange.ScreenFlash) != 0)
             _data.ScreenFlash = source.ScreenFlash;
+        if ((requested & UserSettingsChange.LowGraphics) != 0)
+            _data.LowGraphics = source.LowGraphics;
+        if ((requested & UserSettingsChange.DisplayPreset) != 0)
+            _data.DisplayPreset = source.DisplayPreset;
 
         _data.Sanitize();
         UserSettingsChange changed = DetermineChanges(previous, _data, requested);
@@ -352,7 +395,7 @@ public sealed class UserSettingsService : MonoBehaviour
     {
         try
         {
-            PlayerPrefs.SetString(PlayerPrefsKey, JsonUtility.ToJson(_data));
+            PlayerPrefs.SetString(StorageKey, JsonUtility.ToJson(_data));
             PlayerPrefs.Save();
         }
         catch (Exception exception)
@@ -391,6 +434,10 @@ public sealed class UserSettingsService : MonoBehaviour
             changed |= UserSettingsChange.ScreenShake;
         if ((requested & UserSettingsChange.ScreenFlash) != 0 && before.ScreenFlash != after.ScreenFlash)
             changed |= UserSettingsChange.ScreenFlash;
+        if ((requested & UserSettingsChange.LowGraphics) != 0 && before.LowGraphics != after.LowGraphics)
+            changed |= UserSettingsChange.LowGraphics;
+        if ((requested & UserSettingsChange.DisplayPreset) != 0 && before.DisplayPreset != after.DisplayPreset)
+            changed |= UserSettingsChange.DisplayPreset;
         return changed;
     }
 }

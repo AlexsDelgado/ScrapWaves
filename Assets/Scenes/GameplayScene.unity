@@ -43499,7 +43499,7 @@ GameObject:
   - component: {fileID: 704383682}
   m_Layer: 0
   m_Name: DebugUI
-  m_TagString: Untagged
+  m_TagString: EditorOnly
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -58862,7 +58862,7 @@ GameObject:
   - component: {fileID: 910000002}
   m_Layer: 0
   m_Name: DEBUG_SPEED
-  m_TagString: Untagged
+  m_TagString: EditorOnly
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -61703,7 +61703,7 @@ GameObject:
   - component: {fileID: 978389638}
   m_Layer: 0
   m_Name: DEBUGTESTINVENTORY
-  m_TagString: Untagged
+  m_TagString: EditorOnly
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -62706,55 +62706,6 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 8401951165834721488, guid: 6856138288587d649bc7640d39c12fd8, type: 3}
   m_PrefabInstance: {fileID: 566983339}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &1002236687
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1002236689}
-  - component: {fileID: 1002236688}
-  m_Layer: 0
-  m_Name: XP Pool
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &1002236688
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1002236687}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d5b258184dafab94eb0c10f18f289042, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::XPPool
-  _xpOrbPrefab: {fileID: 4012810614717562547, guid: 3bc47d097dc91e346aadedf9a028c74c, type: 3}
-  _container: {fileID: 1002236689}
-  _initialPoolSize: 128
-  _allowPoolGrowth: 1
-  _maxPoolSize: 612
---- !u!4 &1002236689
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1002236687}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -5.50395, y: 0, z: 0.04689}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1002916892
 GameObject:
   m_ObjectHideFlags: 0
@@ -104627,7 +104578,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2b3c4d5e6f7081a92b3c4d5e6f7081a9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SwarmSpawner
-  _pool: {fileID: 2137547701}
+  _pool: {fileID: 0}
   _difficultyManager: {fileID: 1443009583}
   _spawnInterval: 1.5
   _spawnPerWave: 5
@@ -115257,7 +115208,7 @@ GameObject:
   - component: {fileID: 1700000212}
   m_Layer: 0
   m_Name: DEBUG_InfiniteHealth
-  m_TagString: Untagged
+  m_TagString: EditorOnly
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -123660,10 +123611,6 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6137346672538964387, guid: e5a3c7d2f1b9048a9e6d0c4b8a7f3e21, type: 3}
-      propertyPath: _xpPool
-      value: 
-      objectReference: {fileID: 1002236688}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -135366,56 +135313,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4296599990453163111, guid: b35636671fdf9e4469ea44a7c44344d3, type: 3}
   m_PrefabInstance: {fileID: 2134727672}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &2137547700
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 2137547702}
-  - component: {fileID: 2137547701}
-  m_Layer: 0
-  m_Name: SwarmEnemyPool
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!114 &2137547701
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2137547700}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1a2b3c4d5e6f708192a3b4c5d6e7f809, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SwarmEnemyPool
-  _enemyPrefab: {fileID: 100000, guid: e5a3c7d2f1b9048a9e6d0c4b8a7f3e21, type: 3}
-  _container: {fileID: 0}
-  _debugLogParent: 0
-  _initialPoolSize: 64
-  _allowPoolGrowth: 1
-  _maxPoolSize: 512
---- !u!4 &2137547702
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2137547700}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.32989, y: 0, z: 2.8442}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2138094551
 GameObject:
   m_ObjectHideFlags: 0
@@ -136390,10 +136287,6 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2026883592}
     - target: {fileID: 6550663601649283624, guid: 8996325517cf50a4cb685418ded6441a, type: 3}
-      propertyPath: _swarmEnemyPool
-      value: 
-      objectReference: {fileID: 2137547701}
-    - target: {fileID: 6550663601649283624, guid: 8996325517cf50a4cb685418ded6441a, type: 3}
       propertyPath: _playerPlatformState
       value: 
       objectReference: {fileID: 8930610363562363126}
@@ -136559,10 +136452,8 @@ SceneRoots:
   - {fileID: 330585546}
   - {fileID: 832575519}
   - {fileID: 8930610363562363115}
-  - {fileID: 2137547702}
   - {fileID: 1586107779}
   - {fileID: 1330758834}
-  - {fileID: 1002236689}
   - {fileID: 1911048885}
   - {fileID: 2026883593}
   - {fileID: 1792624557}

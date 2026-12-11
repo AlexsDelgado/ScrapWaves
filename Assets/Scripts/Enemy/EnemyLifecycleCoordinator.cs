@@ -17,8 +17,6 @@ public static class EnemyLifecycleCoordinator
             FindObjectsSortMode.None);
         for (int i = 0; i < elites.Length; i++)
             elites[i].ClearSpawned();
-
-        EnemyPoolProfiler.RefreshInactiveEnemyCount();
     }
 
     /// <summary>QA: limpia todo (pools, orbital, zonas, elites).</summary>

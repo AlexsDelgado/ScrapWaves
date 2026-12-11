@@ -18,7 +18,7 @@ public sealed class DebugAdvancementToolEditor : Editor
         var tool = (DebugAdvancementTool)target;
         EditorGUILayout.LabelField("Current advancement", new VictoryTier(save.TotalEscapes).Level.ToString());
         EditorGUILayout.HelpBox(
-            "Applies to the next run. Test escapes and run-end rewards are not saved. Use saved progress to end the override.",
+            "Applies to the next run. Test progression stays in memory until you use saved progress or exit Play Mode.",
             MessageType.Info);
         if (GUILayout.Button("Apply for next run"))
             tool.Apply(save);

@@ -7,11 +7,13 @@ using UnityEngine;
 
 public sealed class UserSettingsServiceTests
 {
+    private IsolatedUserSettingsPrefs _prefs;
+
     [SetUp]
     public void SetUp()
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        PlayerPrefs.DeleteKey(UserSettingsService.PlayerPrefsKey);
+        _prefs = new IsolatedUserSettingsPrefs();
         EnemyReactionRuntime.ApplyUserPreferences(false, true);
     }
 
@@ -24,9 +26,31 @@ public sealed class UserSettingsServiceTests
         for (int i = 0; i < appliers.Length; i++)
             InvokePrivate(appliers[i], "OnDisable");
 
-        PlayerPrefs.DeleteKey(UserSettingsService.PlayerPrefsKey);
-        PlayerPrefs.Save();
+        try
+        {
+            UserSettingsService.Instance?.FlushPendingSave();
+        }
+        finally
+        {
+            _prefs?.Dispose();
+            _prefs = null;
+        }
         EnemyReactionRuntime.ApplyUserPreferences(false, true);
+    }
+
+    [Test]
+    public void DedicatedTestKeyNeverWritesTheLivePreference()
+    {
+        string liveKey = UserSettingsService.PlayerPrefsKey;
+        bool existed = PlayerPrefs.HasKey(liveKey);
+        string original = PlayerPrefs.GetString(liveKey);
+        UserSettingsService service = CreateService();
+        service.HorizontalSensitivity = UserSettingsData.DefaultHorizontalSensitivity * 2f;
+        service.FlushPendingSave();
+
+        Assert.That(PlayerPrefs.HasKey(_prefs.Key), Is.True);
+        Assert.That(PlayerPrefs.HasKey(liveKey), Is.EqualTo(existed));
+        Assert.That(PlayerPrefs.GetString(liveKey), Is.EqualTo(original));
     }
 
     [Test]
@@ -78,7 +102,7 @@ public sealed class UserSettingsServiceTests
         stored.VerticalSensitivity = 8f;
         stored.SfxVolume = -2f;
         stored.MusicVolume = 5f;
-        PlayerPrefs.SetString(UserSettingsService.PlayerPrefsKey, JsonUtility.ToJson(stored));
+        PlayerPrefs.SetString(_prefs.Key, JsonUtility.ToJson(stored));
 
         UserSettingsService service = CreateService();
 
@@ -88,7 +112,7 @@ public sealed class UserSettingsServiceTests
         Assert.That(service.MusicVolume, Is.EqualTo(1f));
 
         UnityEngine.Object.DestroyImmediate(service.gameObject);
-        PlayerPrefs.SetString(UserSettingsService.PlayerPrefsKey, "not valid settings json");
+        PlayerPrefs.SetString(_prefs.Key, "not valid settings json");
         UserSettingsService corrupt = CreateService();
 
         Assert.That(corrupt.Current.HorizontalSensitivity, Is.EqualTo(UserSettingsData.DefaultHorizontalSensitivity));

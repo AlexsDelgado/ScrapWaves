@@ -1,5 +1,4 @@
 using System.IO;
-using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -16,7 +15,7 @@ public static class GameTestBuilder
     [MenuItem("ScrapWaves/Build/Game Test Build")]
     public static void Build()
     {
-        string[] scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+        string[] scenes = WindowsReleaseSceneGuard.GetConfiguredReleaseScenes();
         var options = new BuildPlayerOptions
         {
             scenes = scenes,

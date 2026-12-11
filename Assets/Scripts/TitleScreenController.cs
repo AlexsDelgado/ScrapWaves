@@ -93,7 +93,10 @@ public sealed class TitleScreenController : MonoBehaviour
             _screenStack.ScreenOpened += HandleScreenOpened;
         }
         if (_playerNameEntry != null)
+        {
             _playerNameEntry.Confirmed += HandlePlayerNameConfirmed;
+            _playerNameEntry.OfflineRequested += HandleOfflineRequested;
+        }
         if (_demoLeaderboardSettings != null)
             _demoLeaderboardSettings.Changed += HandleDemoLeaderboardChanged;
         ApplyLeaderboardVisibility();
@@ -135,7 +138,10 @@ public sealed class TitleScreenController : MonoBehaviour
             _screenStack.ScreenOpened -= HandleScreenOpened;
         }
         if (_playerNameEntry != null)
+        {
             _playerNameEntry.Confirmed -= HandlePlayerNameConfirmed;
+            _playerNameEntry.OfflineRequested -= HandleOfflineRequested;
+        }
         if (_demoLeaderboardSettings != null)
             _demoLeaderboardSettings.Changed -= HandleDemoLeaderboardChanged;
         if (_presentation != null)
@@ -283,6 +289,16 @@ public sealed class TitleScreenController : MonoBehaviour
             return;
         }
         BeginPlayLaunch(_playerProfile.Name);
+    }
+
+    private void HandleOfflineRequested()
+    {
+        if (_changingName || !_nameEntryRequested || _launchRequested || !DemoLeaderboardEnabled ||
+            _screenStack == null || _screenStack.IsInputLocked ||
+            _screenStack.CurrentState != TitleScreenLocalState.PlayerNameEntry)
+            return;
+
+        BeginPlayLaunch(null);
     }
 
     private void BeginPlayLaunch(string playerName)

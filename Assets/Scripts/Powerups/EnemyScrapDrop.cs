@@ -27,7 +27,6 @@ public class EnemyScrapDrop : MonoBehaviour
             if (SaveManager.Instance != null)
             {
                 SaveManager.Instance.AddScrap(amount);
-                SaveManager.Instance.SaveNow();
             }
 
             return;

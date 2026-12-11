@@ -1,6 +1,5 @@
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 [DisallowMultipleComponent]
@@ -135,33 +134,18 @@ public class RunEndScreenUI : MonoBehaviour
     }
 #endif
 
-    private void Retry() => ContinueAfterAdvancement(RetryNow);
+    private void Retry() => ContinueAfterAdvancement(() => Navigate(SceneDestination.Retry));
 
-    private void RetryNow()
+    private void ReturnToMainMenu() => ContinueAfterAdvancement(() => Navigate(SceneDestination.Title));
+
+    private static void Navigate(SceneDestination destination)
     {
-        DemoLeaderboardSession.PrepareRetry();
-        bool replayTutorial = TutorialDirector.IsActive;
-        if (replayTutorial) TutorialDirector.RequestReplay();
-        EntranceCinematic.PrepareRetry();
-        if (GameManager.Instance != null)
-            GameManager.Instance.ResetTimeScaleForReload();
-        else
-            Time.timeScale = 1f;
-
-        Scene scene = SceneManager.GetActiveScene();
-        try
-        {
-            SceneManager.LoadScene(scene.buildIndex);
-        }
-        catch
-        {
-            DemoLeaderboardSession.CancelPendingLaunch();
-            if (replayTutorial) TutorialDirector.CancelReplayRequest();
-            throw;
-        }
+        ScrapSceneTransition transition = ScrapSceneTransition.Instance;
+        if (SceneNavigation.IsLoading || (transition != null && transition.IsTransitioning))
+            return;
+        if (transition == null || !transition.TryLoad(destination))
+            SceneNavigation.Load(destination);
     }
-
-    private void ReturnToMainMenu() => ContinueAfterAdvancement(() => SceneNavigation.LoadTitle());
 
     private void ContinueAfterAdvancement(System.Action destination)
     {

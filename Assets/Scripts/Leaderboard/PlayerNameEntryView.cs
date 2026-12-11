@@ -20,8 +20,12 @@ public sealed class PlayerNameEntryView : MonoBehaviour
     private bool _bound;
     private bool _ready;
     private bool _submitted;
+    private bool _changingName;
+    private bool _offerOffline;
+    private int _offlineOfferedFrame;
     public bool HasRequiredReferences => _input != null && _validation != null && _startButton != null && _cancelButton != null;
     public event Action<string> Confirmed;
+    public event Action OfflineRequested;
 
     private void Awake() => Bind();
 
@@ -41,8 +45,10 @@ public sealed class PlayerNameEntryView : MonoBehaviour
     public void Prepare(string currentName = null, bool changingName = false)
     {
         Bind();
+        _changingName = changingName;
         _ready = false;
         _submitted = false;
+        _offerOffline = false;
         if (_input != null)
         {
             _input.SetTextWithoutNotify(currentName ?? string.Empty);
@@ -71,6 +77,7 @@ public sealed class PlayerNameEntryView : MonoBehaviour
     {
         _ready = false;
         _submitted = false;
+        _offerOffline = false;
         if (_input != null)
         {
             _input.DeactivateInputField();
@@ -85,7 +92,12 @@ public sealed class PlayerNameEntryView : MonoBehaviour
 
     public void ShowSaveError()
     {
-        ShowError("Unable to save your name. Please try again.");
+        _offerOffline = !_changingName && _confirmLabel != null;
+        _offlineOfferedFrame = Time.frameCount;
+        ShowError(_offerOffline
+            ? "Unable to save your name. Play offline or edit your name to retry."
+            : "Unable to save your name. Please try again.");
+        RefreshConfirmLabel();
     }
 
     private void ShowError(string message)
@@ -117,10 +129,21 @@ public sealed class PlayerNameEntryView : MonoBehaviour
         ConfigureNavigation();
     }
 
-    private void HandleChanged(string value) => RefreshValidation(value.Length > 0);
+    private void HandleChanged(string value)
+    {
+        _offerOffline = false;
+        RefreshConfirmLabel();
+        RefreshValidation(value.Length > 0);
+    }
+
+    private void RefreshConfirmLabel()
+    {
+        if (_confirmLabel != null)
+            _confirmLabel.text = _offerOffline ? "PLAY OFFLINE" : _changingName ? "SAVE" : "START";
+    }
     private void HandleSubmit(string value)
     {
-        if (_input != null && !_input.wasCanceled)
+        if (_input != null && !_input.wasCanceled && !_offerOffline)
             Submit();
     }
 
@@ -128,23 +151,36 @@ public sealed class PlayerNameEntryView : MonoBehaviour
     {
         if (!_ready || _submitted || !HasRequiredReferences || !_startButton.IsInteractable())
             return;
+        if (_offerOffline)
+        {
+            if (Time.frameCount == _offlineOfferedFrame)
+                return;
+            SetSubmitting();
+            OfflineRequested?.Invoke();
+            return;
+        }
         if (!DemoLeaderboardNames.TryNormalize(_input.text, out string name))
         {
             RefreshValidation(true);
             return;
         }
+        SetSubmitting();
+        Confirmed?.Invoke(name);
+    }
+
+    private void SetSubmitting()
+    {
         _submitted = true;
         _startButton.interactable = false;
         _cancelButton.interactable = false;
         _input.interactable = false;
-        Confirmed?.Invoke(name);
     }
 
     private void RefreshValidation(bool showError)
     {
         bool valid = _input != null && DemoLeaderboardNames.TryNormalize(_input.text, out _);
         if (_startButton != null)
-            _startButton.interactable = _ready && !_submitted && valid;
+            _startButton.interactable = _ready && !_submitted && (valid || _offerOffline);
         if (_validation != null)
             _validation.text = showError && !valid ? "Enter a name (1-16 characters)." : "1-16 characters";
     }

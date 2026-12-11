@@ -26,6 +26,8 @@ public sealed class UserSettingsData
     public bool ReducedMotion = DefaultReducedMotion;
     public bool ScreenShake = DefaultScreenShake;
     public bool ScreenFlash = DefaultScreenFlash;
+    public bool LowGraphics;
+    public UserDisplayPreset DisplayPreset;
 
     public static UserSettingsData CreateDefault() => new();
 
@@ -40,7 +42,9 @@ public sealed class UserSettingsData
             MusicVolume = MusicVolume,
             ReducedMotion = ReducedMotion,
             ScreenShake = ScreenShake,
-            ScreenFlash = ScreenFlash
+            ScreenFlash = ScreenFlash,
+            LowGraphics = LowGraphics,
+            DisplayPreset = DisplayPreset
         };
     }
 
@@ -59,8 +63,15 @@ public sealed class UserSettingsData
             DefaultVerticalSensitivity);
         changed |= SanitizeRange(ref SfxVolume, 0f, 1f, DefaultSfxVolume);
         changed |= SanitizeRange(ref MusicVolume, 0f, 1f, DefaultMusicVolume);
+        UserDisplayPreset sanitizedDisplay = SanitizeDisplayPreset(DisplayPreset);
+        changed |= sanitizedDisplay != DisplayPreset;
+        DisplayPreset = sanitizedDisplay;
         return changed;
     }
+
+    public static UserDisplayPreset SanitizeDisplayPreset(UserDisplayPreset preset) =>
+        preset is UserDisplayPreset.Window720p or UserDisplayPreset.Window900p or UserDisplayPreset.BorderlessNative
+            ? preset : UserDisplayPreset.Default;
 
     public static float SanitizeSensitivity(float value, float fallback)
     {
@@ -97,7 +108,16 @@ public enum UserSettingsCategory
 {
     Controls,
     Audio,
-    Feedback
+    Feedback,
+    Graphics
+}
+
+public enum UserDisplayPreset
+{
+    Default,
+    Window720p,
+    Window900p,
+    BorderlessNative
 }
 
 [Flags]
@@ -112,9 +132,12 @@ public enum UserSettingsChange
     ReducedMotion = 1 << 5,
     ScreenShake = 1 << 6,
     ScreenFlash = 1 << 7,
+    LowGraphics = 1 << 8,
+    DisplayPreset = 1 << 9,
 
     Controls = HorizontalSensitivity | VerticalSensitivity | InvertY,
     Audio = SfxVolume | MusicVolume,
     Feedback = ReducedMotion | ScreenShake | ScreenFlash,
-    All = Controls | Audio | Feedback
+    Graphics = LowGraphics | DisplayPreset,
+    All = Controls | Audio | Feedback | Graphics
 }

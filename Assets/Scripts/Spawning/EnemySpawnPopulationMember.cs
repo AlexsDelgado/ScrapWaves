@@ -20,6 +20,7 @@ public sealed class EnemySpawnPopulationMember : MonoBehaviour, IEnemySpawnLifec
     private static readonly HashSet<EnemySpawnPopulationMember> s_Members = new();
 
     private EnemyHealth _health;
+    private MonoBehaviour _owner;
     private Action _onDied;
     private uint _leaseVersion;
 
@@ -42,7 +43,7 @@ public sealed class EnemySpawnPopulationMember : MonoBehaviour, IEnemySpawnLifec
     }
 
     /// <summary>Call after placement and spawn modifiers succeed, never from pool activation.</summary>
-    public static void RecordSpawn(GameObject instance, EnemySpawnSource source)
+    public static void RecordSpawn(GameObject instance, EnemySpawnSource source, MonoBehaviour owner = null)
     {
         if (instance == null)
             return;
@@ -66,6 +67,7 @@ public sealed class EnemySpawnPopulationMember : MonoBehaviour, IEnemySpawnLifec
         member.enabled = true;
         member.Source = source;
         member._health = health;
+        member._owner = owner;
         uint leaseVersion = member._leaseVersion;
         member._onDied = () =>
         {
@@ -75,6 +77,39 @@ public sealed class EnemySpawnPopulationMember : MonoBehaviour, IEnemySpawnLifec
         };
         health.OnDied += member._onDied;
         s_Members.Add(member);
+    }
+
+    public static int CountOwned(MonoBehaviour owner)
+    {
+        if (owner == null) return 0;
+        s_Members.RemoveWhere(RemoveInvalidMember);
+        int count = 0;
+        foreach (EnemySpawnPopulationMember member in s_Members)
+            if (ReferenceEquals(member._owner, owner)) count++;
+        return count;
+    }
+
+    public static void ClearOwned(MonoBehaviour owner)
+    {
+        if (owner == null) return;
+        s_Members.RemoveWhere(RemoveInvalidMember);
+        var leases = new List<(EnemySpawnPopulationMember Member, uint Version)>();
+        foreach (EnemySpawnPopulationMember member in s_Members)
+            if (ReferenceEquals(member._owner, owner)) leases.Add((member, member._leaseVersion));
+
+        EnemyPoolRegistry registry = EnemyPoolRegistry.UseEnemyPool ? EnemyPoolRegistry.Instance : null;
+        foreach (var (member, version) in leases)
+        {
+            if (member == null || member._leaseVersion != version || !ReferenceEquals(member._owner, owner)) continue;
+            GameObject instance = member.gameObject;
+            member.ClearSpawn();
+            if (registry != null) registry.Release(instance);
+            else
+            {
+                Destroy(instance);
+                EnemyPoolProfiler.RegisterDestroy();
+            }
+        }
     }
 
     // OnEnable deliberately does not enroll: prewarming and checkout precede placement.
@@ -98,6 +133,7 @@ public sealed class EnemySpawnPopulationMember : MonoBehaviour, IEnemySpawnLifec
         if (!ReferenceEquals(_health, null) && _onDied != null)
             _health.OnDied -= _onDied;
         _health = null;
+        _owner = null;
         _onDied = null;
         Source = EnemySpawnSource.Unassigned;
     }

@@ -142,8 +142,10 @@ public static class TutorialSmokeValidation
         Check(!TutorialDirector.IsActive,"Completed saves enter a normal run without forcing the tutorial");
         TutorialDirector.RequestReplay();SceneManager.LoadScene("GameplayScene");yield return null;yield return null;
         Check(TutorialDirector.IsActive,"Explicit replay works after completion");
+        int previousSceneHandle = SceneManager.GetActiveScene().handle;
         typeof(RunEndScreenUI).GetMethod("Retry",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(Object.FindFirstObjectByType<RunEndScreenUI>(),null);
-        yield return null;yield return null;
+        while (SceneManager.GetActiveScene().handle == previousSceneHandle || SceneNavigation.IsLoading) yield return null;
+        yield return null;
         Check(TutorialDirector.IsActive,"Retrying an incomplete explicit replay restarts the lesson");
     }
     private static void Teleport(PlayerMovement p,Vector3 point){p.transform.position=point;var b=p.GetComponent<Rigidbody>();b.position=point;b.linearVelocity=Vector3.zero;Physics.SyncTransforms();}

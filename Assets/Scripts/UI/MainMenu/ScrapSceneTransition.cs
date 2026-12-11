@@ -134,11 +134,14 @@ public sealed class ScrapSceneTransition : MonoBehaviour
 
     public static ScrapSceneTransition Instance => _instance;
     public bool IsTransitioning => _state != TransitionState.Idle;
+    internal bool HoldsNavigation => _state == TransitionState.Warning ||
+                                     _state == TransitionState.Covering ||
+                                     _state == TransitionState.WaitingForScene;
     public SceneDestination Destination => _destination;
 
     public event Action<bool> TransitioningChanged;
 
-    internal Func<SceneDestination, bool> Route { get; set; } = SceneNavigation.Load;
+    internal Func<SceneDestination, bool> Route { get; set; } = SceneNavigation.LoadFromTransition;
     internal Func<bool> ReducedMotion { get; set; } = ReadReducedMotion;
     internal Func<float> SfxVolume { get; set; } = ReadSfxVolume;
 
@@ -194,7 +197,7 @@ public sealed class ScrapSceneTransition : MonoBehaviour
 
     public bool TryLoad(SceneDestination destination)
     {
-        if (!isActiveAndEnabled || IsTransitioning)
+        if (!isActiveAndEnabled || IsTransitioning || SceneNavigation.IsLoading)
             return false;
 
         if (!ValidateAuthoredReferences())
@@ -341,6 +344,14 @@ public sealed class ScrapSceneTransition : MonoBehaviour
 
     private bool AdvanceCoveredHold(ref float remaining)
     {
+        if (!_sceneLoadedObserved && SceneNavigation.IsLoading)
+        {
+            _phaseElapsed += remaining;
+            remaining = 0f;
+            UpdateImpactFeedback(_phaseElapsed);
+            return false;
+        }
+
         float targetTime = _sceneLoadedObserved
             ? Mathf.Max(0f, _minimumCoveredHold)
             : Mathf.Max(_minimumCoveredHold, _sceneLoadTimeout);
@@ -385,7 +396,7 @@ public sealed class ScrapSceneTransition : MonoBehaviour
 
         try
         {
-            Func<SceneDestination, bool> route = Route ?? SceneNavigation.Load;
+            Func<SceneDestination, bool> route = Route ?? SceneNavigation.LoadFromTransition;
             loadStarted = route(_destination);
         }
         catch (Exception exception)

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -13,6 +15,7 @@ using UnityEngine.SceneManagement;
 public class SaveManager : MonoBehaviour
 {
     private const string SaveFileName = "scrapwaves_save.json";
+    private const float SaveBatchSeconds = 1f;
 
     public static SaveManager Instance { get; private set; }
 
@@ -21,6 +24,12 @@ public class SaveManager : MonoBehaviour
 
     private SaveData _data = new();
     private string _path;
+    private bool _savePending;
+    private bool _primaryNeedsPreserving;
+    private bool _writeBlocked;
+    private bool _saveFailureReported;
+    private bool _wasUiPaused;
+    private float _nextSaveAt;
 
     public int Scrap => _data.Scrap;
     public bool ShouldAutoPlayTutorial => _data.FreshSaveTutorialEligible && !_data.GameplayTutorialCompleted;
@@ -92,6 +101,21 @@ public class SaveManager : MonoBehaviour
         AchievementUiIcons.ApplyToAll(_achievementCatalog);
     }
 
+    private void Update()
+    {
+        bool uiPaused = GameplayPause.IsUiPaused;
+        if (_savePending && ((!_wasUiPaused && uiPaused) || Time.unscaledTime >= _nextSaveAt))
+            FlushPendingSave();
+        _wasUiPaused = uiPaused;
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) FlushPendingSave();
+    }
+
+    private void OnApplicationQuit() => FlushPendingSave();
+
     private void OnEnable() => SceneManager.sceneLoaded += HandleSceneLoaded;
     private void OnDisable() => SceneManager.sceneLoaded -= HandleSceneLoaded;
 
@@ -115,7 +139,7 @@ public class SaveManager : MonoBehaviour
 
         _data.HighestPlayerLevel = newLevel;
         EvaluateAchievements();
-        Save();
+        QueueSave();
     }
 
     /// <summary>Llamado por GameManager.EnterEndState al terminar cualquier run (victoria o derrota).</summary>
@@ -164,7 +188,7 @@ public class SaveManager : MonoBehaviour
         }
 
         EvaluateAchievements();
-        Save();
+        QueueSave();
     }
 
     /// <summary>Escape hatch para logros AchievementConditionType.Custom que no entran en un contador genérico.</summary>
@@ -189,7 +213,7 @@ public class SaveManager : MonoBehaviour
         }
 
         EvaluateAchievements();
-        Save();
+        QueueSave();
     }
 
     public bool IsUnlocked(string unlockId)
@@ -231,6 +255,7 @@ public class SaveManager : MonoBehaviour
         _data.Scrap -= requirement.ScrapPrice;
         Unlock(item.UnlockId);
         OnScrapChanged?.Invoke();
+        Save();
         return true;
     }
 
@@ -294,6 +319,7 @@ public class SaveManager : MonoBehaviour
             return;
 
         _data.Scrap += amount;
+        QueueSave();
         OnScrapChanged?.Invoke();
     }
 
@@ -340,7 +366,7 @@ public class SaveManager : MonoBehaviour
             record.Kills++;
 
         EvaluateAchievements();
-        Save();
+        QueueSave();
     }
 
     public void ReportEliteOrBossKill()
@@ -348,7 +374,7 @@ public class SaveManager : MonoBehaviour
         if (TutorialDirector.IsActive) return;
         _data.TotalEliteOrBossKills++;
         EvaluateAchievements();
-        Save();
+        QueueSave();
     }
 
     public void ReportDropsLooted(int amount)
@@ -358,7 +384,7 @@ public class SaveManager : MonoBehaviour
             return;
         _data.TotalDropsLooted += amount;
         EvaluateAchievements();
-        Save();
+        QueueSave();
     }
 
     /// <summary>
@@ -387,15 +413,37 @@ public class SaveManager : MonoBehaviour
             return;
 
         EvaluateAchievements();
-        Save();
+        QueueSave();
     }
 
 #if UNITY_EDITOR
     private int? _devEscapes;
+    private SaveData _devOriginalProgress;
     public bool IsTestingAdvancement => _devEscapes.HasValue;
 
-    public void DevSetAdvancement(int? advancement) =>
-        _devEscapes = advancement.HasValue ? new VictoryTier(advancement.Value).Level : null;
+    public void DevSetAdvancement(int? advancement)
+    {
+        if (advancement.HasValue)
+        {
+            if (!IsTestingAdvancement)
+            {
+                FlushPendingSave();
+                _devOriginalProgress = _data;
+                _data = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(_data));
+                _data.Sanitize();
+            }
+            _devEscapes = new VictoryTier(advancement.Value).Level;
+            return;
+        }
+
+        if (!IsTestingAdvancement) return;
+        _devEscapes = null;
+        _data = _devOriginalProgress;
+        _devOriginalProgress = null;
+        PresentationAccessibilityRuntime.Apply(_data.PresentationAccessibility);
+        OnScrapChanged?.Invoke();
+        OnUnlocksChanged?.Invoke();
+    }
 #endif
 
     public int TotalEscapes =>
@@ -492,7 +540,7 @@ public class SaveManager : MonoBehaviour
 
     public void UnlockIdDirect(string unlockId)
     {
-        Unlock(unlockId);
+        if (Unlock(unlockId)) Save();
     }
 
     public float GetProgress(AchievementDefinition achievement)
@@ -526,14 +574,14 @@ public class SaveManager : MonoBehaviour
         }
     }
 
-    private void Unlock(string id)
+    private bool Unlock(string id)
     {
         if (string.IsNullOrEmpty(id) || _data.UnlockedIds.Contains(id))
-            return;
+            return false;
 
         _data.UnlockedIds.Add(id);
         OnUnlocksChanged?.Invoke();
-        Save();
+        return true;
     }
 
     private void EvaluateAchievements()
@@ -548,6 +596,7 @@ public class SaveManager : MonoBehaviour
                 continue;
 
             _data.UnlockedAchievementIds.Add(achievement.AchievementId);
+            QueueSave();
             if (achievement.ScrapReward > 0)
                 AddScrap(achievement.ScrapReward);
 
@@ -564,33 +613,137 @@ public class SaveManager : MonoBehaviour
 
     private void Load()
     {
-        try
+        _savePending = false;
+        _writeBlocked = false;
+        _primaryNeedsPreserving = false;
+        bool primaryExists = File.Exists(_path);
+        string backupPath = _path + ".bak";
+        bool primaryFuture = false;
+        bool backupFuture = false;
+        string primaryError = null;
+
+        if (primaryExists && TryRead(_path, out SaveData primary, out primaryFuture, out primaryError))
         {
-            if (!File.Exists(_path))
-                _data = new SaveData { FreshSaveTutorialEligible = true };
-            else
-                _data = JsonUtility.FromJson<SaveData>(File.ReadAllText(_path)) ?? new SaveData();
+            _data = primary;
         }
-        catch (Exception e)
+        else if (primaryExists && primaryFuture)
         {
-            Debug.LogWarning($"SaveManager: no se pudo leer el save ({e.Message}). Se arranca desde cero.");
             _data = new SaveData();
+            _writeBlocked = true;
+            Debug.LogWarning($"SaveManager: {primaryError} Original save preserved; this session is read-only.");
+        }
+        else if (File.Exists(backupPath) && TryRead(backupPath, out SaveData backup, out backupFuture, out _))
+        {
+            _data = backup;
+            _primaryNeedsPreserving = primaryExists;
+            Debug.LogWarning("SaveManager: recovered progression from the last good backup.");
+        }
+        else
+        {
+            _primaryNeedsPreserving = primaryExists;
+            bool hasBackup = File.Exists(backupPath);
+            _writeBlocked = hasBackup && backupFuture;
+            _data = new SaveData { FreshSaveTutorialEligible = !primaryExists && !hasBackup };
+            if (primaryExists || hasBackup)
+                Debug.LogWarning("SaveManager: no readable progression was found. Existing data will be preserved.");
         }
 
-        _data ??= new SaveData();
         _data.Sanitize();
         PresentationAccessibilityRuntime.Apply(_data.PresentationAccessibility);
     }
 
-    private void Save()
+    private static bool TryRead(string path, out SaveData data, out bool futureVersion, out string error)
     {
+        data = null;
+        futureVersion = false;
+        error = null;
         try
         {
-            File.WriteAllText(_path, JsonUtility.ToJson(_data, true));
+            string json = File.ReadAllText(path);
+            var contents = JObject.Parse(json);
+            JToken version = contents[nameof(SaveData.Version)];
+            if (version != null && (version.Type != JTokenType.Integer || version.Value<long>() < 1))
+                throw new InvalidDataException("Invalid progression save version.");
+            if (version != null && version.Value<long>() > SaveData.CurrentVersion)
+            {
+                futureVersion = true;
+                error = "The progression save uses a newer version.";
+                return false;
+            }
+            if (version == null && contents[nameof(SaveData.Scrap)] == null &&
+                contents[nameof(SaveData.UnlockedIds)] == null && contents[nameof(SaveData.TotalRunsCompleted)] == null)
+                throw new InvalidDataException("Missing progression fields.");
+
+            data = JsonUtility.FromJson<SaveData>(json);
+            if (data == null) throw new InvalidDataException("Missing progression data.");
+            return true;
         }
-        catch (Exception e)
+        catch (Exception exception)
         {
-            Debug.LogWarning($"SaveManager: no se pudo guardar el save ({e.Message}).");
+            error = exception.Message;
+            return false;
+        }
+    }
+
+    private void QueueSave()
+    {
+#if UNITY_EDITOR
+        if (IsTestingAdvancement) return;
+#endif
+        if (_writeBlocked || string.IsNullOrEmpty(_path) || _savePending) return;
+        _savePending = true;
+        _nextSaveAt = Time.unscaledTime + SaveBatchSeconds;
+    }
+
+    private void Save()
+    {
+        QueueSave();
+        FlushPendingSave();
+    }
+
+    private void FlushPendingSave()
+    {
+#if UNITY_EDITOR
+        if (IsTestingAdvancement) return;
+#endif
+        if (!_savePending || _writeBlocked) return;
+
+        string temporaryPath = _path + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            byte[] json = Encoding.UTF8.GetBytes(JsonUtility.ToJson(_data, true));
+            using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(json, 0, json.Length);
+                stream.Flush(true);
+            }
+
+            if (File.Exists(_path))
+            {
+                string backupPath = _primaryNeedsPreserving
+                    ? _path + ".corrupt-" + Guid.NewGuid().ToString("N") + ".bak"
+                    : _path + ".bak";
+                File.Replace(temporaryPath, _path, backupPath);
+            }
+            else
+                File.Move(temporaryPath, _path);
+
+            _primaryNeedsPreserving = false;
+            _savePending = false;
+            _saveFailureReported = false;
+        }
+        catch (Exception exception)
+        {
+            _nextSaveAt = Time.unscaledTime + SaveBatchSeconds;
+            if (!_saveFailureReported)
+                Debug.LogWarning($"SaveManager: could not save progression ({exception.Message}).");
+            _saveFailureReported = true;
+        }
+        finally
+        {
+            try { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 }

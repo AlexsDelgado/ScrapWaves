@@ -18,7 +18,7 @@ public sealed class TutorialSaveTests
         _root=new GameObject("Tutorial persistence test");_root.SetActive(false);_save=_root.AddComponent<SaveManager>();
         typeof(SaveManager).GetField("_path",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(_save,_path);
     }
-    [TearDown] public void Teardown(){Object.DestroyImmediate(_root);if(File.Exists(_path))File.Delete(_path);Directory.Delete(_directory);}
+    [TearDown] public void Teardown(){Object.DestroyImmediate(_root);if(File.Exists(_path))File.Delete(_path);if(File.Exists(_path+".bak"))File.Delete(_path+".bak");Directory.Delete(_directory);}
     private void Load()=>typeof(SaveManager).GetMethod("Load",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(_save,null);
     [Test] public void OldEmptyProfile_DoesNotAutoEnterTutorial()
     {File.WriteAllText(_path,"{\"Version\":3,\"Scrap\":0}");Load();Assert.That(_save.ShouldAutoPlayTutorial,Is.False);Assert.That(_save.MetaTutorialPending,Is.False);}

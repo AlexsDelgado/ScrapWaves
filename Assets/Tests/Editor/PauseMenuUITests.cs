@@ -13,6 +13,8 @@ using UnityEngine.UI;
 
 public class PauseMenuUITests
 {
+    private IsolatedUserSettingsPrefs _prefs;
+
     [SetUp]
     public void SetUp()
     {
@@ -20,7 +22,7 @@ public class PauseMenuUITests
         Time.timeScale = 1f;
         GameplayPause.Reset();
         RunSessionStats.Reset();
-        PlayerPrefs.DeleteKey(UserSettingsService.PlayerPrefsKey);
+        _prefs = new IsolatedUserSettingsPrefs();
     }
 
     [TearDown]
@@ -28,8 +30,15 @@ public class PauseMenuUITests
     {
         Time.timeScale = 1f;
         GameplayPause.Reset();
-        PlayerPrefs.DeleteKey(UserSettingsService.PlayerPrefsKey);
-        PlayerPrefs.Save();
+        try
+        {
+            UserSettingsService.Instance?.FlushPendingSave();
+        }
+        finally
+        {
+            _prefs?.Dispose();
+            _prefs = null;
+        }
     }
 
     [Test]
@@ -57,27 +66,37 @@ public class PauseMenuUITests
         GameObject root = new("PauseMenuRoot");
 
         CreatePauseMenu(root);
+        var tool = new GameObject("DEBUG_SPEED").AddComponent<DebugSpeedTool>();
+        InvokePrivate(tool, "OnEnable");
+        try
+        {
+            Transform mainActions = root.transform.Find("PauseRoot/MainActionPanel");
+            Assert.That(
+                mainActions.GetComponentsInChildren<Button>(true).Any(button => GetButtonLabel(button) == "MODIFICAR VELOCIDADES"),
+                Is.False);
 
-        Transform mainActions = root.transform.Find("PauseRoot/MainActionPanel");
-        Assert.That(
-            mainActions.GetComponentsInChildren<Button>(true).Any(button => GetButtonLabel(button) == "MODIFICAR VELOCIDADES"),
-            Is.False);
+            Button speed = root.GetComponentsInChildren<Button>(true)
+                .Single(button => GetButtonLabel(button) == "MODIFICAR VELOCIDADES");
+            var panel = root.GetComponentInChildren<DebugSpeedPausePanel>(true);
+            Assert.That(panel.gameObject.activeSelf, Is.False);
+            Assert.That(tool.IsPanelOpen, Is.False);
 
-        Button speed = root.GetComponentsInChildren<Button>(true)
-            .Single(button => GetButtonLabel(button) == "MODIFICAR VELOCIDADES");
-        Assert.That(DebugSpeedTool.Active, Is.Null);
+            speed.onClick.Invoke();
+            Assert.That(tool.IsPanelOpen, Is.True);
+            Assert.That(tool.IsApplying, Is.False);
+            Assert.That(panel.gameObject.activeSelf, Is.True);
+            Assert.That(mainActions.gameObject.activeSelf, Is.False);
 
-        speed.onClick.Invoke();
-        Assert.That(DebugSpeedTool.Active, Is.Not.Null);
-        Assert.That(DebugSpeedTool.Active.IsPanelOpen, Is.True);
-        Assert.That(DebugSpeedTool.Active.IsApplying, Is.False);
-        Assert.That(root.transform.Find("PauseRoot/SpeedPanel").gameObject.activeSelf, Is.True);
-        Assert.That(root.transform.Find("PauseRoot/MainActionPanel").gameObject.activeSelf, Is.False);
-
-        speed.onClick.Invoke();
-        Assert.That(DebugSpeedTool.Active.IsPanelOpen, Is.False);
-        Assert.That(root.transform.Find("PauseRoot/SpeedPanel").gameObject.activeSelf, Is.False);
-        Assert.That(root.transform.Find("PauseRoot/MainActionPanel").gameObject.activeSelf, Is.True);
+            panel.BackButton.onClick.Invoke();
+            Assert.That(tool.IsPanelOpen, Is.False);
+            Assert.That(panel.gameObject.activeSelf, Is.False);
+            Assert.That(mainActions.gameObject.activeSelf, Is.True);
+        }
+        finally
+        {
+            InvokePrivate(tool, "OnDisable");
+            UnityEngine.Object.DestroyImmediate(tool.gameObject);
+        }
     }
 
     [Test]

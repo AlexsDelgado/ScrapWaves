@@ -50,6 +50,8 @@ public class ObjectivesMenuUIPresenterTests
 
         if (!string.IsNullOrEmpty(_savePath) && File.Exists(_savePath))
             File.Delete(_savePath);
+        if (!string.IsNullOrEmpty(_savePath) && File.Exists(_savePath + ".bak"))
+            File.Delete(_savePath + ".bak");
     }
 
     [Test]

@@ -39,6 +39,15 @@ public sealed class EnemyPrefabPool
     public bool HasAvailableInstance =>
         _prefab != null && (_inactive.Count > 0 || (_allowGrowth && _instances.Count < _maxSize));
 
+    public bool TryWarmOne(int desiredInactive)
+    {
+        if (!_allowGrowth || _prefab == null || _inactive.Count >= desiredInactive || _instances.Count >= _maxSize)
+            return false;
+
+        CreateInstance(enqueueInactive: true);
+        return true;
+    }
+
     public GameObject TryGet()
     {
         if (_prefab == null)

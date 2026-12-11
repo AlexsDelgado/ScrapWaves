@@ -9,9 +9,11 @@ public class DebugMonitor : MonoBehaviour
     [SerializeField] private bool _showOverlay;
     [SerializeField] private bool _logStateChanges = true;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
     private int _lastIndex = -1;
     private WeaponState _lastState = WeaponState.Automatic;
     private float _lastAmmo = -999f;
+#endif
 
     public WeaponManager MonitoredWeapons => _weaponManager != null ? _weaponManager : GetComponent<WeaponManager>();
     public PlayerStats MonitoredStats => GetComponent<PlayerStats>();
@@ -23,6 +25,7 @@ public class DebugMonitor : MonoBehaviour
             _weaponManager = GetComponent<WeaponManager>();
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
     // Tracks key weapon runtime changes useful during manual testing.
     private void Update()
     {
@@ -101,4 +104,5 @@ public class DebugMonitor : MonoBehaviour
 
         return sb.ToString();
     }
+#endif
 }

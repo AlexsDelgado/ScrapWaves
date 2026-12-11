@@ -417,11 +417,14 @@ public static class TitleScreenAuthoringValidator
 
     private static void ValidateBuildSettings(Result result)
     {
-        EditorBuildSettingsScene[] enabled = EditorBuildSettings.scenes.Where(scene => scene.enabled).ToArray();
-        if (enabled.Length == 0 || enabled[0].path != ScenePath)
-            result.Error("TitleScreen is not the first enabled Build Settings scene.");
-        if (!enabled.Any(scene => scene.path == "Assets/Scenes/GameplayScene.unity"))
-            result.Error("GameplayScene is not enabled in Build Settings.");
+        try
+        {
+            WindowsReleaseSceneGuard.GetConfiguredReleaseScenes();
+        }
+        catch (UnityEditor.Build.BuildFailedException exception)
+        {
+            result.Error(exception.Message);
+        }
     }
 
     private static string ReadButtonLabel(Button button)

@@ -6,6 +6,10 @@ using UnityEngine;
 public class EnemyFollowBrain : MonoBehaviour
 {
     private static EnemyFollowBrain s_Instance;
+    private static bool s_shuttingDown;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetShutdownState() => s_shuttingDown = false;
 
     private readonly Dictionary<int, SimpleFollow> _followers = new Dictionary<int, SimpleFollow>(256);
 
@@ -21,6 +25,8 @@ public class EnemyFollowBrain : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
+    private void OnApplicationQuit() => s_shuttingDown = true;
+
     private void OnDestroy()
     {
         if (s_Instance == this)
@@ -29,7 +35,7 @@ public class EnemyFollowBrain : MonoBehaviour
 
     public static void EnsureExistsAndRegister(SimpleFollow follower)
     {
-        if (follower == null)
+        if (s_shuttingDown || follower == null)
             return;
 
         if (s_Instance == null)

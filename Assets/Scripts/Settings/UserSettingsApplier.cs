@@ -13,6 +13,9 @@ public sealed class UserSettingsApplier : MonoBehaviour
     private readonly List<WeaponPresentationController> _weaponPresentationControllers = new();
     private readonly List<PlayerCombatFeedback> _combatFeedbackViews = new();
     private bool _missingServiceReported;
+#if UNITY_STANDALONE || UNITY_EDITOR
+    private UserDisplayPreset? _appliedDisplay;
+#endif
 
     private void OnEnable()
     {
@@ -24,6 +27,7 @@ public sealed class UserSettingsApplier : MonoBehaviour
         SceneManager.sceneLoaded += HandleSceneLoaded;
 
         BindService(_settingsService != null ? _settingsService : UserSettingsService.Instance);
+        ApplyGraphics();
         DiscoverTargets();
     }
 
@@ -44,7 +48,10 @@ public sealed class UserSettingsApplier : MonoBehaviour
     {
         BindService(service);
         if (service != null)
+        {
+            ApplyGraphics();
             ApplyAll();
+        }
     }
 
     private void BindService(UserSettingsService service)
@@ -85,6 +92,9 @@ public sealed class UserSettingsApplier : MonoBehaviour
             ApplyCameras();
         }
 
+        if ((changed & UserSettingsChange.Graphics) != 0)
+            ApplyGraphics();
+
         if ((changed & UserSettingsChange.Audio) != 0)
             ApplyAudioManagers();
 
@@ -94,6 +104,50 @@ public sealed class UserSettingsApplier : MonoBehaviour
             ApplyCombatFeedbackViews();
             ApplyEnemyReactionPreferences();
         }
+    }
+
+    private void ApplyGraphics()
+    {
+#if UNITY_STANDALONE || UNITY_EDITOR
+        if (!Application.isPlaying || _settingsService == null)
+            return;
+
+        int quality = System.Array.IndexOf(QualitySettings.names, _settingsService.LowGraphics ? "Low" : "PC");
+        if (quality >= 0 && quality != QualitySettings.GetQualityLevel())
+            QualitySettings.SetQualityLevel(quality, true);
+
+        if (Application.isEditor)
+            return;
+
+        UserDisplayPreset preset = _settingsService.DisplayPreset;
+        if (_appliedDisplay == preset)
+            return;
+
+        bool firstApply = !_appliedDisplay.HasValue;
+        _appliedDisplay = preset;
+        if (firstApply && preset == UserDisplayPreset.Default)
+            return;
+
+        Resolution desktop = Screen.currentResolution;
+        if (desktop.width <= 0 || desktop.height <= 0)
+            return;
+
+        if (preset == UserDisplayPreset.BorderlessNative)
+        {
+            Screen.SetResolution(desktop.width, desktop.height, FullScreenMode.FullScreenWindow);
+            return;
+        }
+
+        int height = preset switch
+        {
+            UserDisplayPreset.Window720p => 720,
+            UserDisplayPreset.Window900p => 900,
+            _ => 1080
+        };
+        int width = height * 16 / 9;
+        float scale = Mathf.Min(1f, Mathf.Min(desktop.width / (float)width, desktop.height / (float)height));
+        Screen.SetResolution(Mathf.RoundToInt(width * scale), Mathf.RoundToInt(height * scale), FullScreenMode.Windowed);
+#endif
     }
 
     private void DiscoverTargets()

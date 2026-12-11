@@ -237,7 +237,7 @@ public sealed class DemoLeaderboardLaunchTests
         Invoke(_controller, "RefreshPlayerProfile");
         Button change = Read<Button>(_controller, "_changeNameButton");
         GameObject profileRoot = Read<GameObject>(_controller, "_playerProfileRoot");
-        int authoredCount = profileRoot.GetComponentsInChildren<Transform>(true).Length;
+        var authoredHierarchy = ProfileHierarchy(profileRoot);
         Assert.That(_controller.PlayButton.navigation.selectOnRight, Is.SameAs(change));
         Assert.That(change.navigation.selectOnLeft, Is.SameAs(_controller.PlayButton));
 
@@ -276,7 +276,41 @@ public sealed class DemoLeaderboardLaunchTests
         Assert.That(change.navigation.mode, Is.EqualTo(Navigation.Mode.Explicit));
         Assert.That(PendingName(), Is.Null);
         Assert.That(IsReplayArmed(), Is.False);
-        Assert.That(profileRoot.GetComponentsInChildren<Transform>(true).Length, Is.EqualTo(authoredCount));
+        Assert.That(ProfileHierarchy(profileRoot), Is.EquivalentTo(authoredHierarchy),
+            "Changing an alias must not create or replace profile controls.");
+        AssertNoLeaderboardWrites();
+    }
+
+    [UnityTest]
+    public IEnumerator UnwritableAliasTakesExplicitUnrankedRouteAndKeepsTutorialIntent()
+    {
+        string path = Path.Combine(_testDirectory, "unwritable-profile");
+        Directory.CreateDirectory(path);
+        Set(_controller, "_playerProfile", new DemoLeaderboardPlayerProfile(path));
+        yield return OpenPlayWindow();
+        Submit(_controller.TutorialButton);
+        yield return WaitForScreen();
+
+        _input.text = "Unstored Ada";
+        Submit(_start);
+        Assert.That(Read<TMP_Text>(_nameEntry, "_confirmLabel").text, Is.EqualTo("PLAY OFFLINE"));
+        Assert.That(_routes, Is.Zero);
+        Assert.That(_transition.IsTransitioning, Is.False);
+
+        _input.text = "Unstored Bea";
+        Assert.That(Read<TMP_Text>(_nameEntry, "_confirmLabel").text, Is.EqualTo("START"));
+        Submit(_start);
+        Assert.That(Read<TMP_Text>(_nameEntry, "_confirmLabel").text, Is.EqualTo("PLAY OFFLINE"));
+        _start.onClick.Invoke();
+        Assert.That(_transition.IsTransitioning, Is.False, "A duplicate first click must not choose offline.");
+        yield return null;
+        Submit(_start);
+        Assert.That(PendingName(), Is.Null);
+        Assert.That(IsReplayArmed(), Is.True);
+        AdvanceTransition(2f);
+        Assert.That(_routes, Is.EqualTo(1));
+        DemoLeaderboardSession.BeginGameplay();
+        DemoLeaderboardSession.SubmitResult(false);
         AssertNoLeaderboardWrites();
     }
 
@@ -365,6 +399,14 @@ public sealed class DemoLeaderboardLaunchTests
         _eventSystem.SetSelectedGameObject(button.gameObject);
         Assert.That(ExecuteEvents.Execute(button.gameObject, new BaseEventData(_eventSystem), ExecuteEvents.submitHandler), Is.True);
     }
+
+    private static (int id, int parent, string name)[] ProfileHierarchy(GameObject root) =>
+        root.GetComponentsInChildren<Transform>(true)
+            .Where(node => !(node.TryGetComponent<TMP_SubMeshUI>(out _) &&
+                             (node.gameObject.hideFlags & HideFlags.DontSaveInBuild) != 0 &&
+                             node.parent != null && node.parent.TryGetComponent<TextMeshProUGUI>(out _)))
+            .Select(node => (node.GetInstanceID(), node.parent != null ? node.parent.GetInstanceID() : 0, node.name))
+            .ToArray();
 
     private void AdvanceTransition(float seconds) => Invoke(_transition, "AdvanceForTesting", seconds);
     private void AssertNoLeaderboardWrites() => Assert.That(
