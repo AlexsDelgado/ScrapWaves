@@ -109,7 +109,10 @@ public class GameManager : MonoBehaviour
         Time.timeScale = 0f;
         GameplayPause.SetHeld(ref _holdsUiPause, true);
 
-        DemoLeaderboardSession.SubmitResult(endState == GameState.Victory);
+#if UNITY_EDITOR
+        if (SaveManager.Instance == null || !SaveManager.Instance.IsTestingAdvancement)
+#endif
+            DemoLeaderboardSession.SubmitResult(endState == GameState.Victory);
         ReportRunToSaveSystem(endState == GameState.Victory);
 
         if (RunEndScreenUI.Instance == null)

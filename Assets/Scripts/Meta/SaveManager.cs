@@ -122,6 +122,13 @@ public class SaveManager : MonoBehaviour
     public void ReportRunEnded(bool victory, int bossKillsThisRun, int enemiesKilledThisRun, float survivalSeconds, int scrapEarned)
     {
         if (TutorialDirector.IsActive) return;
+#if UNITY_EDITOR
+        if (_devEscapes.HasValue)
+        {
+            if (victory) _devEscapes = new VictoryTier(_devEscapes.Value + 1).Level;
+            return;
+        }
+#endif
         if (victory)
             _data.TotalRunsCompleted++;
 
@@ -383,7 +390,19 @@ public class SaveManager : MonoBehaviour
         Save();
     }
 
-    public int TotalEscapes => _data.TotalRunsCompleted;
+#if UNITY_EDITOR
+    private int? _devEscapes;
+    public bool IsTestingAdvancement => _devEscapes.HasValue;
+
+    public void DevSetAdvancement(int? advancement) =>
+        _devEscapes = advancement.HasValue ? new VictoryTier(advancement.Value).Level : null;
+#endif
+
+    public int TotalEscapes =>
+#if UNITY_EDITOR
+        _devEscapes ??
+#endif
+        _data.TotalRunsCompleted;
 
     public int GetMetaStatLevel(StatType statType) => _data.GetMetaStatLevel(statType);
 

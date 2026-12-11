@@ -3,6 +3,52 @@ using UnityEngine;
 
 public sealed class VictoryProgressionTests
 {
+    [Test]
+    public void TitleScreenContainsEditorOnlyAdvancementTool()
+    {
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenPreviewScene("Assets/Scenes/TitleScreen.unity");
+        try
+        {
+            var tool = System.Array.Find(scene.GetRootGameObjects(), root => root.name == "DEV - Advancement");
+            Assert.That(tool, Is.Not.Null);
+            Assert.That(tool.CompareTag("EditorOnly"), Is.True);
+            Assert.That(tool.GetComponent<DebugAdvancementTool>(), Is.Not.Null);
+        }
+        finally
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+        }
+    }
+
+    [Test]
+    public void AdvancementToolTestsVictoriesWithoutReplacingSavedEscapesOrGrantingRewards()
+    {
+        var go = new GameObject("Advancement test");
+        go.SetActive(false);
+        try
+        {
+            var save = go.AddComponent<SaveManager>();
+            var tool = go.AddComponent<DebugAdvancementTool>();
+            var serialized = new UnityEditor.SerializedObject(tool);
+            serialized.FindProperty("_advancement").intValue = 8;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            tool.Apply(save);
+            Assert.That(save.TotalEscapes, Is.EqualTo(8));
+            save.ReportRunEnded(false, 0, 0, 0f, 100);
+            Assert.That(save.TotalEscapes, Is.EqualTo(8));
+            save.ReportRunEnded(true, 0, 0, 0f, 100);
+            Assert.That(new VictoryTier(save.TotalEscapes).Endless, Is.True);
+            Assert.That(save.Scrap, Is.Zero);
+            tool.Clear(save);
+            Assert.That(save.TotalEscapes, Is.Zero);
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+        }
+    }
+
     [TestCase(0, 1f, 1f, 1f)]
     [TestCase(1, 1.1f, 1.1f, 1f)]
     [TestCase(3, 1.3f, 1.1f, 1.1f)]
