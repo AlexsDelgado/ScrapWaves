@@ -257,6 +257,7 @@ MonoBehaviour:
   _fill: {fileID: 4151294132127611409}
   _outline: {fileID: 8344249136718648090}
   _hipOffset: {x: 0, y: 0.25, z: 0}
+  _slideDrop: 0.6
   _innerRadius: 0.8
   _idleOuterRadius: 0.86
   _maximumRadiusMultiplier: 1.1

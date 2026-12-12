@@ -11,6 +11,8 @@ public sealed class RearThreatPresenter : MonoBehaviour
     [SerializeField] private MeshFilter _outline;
     [SerializeField, Tooltip("Offset from the player root; the default aligns with the current model's hips. X/Z follow the selected forward basis and Y stays vertical.")]
     private Vector3 _hipOffset = new(0f, 0.25f, 0f);
+    [SerializeField, Min(0f)] private float _slideDrop = 0.60f;
+    [SerializeField, Min(0.01f)] private float _slideFollowTime = 0.07f;
 
     [Header("Footprint (world units)")]
     [SerializeField, Min(0.01f)] private float _innerRadius = 0.8f;
@@ -64,6 +66,8 @@ public sealed class RearThreatPresenter : MonoBehaviour
     private MeshRenderer _fillRenderer, _outlineRenderer;
     private MaterialPropertyBlock _properties;
     private Transform _boundPlayer;
+    private PlayerMovement _movement;
+    private float _currentDrop, _dropVelocity;
     private float _urgency, _urgencyVelocity;
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
@@ -141,9 +145,11 @@ public sealed class RearThreatPresenter : MonoBehaviour
         {
             ResetVisualState();
             _boundPlayer = _sensor.Player;
+            _movement = _boundPlayer.GetComponent<PlayerMovement>();
         }
         Vector3 forward = snapshot.Forward;
-        Follow(_sensor.Player.position, forward);
+        AdvanceSlideHeight(_movement != null && _movement.IsSliding, Time.deltaTime);
+        Follow(_boundPlayer.position, forward, _currentDrop);
         AdvanceVisuals(snapshot, Time.deltaTime);
         Draw();
         SetVisible(true);
@@ -239,11 +245,19 @@ public sealed class RearThreatPresenter : MonoBehaviour
 
     private float HalfArc => Mathf.Clamp((_sensor != null ? _sensor.RearArcDegrees * 0.5f + _sensor.ArcExitMargin : 95f), 0.5f, 180f);
 
-    private void Follow(Vector3 position, Vector3 forward)
+    private void AdvanceSlideHeight(bool sliding, float deltaTime)
+    {
+        if (deltaTime <= 0f) return;
+        float target = sliding ? _slideDrop : 0f;
+        _currentDrop = Mathf.SmoothDamp(_currentDrop, target, ref _dropVelocity,
+            _slideFollowTime, Mathf.Infinity, deltaTime);
+    }
+
+    private void Follow(Vector3 position, Vector3 forward, float drop = 0f)
     {
         if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
         Quaternion rotation = Quaternion.LookRotation(forward, Vector3.up);
-        transform.SetPositionAndRotation(position + rotation * _hipOffset, rotation);
+        transform.SetPositionAndRotation(position + rotation * _hipOffset - Vector3.up * drop, rotation);
         // The scene UI wrapper may have an authored transform. Geometry is in world units.
         Vector3 parentScale = transform.parent != null ? transform.parent.lossyScale : Vector3.one;
         transform.localScale = new Vector3(SafeReciprocal(parentScale.x), SafeReciprocal(parentScale.y), SafeReciprocal(parentScale.z));
@@ -341,6 +355,8 @@ public sealed class RearThreatPresenter : MonoBehaviour
     {
         _urgency = _urgencyVelocity = 0f;
         _boundPlayer = null;
+        _movement = null;
+        _currentDrop = _dropVelocity = 0f;
         for (int i = 0; i < RearThreatMesh.MaximumSpikes; i++)
         {
             _trackIds[i] = 0;
