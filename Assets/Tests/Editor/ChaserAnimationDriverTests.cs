@@ -135,6 +135,47 @@ public sealed class ChaserAnimationDriverTests
         Assert.That(renderer.enabled, Is.False);
     }
 
+    [Test]
+    public void ChargeLane_ShowsOnANarrowSpawnerSurfaceAndKeepsTheWindupVisible()
+    {
+        var spawnerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/ZoneSpawner_Chaser.prefab");
+        Assert.That(spawnerPrefab, Is.Not.Null);
+        Vector3 origin = new(530f, 65f, 470f);
+        var spawner = Track(Object.Instantiate(spawnerPrefab, origin, Quaternion.identity));
+        foreach (Collider collider in spawner.GetComponentsInChildren<Collider>())
+            collider.enabled = false;
+        var deck = Track(new GameObject("Narrow raised spawner deck"));
+        deck.transform.SetParent(spawner.transform, true);
+        deck.transform.position = origin + new Vector3(0f, .4f, 0f);
+        var support = deck.AddComponent<BoxCollider>();
+        support.size = new Vector3(.9f, .5f, 4f);
+
+        Rig rig = CreateRig();
+        rig.Root.transform.position = origin;
+        Ground(origin + new Vector3(0f, -5f, 8f), new Vector3(18f, .5f, 30f));
+        GiveChargerTarget(rig.Charger, origin + Vector3.forward * 2f);
+        Physics.SyncTransforms();
+        Invoke(rig.Charger, "TickChase");
+
+        var lane = rig.Root.GetComponentInChildren<ChargerChargeLaneVfx>(true);
+        Assert.That(lane, Is.Not.Null);
+        Assert.That(lane.GetComponent<MeshRenderer>().enabled, Is.True);
+        Mesh mesh = lane.GetComponent<MeshFilter>().sharedMesh;
+        Vector3[] vertices = mesh.vertices;
+        Vector2[] uv = mesh.uv;
+        float last = 0f;
+        foreach (int index in mesh.triangles)
+        {
+            Vector3 world = lane.transform.TransformPoint(vertices[index]);
+            Assert.That(world.y, Is.EqualTo(support.bounds.max.y + .06f).Within(.001f));
+            Assert.That(Mathf.Abs(world.x - origin.x), Is.LessThanOrEqualTo(.45f));
+            Assert.That(world.z, Is.LessThanOrEqualTo(origin.z + 2f));
+            last = Mathf.Max(last, uv[index].y);
+        }
+        Assert.That(last, Is.EqualTo(1f).Within(.001f));
+    }
+
+
     private void Ground(Vector3 center, Vector3 size)
     {
         var tile = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));

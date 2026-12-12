@@ -7,6 +7,7 @@ public sealed class ChargerChargeLaneVfx : MonoBehaviour
 {
     private const float SurfaceOffset = 0.025f;
     private const float MaxGroundStep = 0.75f;
+    private const float SpawnerSurfaceOffset = 0.06f;
     private const int Columns = 3;
     internal const int MaxSegments = 64;
     private static readonly int ProgressId = Shader.PropertyToID("_Progress");
@@ -100,7 +101,7 @@ public sealed class ChargerChargeLaneVfx : MonoBehaviour
         float footY = _bodyCollider != null && _bodyCollider.enabled && !_bodyCollider.isTrigger
             ? Mathf.Min(origin.y, _bodyCollider.bounds.min.y)
             : origin.y;
-        if (!TryGround(origin, footY, MaxGroundStep, out Vector3 startGround))
+        if (!TryStartGround(origin, heading, side, footY, radius, out Vector3 startGround))
         {
             _mesh.Clear();
             return;
@@ -116,9 +117,9 @@ public sealed class ChargerChargeLaneVfx : MonoBehaviour
             {
                 Vector3 sample = centre + side * ((column - 1) * radius);
                 Vector3 ground = groundedCentre;
-                bool valid = centreValid && (column == 1 || TryGround(sample, centreHeight, MaxGroundStep, out ground));
+                bool valid = centreValid && (column == 1 || TryLaneEdge(centre, sample, centreHeight, out ground));
                 _supported[_vertices.Count] = valid;
-                _vertices.Add(valid ? transform.InverseTransformPoint(ground + Vector3.up * SurfaceOffset) : Vector3.zero);
+                _vertices.Add(valid ? transform.InverseTransformPoint(ground) : Vector3.zero);
                 _uv.Add(new Vector2(column * 0.5f, u));
             }
         }
@@ -133,8 +134,43 @@ public sealed class ChargerChargeLaneVfx : MonoBehaviour
 
         _mesh.Clear();
         _mesh.SetVertices(_vertices);
+        FitWindupToVisibleLane();
         _mesh.SetUVs(0, _uv);
         _mesh.SetTriangles(_triangles, 0);
+    }
+
+    private bool TryStartGround(Vector3 origin, Vector3 heading, Vector3 side, float footY, float radius, out Vector3 ground)
+    {
+        if (TryGround(origin, footY, MaxGroundStep, out ground))
+            return true;
+
+        float probe = Mathf.Min(radius * .5f, .55f);
+        return TryGround(origin + side * probe, footY, MaxGroundStep, out ground)
+            || TryGround(origin - side * probe, footY, MaxGroundStep, out ground)
+            || TryGround(origin + heading * probe, footY, MaxGroundStep, out ground)
+            || TryGround(origin - heading * probe, footY, MaxGroundStep, out ground);
+    }
+
+    private bool TryLaneEdge(Vector3 centre, Vector3 edge, float height, out Vector3 ground)
+    {
+        return TryGround(edge, height, MaxGroundStep, out ground)
+            || TryGround(Vector3.Lerp(centre, edge, .5f), height, MaxGroundStep, out ground)
+            || TryGround(Vector3.Lerp(centre, edge, .25f), height, MaxGroundStep, out ground);
+    }
+
+    private void FitWindupToVisibleLane()
+    {
+        if (_triangles.Count == 0)
+            return;
+
+        float last = 0f;
+        foreach (int index in _triangles)
+            last = Mathf.Max(last, _uv[index].y);
+        if (last <= 0f || last >= 1f)
+            return;
+
+        for (int i = 0; i < _uv.Count; i++)
+            _uv[i] = new Vector2(_uv[i].x, Mathf.Min(1f, _uv[i].y / last));
     }
 
     private void AddTriangle(int a, int b, int c)
@@ -146,7 +182,7 @@ public sealed class ChargerChargeLaneVfx : MonoBehaviour
 
     private bool TryGround(Vector3 sample, float referenceY, float below, out Vector3 point)
     {
-        const float above = 0.55f;
+        const float above = MaxGroundStep;
         Vector3 ray = new(sample.x, referenceY + above, sample.z);
         int count = Physics.RaycastNonAlloc(ray, Vector3.down, _hits, above + below,
             GroundMask, QueryTriggerInteraction.Ignore);
@@ -161,7 +197,9 @@ public sealed class ChargerChargeLaneVfx : MonoBehaviour
             RaycastHit hit = candidates[i];
             if (hit.distance >= nearest || !ReticleAimProvider.IsValidMortarGroundHit(hit, _owner)) continue;
             nearest = hit.distance;
-            point = hit.point;
+            float offset = hit.collider.GetComponentInParent<ZoneSpawner>() != null
+                ? SpawnerSurfaceOffset : SurfaceOffset;
+            point = hit.point + Vector3.up * offset;
         }
         return !float.IsPositiveInfinity(nearest);
     }
