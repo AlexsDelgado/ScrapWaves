@@ -72,6 +72,9 @@ public class ObjectivesMenuUI : MonoBehaviour
     [SerializeField] private Slider _objectiveProgressBar;
     [SerializeField] private TextMeshProUGUI _objectiveCompletionText;
     [SerializeField] private TextMeshProUGUI _objectiveRewardText;
+    [SerializeField] private MenuAdvancementTrack _advancementTrack;
+    [SerializeField] private TMP_Text _advancementSummary;
+    private bool _advancementSelected;
 
     [Header("Unlocks tab")]
     [SerializeField] private UnlockCatalog _catalog;
@@ -131,7 +134,7 @@ public class ObjectivesMenuUI : MonoBehaviour
     public bool IsVisible => _isVisible;
     public ObjectivesMenuTab ActiveTab => _activeTab;
     public string SelectedAchievementId => _selectedAchievementId;
-    public string SelectedUnlockId => _selectedUnlockId;
+    public string SelectedUnlockId => _activeTab == ObjectivesMenuTab.Items && _metaUpgradeShop != null ? _metaUpgradeShop.SelectedItemId : _selectedUnlockId;
     public bool HasRequiredReferences =>
         _screenRoot != null &&
         _backButton != null &&
@@ -656,13 +659,19 @@ public class ObjectivesMenuUI : MonoBehaviour
     private void RefreshObjectiveRows(SaveManager saveManager)
     {
         string selectionToRestore = _selectedAchievementId;
+        bool restoreAdvancement = _advancementSelected;
         ClearObjectiveRows();
 
         bool dataAvailable = saveManager != null;
         IReadOnlyList<AchievementDefinition> achievements = dataAvailable
             ? saveManager.AchievementCatalog
             : null;
-        int validCount = CountValidAchievements(achievements);
+        bool hasAdvancement = dataAvailable && _advancementTrack != null;
+        SetActive(_advancementTrack != null ? _advancementTrack.gameObject : null, hasAdvancement);
+        if (hasAdvancement)
+            _advancementTrack.Bind(saveManager.TotalEscapes, SelectAdvancement);
+
+        int validCount = CountValidAchievements(achievements) + (hasAdvancement ? 1 : 0);
         bool templateAvailable = _objectiveRowPrefab != null && _objectivesContent != null;
 
         SetActive(_objectivesDataUnavailableState, !dataAvailable || (validCount > 0 && !templateAvailable));
@@ -697,7 +706,15 @@ public class ObjectivesMenuUI : MonoBehaviour
             _objectiveRows.Add(row);
         }
 
-        SetActive(_objectivesEmptyState, _objectiveRows.Count == 0);
+        SetActive(_objectivesEmptyState, _objectiveRows.Count == 0 && !hasAdvancement);
+        if (hasAdvancement)
+            _advancementTrack.LinkNext(_objectiveRows.Count > 0 ? _objectiveRows[0].Button : null);
+        if (hasAdvancement && (restoreAdvancement || string.IsNullOrEmpty(selectionToRestore) || _objectiveRows.Count == 0))
+        {
+            SelectAdvancement();
+            return;
+        }
+
         if (_objectiveRows.Count == 0)
         {
             ClearObjectiveDetails();
@@ -732,7 +749,7 @@ public class ObjectivesMenuUI : MonoBehaviour
             return;
         }
 
-        if (_activeTab == ObjectivesMenuTab.Items)
+        if (_activeTab == ObjectivesMenuTab.Items && _metaUpgradeShop == null)
         {
             for (int i = 0; i < _catalog.PassiveItems.Count; i++)
             {
@@ -820,8 +837,46 @@ public class ObjectivesMenuUI : MonoBehaviour
             SelectObjective(row);
     }
 
+    private void SelectAdvancement()
+    {
+        if (_advancementTrack == null || SaveManager.Instance == null)
+            return;
+
+        _advancementSelected = true;
+        _selectedObjectiveRow = null;
+        _selectedAchievementId = null;
+        foreach (ObjectiveRowView row in _objectiveRows) row.SetSelected(false);
+        _advancementTrack.SetSelected(true);
+        var tier = new VictoryTier(SaveManager.Instance.TotalEscapes);
+        SetActive(_objectiveDetailRoot, true);
+        SetActive(_objectiveDetailEmptyState, false);
+        SetText(_objectiveNameText, "Defeat the Scrapyard");
+        SetText(_objectiveDescriptionText, "Complete runs by opening the door and escaping.");
+        SetText(_objectiveProgressText, string.Empty);
+        SetText(_objectiveCompletionText, string.Empty);
+        SetText(_objectiveRewardText, string.Empty);
+        SetObjectiveIcon(null);
+        if (_objectiveProgressBar != null) SetActive(_objectiveProgressBar.gameObject, false);
+        if (_advancementSummary != null)
+        {
+            _advancementSummary.text = MenuAdvancementTrack.DescribeTotal(tier);
+            SetActive(_advancementSummary.gameObject, true);
+        }
+        if (_activeTab == ObjectivesMenuTab.Objectives)
+            ScrollIntoView(_objectivesScrollRect, _advancementTrack.transform as RectTransform);
+    }
+
+    private void SetAchievementDetails()
+    {
+        _advancementSelected = false;
+        _advancementTrack?.SetSelected(false);
+        if (_advancementSummary != null) SetActive(_advancementSummary.gameObject, false);
+        if (_objectiveProgressBar != null) SetActive(_objectiveProgressBar.gameObject, true);
+    }
+
     private void SelectObjective(ObjectiveRowView row)
     {
+        SetAchievementDetails();
         _selectedObjectiveRow = row;
         _selectedAchievementId = row != null ? row.Achievement.AchievementId : null;
 
@@ -869,57 +924,47 @@ public class ObjectivesMenuUI : MonoBehaviour
 
         if (_catalog != null)
         {
-            AppendAssociatedUnlocks(builder, achievement, _catalog.Weapons);
-            AppendAssociatedUnlocks(builder, achievement, _catalog.PassiveItems);
-            AppendAssociatedUnlocks(builder, achievement, _catalog.WeaponPathUnlocks);
-            AppendRewardUnlockIds(builder, achievement);
+            var seen = new HashSet<string>();
+            AppendAssociatedUnlocks(builder, achievement, _catalog.Weapons, seen);
+            AppendAssociatedUnlocks(builder, achievement, _catalog.PassiveItems, seen);
+            AppendAssociatedUnlocks(builder, achievement, _catalog.WeaponPathUnlocks, seen);
         }
 
         return builder.Length > 0 ? builder.ToString() : "NO REWARD LISTED";
     }
 
-    private static void AppendRewardUnlockIds(StringBuilder builder, AchievementDefinition achievement)
-    {
-        IReadOnlyList<string> rewards = achievement.RewardUnlockIds;
-        if (rewards == null)
-            return;
-
-        for (int i = 0; i < rewards.Count; i++)
-        {
-            if (string.IsNullOrEmpty(rewards[i]))
-                continue;
-            if (builder.Length > 0)
-                builder.Append("\n");
-            builder.Append("UNLOCKS: ").Append(rewards[i]);
-        }
-    }
-
-    private static void AppendAssociatedUnlocks<T>(StringBuilder builder, AchievementDefinition achievement, IReadOnlyList<T> items)
-        where T : UnityEngine.Object, IUnlockable
+    private static void AppendAssociatedUnlocks<T>(StringBuilder builder, AchievementDefinition achievement,
+        IReadOnlyList<T> items, HashSet<string> seen) where T : UnityEngine.Object, IUnlockable
     {
         if (items == null)
             return;
 
-        for (int i = 0; i < items.Count; i++)
+        foreach (T item in items)
         {
-            IUnlockable item = items[i];
-            if (item?.Requirement?.RequiredAchievement != achievement)
-                continue;
+            if (item == null) continue;
+            bool granted = false;
+            foreach (string id in achievement.RewardUnlockIds ?? Array.Empty<string>())
+                if (id == item.UnlockId) { granted = true; break; }
+            if ((!granted && item.Requirement?.RequiredAchievement?.AchievementId != achievement.AchievementId)
+                || !seen.Add(item.UnlockId)) continue;
 
-            if (builder.Length > 0)
-                builder.Append("\n");
-            if (item is WeaponPathUnlockData path)
+            string displayName = item switch
             {
-                string name = path.Path == WeaponUpgradePath.PathA ? path.Weapon?.PathA?.PathName : path.Weapon?.PathB?.PathName;
-                builder.Append("REQUIRED FOR: ").Append(string.IsNullOrEmpty(name) ? path.DisplayName : name);
-            }
-            else
-                builder.Append("UNLOCKS: ").Append(item.UnlockId);
+                WeaponPathUnlockData path => (path.Path == WeaponUpgradePath.PathA
+                    ? path.Weapon?.PathA?.PathName : path.Weapon?.PathB?.PathName) ?? path.DisplayName,
+                WeaponData weapon => weapon.DisplayName,
+                PassiveItemData passive => passive.DisplayName,
+                _ => string.Empty
+            };
+            if (string.IsNullOrEmpty(displayName)) continue;
+            if (builder.Length > 0) builder.Append('\n');
+            builder.Append(granted ? "UNLOCKS: " : "REQUIRED FOR: ").Append(displayName);
         }
     }
 
     private void ClearObjectiveDetails()
     {
+        SetAchievementDetails();
         _selectedObjectiveRow = null;
         _selectedAchievementId = null;
         SetActive(_objectiveDetailRoot, false);
@@ -1009,7 +1054,7 @@ public class ObjectivesMenuUI : MonoBehaviour
         _ => string.Empty
     };
 
-    private static string DescribePassive(PassiveItemData item)
+    internal static string DescribePassive(PassiveItemData item)
     {
         var summary = new StringBuilder();
         foreach (PassiveStatBonus bonus in item.BonusesPerLevel)
@@ -1171,19 +1216,21 @@ public class ObjectivesMenuUI : MonoBehaviour
         bool objectivesActive = _activeTab == ObjectivesMenuTab.Objectives;
         bool weaponsActive = _activeTab == ObjectivesMenuTab.Weapons;
         bool itemsActive = _activeTab == ObjectivesMenuTab.Items;
-        bool unlocksActive = weaponsActive || itemsActive;
+        bool sharedItems = itemsActive && _metaUpgradeShop != null;
+        bool unlocksActive = weaponsActive || (itemsActive && !sharedItems);
         bool upgradesActive = _activeTab == ObjectivesMenuTab.Upgrades;
 
         SetActive(_objectivesTabRoot, objectivesActive);
         SetActive(_unlocksTabRoot, unlocksActive);
-        SetActive(_upgradesTabRoot, upgradesActive);
+        _metaUpgradeShop?.SetItemsMode(sharedItems);
+        SetActive(_upgradesTabRoot, upgradesActive || sharedItems);
         SetActive(_objectivesTabSelectedState, objectivesActive);
         SetActive(_unlocksTabSelectedState, weaponsActive);
         SetActive(_itemsTabSelectedState, itemsActive);
-        SetActive(_starterItemsFilter, itemsActive);
+        SetActive(_starterItemsFilter, itemsActive && !sharedItems);
         SetActive(_upgradesTabSelectedState, upgradesActive);
 
-        if (upgradesActive)
+        if (upgradesActive || sharedItems)
             _metaUpgradeShop?.Rebuild();
     }
 
@@ -1191,7 +1238,9 @@ public class ObjectivesMenuUI : MonoBehaviour
     {
         if (_activeTab == ObjectivesMenuTab.Objectives)
         {
-            if (_selectedObjectiveRow != null)
+            if (_advancementSelected && _advancementTrack != null)
+                _advancementTrack.Focus();
+            else if (_selectedObjectiveRow != null)
             {
                 _selectedObjectiveRow.Focus();
                 ScrollIntoView(_objectivesScrollRect, _selectedObjectiveRow.transform as RectTransform);
@@ -1201,12 +1250,12 @@ public class ObjectivesMenuUI : MonoBehaviour
             return;
         }
 
-        if (_activeTab == ObjectivesMenuTab.Upgrades)
+        if (_activeTab == ObjectivesMenuTab.Upgrades || (_activeTab == ObjectivesMenuTab.Items && _metaUpgradeShop != null))
         {
             if (_metaUpgradeShop != null)
                 _metaUpgradeShop.FocusFirst();
             else if (_upgradesTabButton != null)
-                Focus(_upgradesTabButton.gameObject);
+                Focus((_activeTab == ObjectivesMenuTab.Items ? _itemsTabButton : _upgradesTabButton)?.gameObject);
             return;
         }
 
@@ -1221,7 +1270,7 @@ public class ObjectivesMenuUI : MonoBehaviour
             Focus((_activeTab == ObjectivesMenuTab.Items ? _itemsTabButton : _unlocksTabButton)?.gameObject);
     }
 
-    private static void ScrollIntoView(ScrollRect scrollRect, RectTransform target)
+    internal static void ScrollIntoView(ScrollRect scrollRect, RectTransform target)
     {
         if (scrollRect == null ||
             target == null ||

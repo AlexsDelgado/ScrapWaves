@@ -22,6 +22,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
         public OfferKind Kind;
         public StatType StatType;
         public string PassiveUnlockId;
+        public string UnlockProgress;
         public string DisplayName;
         public string Category;
         public string Description;
@@ -76,14 +77,31 @@ public class MetaUpgradeShopUI : MonoBehaviour
     private bool _handlingPurchase;
     private int _lastPurchaseFrame = -1;
     private bool _hideInsufficientScrap;
-    private bool _hideStat;
-    private bool _hideItem;
+    private bool _itemsMode;
+    private string _otherSelection;
+
+    public string SelectedItemId => _itemsMode && _selectedCard != null &&
+        _selectedCard.CustomPayload is UpgradeOffer offer ? offer.PassiveUnlockId : null;
+
+    public void SetItemsMode(bool itemsMode)
+    {
+        if (_itemsMode == itemsMode)
+            return;
+        _itemsMode = itemsMode;
+        (_selectedOfferId, _otherSelection) = (_otherSelection, _selectedOfferId);
+        if (_scrollRect != null)
+        {
+            _scrollRect.StopMovement();
+            _scrollRect.verticalNormalizedPosition = 1f;
+        }
+    }
 
     public void FocusFirst()
     {
         if (_selectedCard != null)
         {
             _selectedCard.Focus();
+            ObjectivesMenuUI.ScrollIntoView(_scrollRect, _selectedCard.transform as RectTransform);
             return;
         }
 
@@ -169,24 +187,11 @@ public class MetaUpgradeShopUI : MonoBehaviour
                 _hideInsufficientScrap = value;
                 Rebuild();
             });
-        bar?.AddOrBindChip(
-            "HideStat",
-            "Hide stat",
-            () => _hideStat,
-            value =>
-            {
-                _hideStat = value;
-                Rebuild();
-            });
-        bar?.AddOrBindChip(
-            "HideItem",
-            "Hide item",
-            () => _hideItem,
-            value =>
-            {
-                _hideItem = value;
-                Rebuild();
-            });
+        if (bar != null)
+        {
+            SetActive(bar.Root.Find("HideStat")?.gameObject, false);
+            SetActive(bar.Root.Find("HideItem")?.gameObject, false);
+        }
 
         if (_scrollRect != null)
             ObjectivesFilterChipBar.SetTopInset(
@@ -412,16 +417,10 @@ public class MetaUpgradeShopUI : MonoBehaviour
             if (i >= _authoredCards.Length) { Debug.LogError("Upgrades: authored card capacity exhausted. Re-author the title scene.", this); break; }
             UnlockCardView card = _authoredCards[i];
             card.gameObject.SetActive(true);
-            string price = offer.State == UnlockCardState.Owned
-                ? "MAX LEVEL"
-                : $"{offer.NextCost} SCRAP";
-            string status = offer.State == UnlockCardState.Owned
-                ? $"LEVEL {offer.Level}/{offer.MaxLevel}"
-                : offer.State == UnlockCardState.Purchasable
-                    ? $"LEVEL {offer.Level}/{offer.MaxLevel}"
-                    : offer.State == UnlockCardState.InsufficientScrap
-                        ? "INSUFFICIENT SCRAP"
-                        : "LOCKED";
+            string price = offer.State == UnlockCardState.Purchasable || offer.State == UnlockCardState.InsufficientScrap
+                ? $"{offer.NextCost} SCRAP" : string.Empty;
+            string status = offer.State == UnlockCardState.AchievementLocked ? "LOCKED" :
+                offer.MaxLevel == 0 ? "OWNED" : $"LEVEL {offer.Level}/{offer.MaxLevel}";
             card.BindCustom(
                 offer,
                 offer.DisplayName,
@@ -433,17 +432,22 @@ public class MetaUpgradeShopUI : MonoBehaviour
                 HandleCardFocused);
             var track = card.GetComponentInChildren<UpgradeTrackView>(true);
             if (track != null)
-                track.Bind(offer.Level, offer.MaxLevel);
+                track.Bind(offer.Level, offer.MaxLevel, offer.State == UnlockCardState.AchievementLocked);
             _cards.Add(card);
         }
 
         UnlockCardView restore = FindCard(restoreId);
-        if (_cards.Count > 0) SelectCard(restore != null ? restore : _cards[0]);
+        if (_cards.Count > 0)
+        {
+            SelectCard(restore != null ? restore : _cards[0]);
+            if (restore != null) ObjectivesMenuUI.ScrollIntoView(_scrollRect, restore.transform as RectTransform);
+        }
+        else ClearDetails();
     }
 
     private void BuildOffers()
     {
-        if (!_hideStat)
+        if (!_itemsMode)
         {
             for (int i = 0; i < StatRows.Length; i++)
             {
@@ -471,24 +475,29 @@ public class MetaUpgradeShopUI : MonoBehaviour
             }
         }
 
-        if (_catalog == null || _hideItem)
+        if (!_itemsMode || _catalog == null)
             return;
 
-        for (int i = 0; i < _catalog.PassiveItems.Count; i++)
+        SaveManager save = SaveManager.Instance;
+        for (int group = 0; group < 2; group++)
+        foreach (PassiveItemData item in _catalog.PassiveItems)
         {
-            PassiveItemData item = _catalog.PassiveItems[i];
-            if (item == null || !IsMetaUpgradeable(item))
-                continue;
-            if (!SaveManager.Instance.IsUnlocked(item))
-                continue;
+            if (item == null) continue;
+            bool owned = save.IsUnlocked(item);
+            if (owned != (group == 0)) continue;
 
-            int level = SaveManager.Instance.GetMetaItemUpgradeLevel(item.UnlockId);
-            int max = 3;
-            int nextCost = level >= max ? 0 : _costs.GetItemUpgradeCost(level + 1);
-            UnlockCardState state = ResolveState(level, max, nextCost);
+            int max = item.CanMetaUpgrade ? 3 : 0;
+            int level = owned && max > 0 ? save.GetMetaItemUpgradeLevel(item.UnlockId) : 0;
+            int nextCost = owned && level < max ? _costs.GetItemUpgradeCost(level + 1) : 0;
+            UnlockCardState state = owned ? ResolveState(level, max, nextCost) : UnlockCardState.AchievementLocked;
             if (_hideInsufficientScrap && state == UnlockCardState.InsufficientScrap)
                 continue;
 
+            AchievementDefinition achievement = owned ? null : save.GetItemUnlockAchievement(item.UnlockId);
+            string unlockProgress = achievement == null ? "Unlock requirement unavailable." :
+                $"{achievement.DisplayName}\n{achievement.Description}\n" +
+                $"{ObjectiveRowView.FormatValue(Mathf.Min(achievement.TargetValue, save.GetProgress(achievement)))} / " +
+                ObjectiveRowView.FormatValue(achievement.TargetValue);
             _offers.Add(new UpgradeOffer
             {
                 Id = $"item:{item.UnlockId}",
@@ -496,7 +505,8 @@ public class MetaUpgradeShopUI : MonoBehaviour
                 PassiveUnlockId = item.UnlockId,
                 DisplayName = item.DisplayName,
                 Category = "ITEM",
-                Description = $"Increases this passive's power by ×1.1 per meta level (max {max}).",
+                Description = ObjectivesMenuUI.DescribePassive(item),
+                UnlockProgress = unlockProgress,
                 Level = level,
                 MaxLevel = max,
                 NextCost = nextCost,
@@ -517,6 +527,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
     private void HandleCardFocused(UnlockCardView card)
     {
         SelectCard(card);
+        if (card != null) ObjectivesMenuUI.ScrollIntoView(_scrollRect, card.transform as RectTransform);
     }
 
     private void SelectCard(UnlockCardView card)
@@ -550,12 +561,21 @@ public class MetaUpgradeShopUI : MonoBehaviour
         SetActive(_detailEmptyState, false);
         SetText(_nameText, offer.DisplayName);
         SetText(_typeText, offer.Category);
-        SetText(_statusText, $"LEVEL {offer.Level}/{offer.MaxLevel}");
-        SetText(_requirementText, DescribeCurrentAndNext(offer));
+        bool locked = offer.State == UnlockCardState.AchievementLocked;
+        SetText(_statusText, locked ? "LOCKED" : offer.MaxLevel == 0 ? "OWNED" : $"LEVEL {offer.Level}/{offer.MaxLevel}");
+        SetText(_requirementText, locked ? offer.Description + "\n\n" + offer.UnlockProgress :
+            offer.MaxLevel == 0 ? offer.Description : DescribeCurrentAndNext(offer));
         SetFeedback(string.Empty);
 
         if (_purchaseButton == null)
             return;
+
+        _purchaseButton.gameObject.SetActive(!locked && offer.MaxLevel > 0);
+        if (locked || offer.MaxLevel == 0)
+        {
+            _purchaseButton.interactable = false;
+            return;
+        }
 
         if (offer.State == UnlockCardState.Owned)
         {
@@ -726,7 +746,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
             {
                 PassiveItemData item = _catalog.PassiveItems[i];
                 // Item upgrades only exist for items that are already unlocked.
-                if (item == null || !IsMetaUpgradeable(item) || !save.IsUnlocked(item))
+                if (item == null || !item.CanMetaUpgrade || !save.IsUnlocked(item))
                     continue;
 
                 granted += MaxItemLevel - save.GetMetaItemUpgradeLevel(item.UnlockId);
@@ -737,19 +757,4 @@ public class MetaUpgradeShopUI : MonoBehaviour
         return granted;
     }
 #endif
-
-    private static bool IsMetaUpgradeable(PassiveItemData data)
-    {
-        if (data == null)
-            return false;
-        IReadOnlyList<PassiveStatBonus> bonuses = data.BonusesPerLevel;
-        for (int i = 0; i < bonuses.Count; i++)
-        {
-            StatType t = bonuses[i].StatType;
-            if (t == StatType.ShieldCharges || t == StatType.AirJumps || t == StatType.DashCharges)
-                return false;
-        }
-
-        return true;
-    }
 }

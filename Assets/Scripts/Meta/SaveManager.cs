@@ -211,6 +211,21 @@ public class SaveManager : MonoBehaviour
     public bool IsAchievementUnlocked(AchievementDefinition achievement) =>
         achievement != null && _data.UnlockedAchievementIds.Contains(achievement.AchievementId);
 
+    public AchievementDefinition GetItemUnlockAchievement(string unlockId)
+    {
+        if (string.IsNullOrEmpty(unlockId))
+            return null;
+        foreach (AchievementDefinition achievement in _achievementCatalog)
+        {
+            var rewards = achievement != null ? achievement.RewardUnlockIds : null;
+            if (rewards == null) continue;
+            foreach (string reward in rewards)
+                if (reward == unlockId) return achievement;
+        }
+        return null;
+    }
+
+
     /// <summary>Intenta comprar/desbloquear un ítem. Devuelve false si ya estaba desbloqueado, si falta el logro
     /// requerido, si no hay Requirement configurado, o si no alcanza el Scrap.</summary>
     public bool TryPurchase(IUnlockable item)
@@ -219,7 +234,9 @@ public class SaveManager : MonoBehaviour
             return false;
 
         UnlockRequirement requirement = item.Requirement;
-        if (requirement == null)
+        if (requirement == null || (item is PassiveItemData &&
+            (GetItemUnlockAchievement(item.UnlockId) != null ||
+             (requirement.RequiredAchievement == null && requirement.ScrapPrice <= 0))))
             return false;
 
         if (requirement.RequiredAchievement != null && !IsAchievementUnlocked(requirement.RequiredAchievement))
@@ -441,6 +458,14 @@ public class SaveManager : MonoBehaviour
     public bool TryPurchaseMetaItemUpgrade(string unlockId, MetaStatUpgradeCosts costs)
     {
         if (string.IsNullOrEmpty(unlockId) || costs == null)
+            return false;
+
+        UnlockCatalog catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
+        PassiveItemData item = null;
+        if (catalog != null)
+            foreach (PassiveItemData candidate in catalog.PassiveItems)
+                if (candidate != null && candidate.UnlockId == unlockId) { item = candidate; break; }
+        if (!IsUnlocked(item) || !item.CanMetaUpgrade)
             return false;
 
         int current = GetMetaItemUpgradeLevel(unlockId);

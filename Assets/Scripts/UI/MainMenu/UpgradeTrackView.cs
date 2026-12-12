@@ -11,8 +11,10 @@ public sealed class UpgradeTrackView : MonoBehaviour
     [SerializeField] private Color _next = new(0.54f, 0.68f, 0.36f);
     [SerializeField] private Color _locked = new(0.16f, 0.19f, 0.17f);
 
-    public void Bind(int owned, int maximum)
+    public void Bind(int owned, int maximum, bool locked = false)
     {
+        Transform line = transform.Find("LevelLine");
+        if (line != null) line.gameObject.SetActive(maximum > 0);
         for (int i = 0; i < _markers.Length; i++)
         {
             int level = i + 1;
@@ -23,9 +25,9 @@ public sealed class UpgradeTrackView : MonoBehaviour
             float left = .08f + (maximum > 1 ? .82f * i / (maximum - 1) : 0f);
             rect.anchorMin = new Vector2(left, rect.anchorMin.y);
             rect.anchorMax = new Vector2(left + markerWidth, rect.anchorMax.y);
-            _markers[i].color = level <= owned ? _owned : level == owned + 1 ? _next : _locked;
+            _markers[i].color = level <= owned ? _owned : !locked && level == owned + 1 ? _next : _locked;
             _levels[i].text = level.ToString();
-            _levels[i].color = level == owned + 1 ? Color.black : Color.white;
+            _levels[i].color = !locked && level == owned + 1 ? Color.black : Color.white;
         }
     }
 }

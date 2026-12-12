@@ -53,6 +53,80 @@ public class ObjectivesMenuUIPresenterTests
     }
 
     [Test]
+    public void AchievementOnlyItemsCannotBePurchasedEarlyAndEarnedItemsCanBeUpgraded()
+    {
+        UnlockCatalog catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
+        Assert.That(catalog, Is.Not.Null);
+        var costs = Resources.Load<MetaStatUpgradeCosts>("Meta/MetaStatUpgradeCosts");
+        _saveData.Scrap = 200;
+        var flag = typeof(SpecMetaBootstrap).GetField("s_Registered", BindingFlags.Static | BindingFlags.NonPublic);
+        bool registered = (bool)flag.GetValue(null);
+        var paths = new List<WeaponPathUnlockData>(catalog.WeaponPathUnlocks);
+        flag.SetValue(null, false);
+        try { SpecMetaBootstrap.EnsureRegistered(); }
+        finally
+        {
+            flag.SetValue(null, registered);
+            foreach (WeaponPathUnlockData path in catalog.WeaponPathUnlocks)
+                if (!paths.Contains(path)) Own(path);
+            SetPrivate(catalog, "_weaponPathUnlocks", paths);
+        }
+        foreach (var achievement in _saveManager.AchievementCatalog) Own(achievement);
+        var targets = new Dictionary<string, string>
+        {
+            ["Shop_Head_BountyHunterModule"] = "high_value_targets",
+            ["Shop_Head_ScavengerModule"] = "resourcefulness",
+            ["Shop_Core_ScrapReassembly"] = "not_how_you_heal",
+            ["Shop_Core_ElectromagneticShield"] = "survival_adept",
+            ["Shop_Arm_AdvancedTargetingModule"] = "one_shot_one_kill"
+        };
+
+        foreach (PassiveItemData item in catalog.PassiveItems)
+        {
+            if (!targets.TryGetValue(item.UnlockId, out string achievement)) continue;
+            Assert.That(_saveManager.GetItemUnlockAchievement(item.UnlockId)?.AchievementId, Is.EqualTo(achievement));
+            Assert.That(_saveManager.TryPurchase(item), Is.False, item.DisplayName);
+            Assert.That(_saveManager.TryPurchaseMetaItemUpgrade(item.UnlockId, costs), Is.False, item.DisplayName);
+            targets.Remove(item.UnlockId);
+        }
+        Assert.That(targets, Is.Empty);
+        Assert.That(_saveManager.Scrap, Is.EqualTo(200));
+
+        _saveManager.ReportRunChallengeProgress("not_how_you_heal", 1f, false);
+        Assert.That(_saveData.UnlockedIds, Does.Contain("Shop_Core_ScrapReassembly"));
+        Assert.That(_saveManager.TryPurchaseMetaItemUpgrade("Shop_Core_ScrapReassembly", costs), Is.True);
+        Assert.That(_saveManager.GetMetaItemUpgradeLevel("Shop_Core_ScrapReassembly"), Is.EqualTo(1));
+
+        _saveManager.ReportRunChallengeProgress("survival_adept", 120f, false);
+        Assert.That(_saveData.UnlockedIds, Does.Contain("Shop_Core_ElectromagneticShield"));
+        Assert.That(_saveManager.TryPurchaseMetaItemUpgrade("Shop_Core_ElectromagneticShield", costs), Is.False);
+    }
+
+    [Test]
+    public void ObjectiveRewardUsesPlayerFacingItemNameAndKeepsScrap()
+    {
+        AchievementDefinition achievement = Own(AchievementDefinition.CreateRuntime("coil_test", "A test",
+            "Test description.", AchievementConditionType.Custom, 1f, true, null, "coil_test", "test_coil", 25));
+        SetPrivate(_saveManager, "_achievementCatalog", new List<AchievementDefinition> { achievement });
+        var fixture = CreatePresenter(CreateCatalog(CreatePassive("test_coil", "Shock Coil", 0)));
+        fixture.Presenter.Show();
+        fixture.Presenter.ShowObjectivesTab();
+
+        Assert.That(fixture.ObjectiveRewardText.text, Is.EqualTo("REWARD: 25 SCRAP\nUNLOCKS: Shock Coil"));
+    }
+
+    [TestCase(4, "+40% enemy health", "+20% enemy damage", "+10% enemy speed")]
+    [TestCase(9, "+90% enemy health", "+30% enemy damage", "+30% enemy speed")]
+    public void AdvancementDetailsUseActualRunModifiers(int level, string hp, string damage, string speed)
+    {
+        string summary = MenuAdvancementTrack.DescribeTotal(new VictoryTier(level));
+        Assert.That(summary, Does.Contain(hp).And.Contain(damage).And.Contain(speed));
+        Assert.That(summary.Contains("The Destroyer is harder"), Is.EqualTo(level >= 6));
+        Assert.That(summary.Contains("Endless Mode unlocked"), Is.EqualTo(level == 9));
+    }
+
+
+    [Test]
     public void Show_BindsExactProgressDetailsScrapTabsAndUnlockStateFromAuthoredTemplates()
     {
         AchievementDefinition achievement = CreateAchievement("crusher", "CRUSHER", "Crush five enemies.", 5f, 25);
