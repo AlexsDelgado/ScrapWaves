@@ -65,7 +65,15 @@ public sealed class CompactorEscapeIntegrationTests
             Assert.That(GetField<float>(door, "_chargeDurationSeconds"), Is.EqualTo(20f));
             Assert.That(GetField<float>(door, "_interactionRadius"), Is.EqualTo(20f));
             Assert.That(GetField<Transform>(door, "_interactionPoint").IsChildOf(door.transform), Is.True);
-            Assert.That(door.GetComponent<ExitDoorTraversal>(), Is.Not.Null);
+            var traversal = door.GetComponent<ExitDoorTraversal>();
+            Assert.That(traversal, Is.Not.Null);
+            var discovery = door.GetComponentInChildren<ExitDoorDiscoveryTrigger>();
+            Assert.That(discovery, Is.Not.Null);
+            Assert.That(GetField<ExitDoor>(discovery, "_door"), Is.SameAs(door));
+            var discoveryBox = discovery.GetComponent<BoxCollider>();
+            Assert.That(discoveryBox.isTrigger, Is.True);
+            Assert.That(discoveryBox, Is.Not.SameAs(traversal.Panel));
+            Assert.That(discovery.transform.localPosition.z - discoveryBox.size.z / 2f, Is.GreaterThan(traversal.Aperture.max.z));
             Assert.That(roots.SelectMany(r => r.GetComponentsInChildren<CompactorEscapeTestController>(true)), Is.Empty);
         }
         finally { EditorSceneManager.ClosePreviewScene(scene); }

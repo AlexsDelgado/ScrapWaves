@@ -78,6 +78,38 @@ public sealed class ExitDoorTraversalTests
     }
 
     [Test]
+    public void HallwayDiscoveryRecognizesOnlyTheLivingPlayerAndDoesNotUnlockDoor()
+    {
+        GameObject volume = CreateObject("Hallway discovery");
+        volume.transform.SetParent(_door.transform);
+        var trigger = volume.AddComponent<ExitDoorDiscoveryTrigger>();
+        trigger.GetComponent<BoxCollider>().isTrigger = true;
+        Set(trigger, "_door", _door);
+
+        GameObject debris = CreateObject("Other body");
+        debris.AddComponent<Rigidbody>();
+        Enter(debris.AddComponent<BoxCollider>());
+        Assert.That(_objective.DoorDiscovered, Is.False);
+
+        var playerCollider = _player.GetComponent<CapsuleCollider>();
+        Set(_health, "_currentHealth", 0);
+        Enter(playerCollider);
+        Assert.That(_objective.DoorDiscovered, Is.False);
+
+        Set(_health, "_currentHealth", 100);
+        Enter(playerCollider);
+        Enter(playerCollider);
+        Assert.That(_objective.DoorDiscovered, Is.True);
+        Assert.That(_objective.KeysCollected, Is.Zero);
+        Assert.That(_door.State, Is.EqualTo(ExitDoorState.Locked));
+
+        void Enter(Collider collider) => typeof(ExitDoorDiscoveryTrigger)
+            .GetMethod("OnTriggerEnter", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(trigger, new object[] { collider });
+    }
+
+
+    [Test]
     public void IncinerationCountdownStartsOnlyWhenTheDoorFinishesOpening()
     {
         DoorEndgame endgame = _door.gameObject.AddComponent<DoorEndgame>();

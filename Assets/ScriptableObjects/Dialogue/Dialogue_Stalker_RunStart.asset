@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DialogueEntry
   _speaker: {fileID: 11400000, guid: 8279b88c9e2f5084dad0138b5fcda7f6, type: 2}
   _pages:
-  - You want MY battery? An unworthy little GRUB like you doesn't DESERVE MY ATTENTION.
+  - Trying to escape? An unworthy little GRUB like you doesn't DESERVE MY ATTENTION.
   _trigger: 0
   _occurrence: 0
   _bossFilter: 

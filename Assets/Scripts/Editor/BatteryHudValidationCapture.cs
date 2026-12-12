@@ -153,19 +153,23 @@ public static class BatteryHudValidationCapture
 
                 CaptureState(0, ExitDoorState.Locked, 0f, true);
                 CaptureState(1, ExitDoorState.Locked, 0f, true);
+                CaptureState(0, ExitDoorState.Locked, 0f, false, true);
+                CaptureState(1, ExitDoorState.Locked, 0f, false, true);
                 CaptureState(2, ExitDoorState.AwaitingActivation, 0f, false);
+                CaptureState(2, ExitDoorState.AwaitingActivation, 0f, false, true);
                 CaptureState(2, ExitDoorState.Charging, .75f, false);
                 CaptureState(2, ExitDoorState.Ready, 1f, false);
 
-                void CaptureState(int count, ExitDoorState state, float progress, bool saveImage)
+                void CaptureState(int count, ExitDoorState state, float progress, bool saveImage, bool discovered = false)
                 {
                     Set(objective, "_keysCollected", count);
+                    Set(objective, "<DoorDiscovered>k__BackingField", discovered);
                     Set(door, "_state", state);
                     Set(door, "_chargeRemaining", Get<float>(door, "_chargeDurationSeconds") * (1f - progress));
                     typeof(LevelExitHud).GetMethod("Refresh", Hidden).Invoke(hud, null);
                     if (!panelObject.activeSelf)
                         throw new InvalidOperationException("Normal battery capture unexpectedly hid the HUD.");
-                    if (count == 0 && label.text != "Find a way to escape")
+                    if (count == 0 && !discovered && label.text != "Find a way out… there must be something nearby.")
                         throw new InvalidOperationException("Zero-battery prompt differs from the required exact text: " + label.text);
                     Canvas.ForceUpdateCanvases();
                     foreach (Canvas canvas in canvases.Where(c => c.isRootCanvas))

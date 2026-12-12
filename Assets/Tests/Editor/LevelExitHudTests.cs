@@ -75,26 +75,98 @@ public sealed class LevelExitHudTests
     }
 
     [Test]
-    public void BatteryDiscoveryThenEscapeStatesKeepTheirExistingPriority()
+    public void DoorBeforeBatteriesShowsTheCorrectCountAndActivation()
     {
         Assert.That(_panel.activeSelf, Is.True);
-        Assert.That(_text.text, Is.EqualTo("Find a way to escape"));
-        _objective.RegisterKey();
-        Assert.That(_text.text, Is.EqualTo("Batteries: 1/2"));
+        Assert.That(_text.text, Is.EqualTo("Find a way out… there must be something nearby."));
+        Call(_door, "Discover");
+        Call(_hud, "Refresh");
+        Assert.That(_text.text, Does.Contain("Batteries: 0/2"));
 
         _objective.RegisterKey();
+        Call(_hud, "Refresh");
+        Assert.That(_text.text, Does.Contain("Batteries: 1/2"));
+
+        _objective.RegisterKey();
+        Call(_hud, "Refresh");
         Assert.That(_door.State, Is.EqualTo(ExitDoorState.AwaitingActivation));
-        Assert.That(_text.text, Is.EqualTo("¡Salida desbloqueada! Acercate a la puerta y pulsa [E]"));
+        Assert.That(_text.text, Is.EqualTo("Power up the exit. Press [E] at the door."));
         Assert.That(_door.TryStartCharging(), Is.True);
         Call(_door, "TickCharge", 10f);
-        Assert.That(_text.text, Is.EqualTo("Abriendo: 50% - salta y atravesala"));
+        Call(_hud, "Refresh");
+        Assert.That(_text.text, Is.EqualTo("The horde is closing in. Escape now!\nOpening: 50% · Jump through"));
         Call(_door, "TickCharge", 10f);
-        Assert.That(_text.text, Is.EqualTo("Exit open - go through to escape"));
+        Call(_hud, "Refresh");
+        Assert.That(_text.text, Is.EqualTo("Exit open. Go through to escape."));
 
-        // This test only renders the completed state; it never submits a run or saves a profile.
         Set(_door, "_state", ExitDoorState.Used);
         Call(_hud, "Refresh");
         Assert.That(_panel.activeSelf, Is.False);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void BatteryBeforeDoorDoesNotRevealTheExitRequirement(bool bothBatteries)
+    {
+        _objective.RegisterKey();
+        Call(_hud, "Refresh");
+        Assert.That(_text.text, Is.EqualTo("A battery… what does it power?\nBatteries: 1"));
+        if (bothBatteries)
+        {
+            _objective.RegisterKey();
+            Call(_hud, "Refresh");
+            Assert.That(_text.text, Is.EqualTo("Both batteries collected. Find the exit."));
+        }
+
+        Call(_door, "Discover");
+        Call(_door, "Discover");
+        Call(_hud, "Refresh");
+        Assert.That(_text.text, Is.EqualTo(bothBatteries
+            ? "Power up the exit. Press [E] at the door."
+            : "The exit needs power. Find two batteries.\nBatteries: 1/2"));
+    }
+
+    [Test]
+    public void AdvancementNineOffersEndlessOrEscape()
+    {
+        GameManager game = CreateObject("Endless tier fixture").AddComponent<GameManager>();
+        Set(game, "<RunTier>k__BackingField", new VictoryTier(9));
+        SetStatic(typeof(GameManager), "<Instance>k__BackingField", game);
+        _objective.RegisterKey();
+        _objective.RegisterKey();
+        Assert.That(_door.TryStartCharging(), Is.True);
+        Call(_hud, "Refresh");
+        Assert.That(_text.text, Is.EqualTo("The exit is opening…\nOpening: 0% · Jump through"));
+
+        Call(_door, "TickCharge", 20f);
+        Call(_hud, "Refresh");
+        Assert.That(_text.text, Is.EqualTo("The exit is open. Escape or stay and fight.\nEndless Mode active"));
+    }
+
+    [Test]
+    public void TransitionShowsLatestObjectiveAndDoesNotRestartWhenOnlyTheCountChanges()
+    {
+        Call(_door, "Discover");
+        Call(_hud, "Present", true);
+        Assert.That(_text.fontStyle.HasFlag(FontStyles.Strikethrough), Is.True);
+        Call(_hud, "StepTransition", 1f);
+        Call(_hud, "Present", true);
+        Assert.That(_text.text, Does.Contain("Batteries: 0/2"));
+        Assert.That(Get<float>(_hud, "_slideRemaining"), Is.Positive);
+
+        Call(_hud, "StepTransition", 1f);
+        _objective.RegisterKey();
+        Call(_hud, "Present", true);
+        Assert.That(_text.text, Does.Contain("Batteries: 1/2"));
+        Assert.That(Get<float>(_hud, "_slideRemaining"), Is.Zero);
+        Assert.That(_text.fontStyle.HasFlag(FontStyles.Strikethrough), Is.False);
+
+        _objective.RegisterKey();
+        Call(_hud, "Present", true);
+        Assert.That(_door.TryStartCharging(), Is.True);
+        Call(_hud, "StepTransition", 1f);
+        Call(_hud, "Present", true);
+        Assert.That(_text.text, Does.StartWith("The horde is closing in."));
     }
 
     [Test]
@@ -112,7 +184,7 @@ public sealed class LevelExitHudTests
         Set(tutorial, "_active", false);
         Call(_hud, "Refresh");
         Assert.That(_panel.activeSelf, Is.True);
-        Assert.That(_text.text, Is.EqualTo("Exit open - go through to escape"));
+        Assert.That(_text.text, Is.EqualTo("Exit open. Go through to escape."));
     }
 
     [Test]
@@ -134,8 +206,10 @@ public sealed class LevelExitHudTests
         _hud.AuthorUi(_owner.transform);
         Call(_hud, "Refresh");
         Assert.That(_text.text, Is.EqualTo("Look for an exit"));
+        Call(_door, "Discover");
         _objective.RegisterKey();
-        Assert.That(_text.text, Is.EqualTo("Cells 1 of 2"));
+        Call(_hud, "Refresh");
+        Assert.That(_text.text, Does.EndWith("Cells 1 of 2"));
         Assert.That(_text.color, Is.EqualTo(textColor));
         Assert.That(background.color, Is.EqualTo(panelColor));
         Assert.That(_text.fontSizeMin, Is.EqualTo(19f));

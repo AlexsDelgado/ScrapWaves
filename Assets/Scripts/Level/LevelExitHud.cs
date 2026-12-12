@@ -2,115 +2,96 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// HUD de llaves, carga de puerta y presión de salida (sin flecha offscreen).
-/// </summary>
 [DisallowMultipleComponent]
 public class LevelExitHud : MonoBehaviour
 {
     [SerializeField] private LevelExitObjective _exitObjective;
     [SerializeField] private ExitDoor _exitDoor;
     [SerializeField] private LevelExitPressure _exitPressure;
-
     [SerializeField] private TextMeshProUGUI _statusText;
     [SerializeField] private GameObject _root;
 
-    [Header("Status text")]
-    [SerializeField, TextArea(1, 3)] private string _discoveryText = "Find a way to escape";
-    [SerializeField, Tooltip("Available tokens: {collected}, {required}.")]
-    private string _batteryProgressText = "Batteries: {collected}/{required}";
-    [SerializeField, TextArea(1, 3)] private string _activationText = "Exit unlocked! Approach the door and press [E]";
-    [SerializeField, TextArea(1, 3), Tooltip("Available token: {progress}.")]
-    private string _chargingText = "Opening: {progress}% - jump through to escape";
-    [SerializeField, TextArea(1, 3)] private string _readyText = "Exit open - go through to escape";
-    [SerializeField, TextArea(1, 3), Tooltip("Available token: {multiplier}.")]
-    private string _pressureText = "Exit unlocked! Waves x{multiplier} - find the door";
+    [Header("Objective text")]
+    [SerializeField, TextArea(1, 3)] private string _discoveryText = "Find a way out… there must be something nearby.";
+    [SerializeField] private string _batteryFoundText = "A battery… what does it power?";
+    [SerializeField] private string _batteryCountText = "Batteries: {collected}";
+    [SerializeField] private string _needsPowerText = "The exit needs power. Find two batteries.";
+    [SerializeField] private string _batteryProgressText = "Batteries: {collected}/{required}";
+    [SerializeField] private string _bothBatteriesText = "Both batteries collected. Find the exit.";
+    [SerializeField] private string _activationText = "Power up the exit. Press [E] at the door.";
+    [SerializeField] private string _chargingText = "The horde is closing in. Escape now!";
+    [SerializeField] private string _endlessChargingText = "The exit is opening…";
+    [SerializeField] private string _openingProgressText = "Opening: {progress}% · Jump through";
+    [SerializeField] private string _readyText = "Exit open. Go through to escape.";
+    [SerializeField] private string _endlessReadyText = "The exit is open. Escape or stay and fight.";
+    [SerializeField] private string _endlessStatusText = "Endless Mode active";
+    [SerializeField] private string _incinerationTimeText = "Incineration in {time}";
+    [SerializeField] private string _incinerationActiveText = "Incineration active";
 
-    [Header("Status colors")]
+    [Header("Presentation")]
     [SerializeField] private Color _objectiveColor = new(0.95f, 0.85f, 0.35f, 1f);
     [SerializeField] private Color _unlockedColor = new(0.4f, 1f, 0.55f, 1f);
     [SerializeField] private Color _chargingColor = new(0.55f, 0.9f, 1f, 1f);
     [SerializeField] private Color _pressureColor = new(1f, 0.45f, 0.3f, 1f);
+    [SerializeField, Min(0f)] private float _strikeSeconds = .18f;
+    [SerializeField, Min(0f)] private float _slideSeconds = .22f;
+    [SerializeField, Min(0f)] private float _slideDistance = 26f;
 
-    private void Awake()
+    private enum Objective { Hidden, Discover, BatteryFound, NeedsPower, FindExit, Activate, Charging, EndlessCharging, Ready, EndlessReady }
+
+    private Objective _shown;
+    private Vector2 _restPosition;
+    private FontStyles _restStyle;
+    private bool _viewReady;
+    private float _strikeRemaining;
+    private float _slideRemaining;
+    private int _shownDetail = int.MinValue;
+
+    private void Awake() => Initialize();
+    private void OnEnable() => Refresh();
+    private void OnDisable() => Hide();
+
+    private void Initialize()
     {
-        ResolveRefs();
-        TryWireFromHierarchy();
-        Refresh();
-    }
-
-    private void OnEnable()
-    {
-        ResolveRefs();
-        Subscribe(true);
-        Refresh();
-    }
-
-    private void OnDisable() => Subscribe(false);
-
-    private void Update() => Refresh();
-
-    private void ResolveRefs()
-    {
+        if (_viewReady)
+            return;
         if (_exitObjective == null)
             _exitObjective = FindAnyObjectByType<LevelExitObjective>();
         if (_exitDoor == null)
             _exitDoor = FindAnyObjectByType<ExitDoor>();
         if (_exitPressure == null)
             _exitPressure = FindAnyObjectByType<LevelExitPressure>();
+        if (!TryWireFromHierarchy())
+            return;
+
+        _restPosition = _statusText.rectTransform.anchoredPosition;
+        _restStyle = _statusText.fontStyle;
+        _viewReady = true;
     }
 
-    private void Subscribe(bool subscribe)
+    private void Update()
     {
-        if (_exitObjective != null)
-        {
-            if (subscribe)
-            {
-                _exitObjective.OnKeyProgressChanged += OnKeyProgressChanged;
-                _exitObjective.OnAllKeysCollected += Refresh;
-            }
-            else
-            {
-                _exitObjective.OnKeyProgressChanged -= OnKeyProgressChanged;
-                _exitObjective.OnAllKeysCollected -= Refresh;
-            }
-        }
-
-        if (_exitDoor != null)
-        {
-            if (subscribe)
-            {
-                _exitDoor.OnDoorUnlocked += Refresh;
-                _exitDoor.OnChargeStarted += Refresh;
-                _exitDoor.OnChargeProgress += OnDoorChargeProgress;
-                _exitDoor.OnDoorReady += Refresh;
-            }
-            else
-            {
-                _exitDoor.OnDoorUnlocked -= Refresh;
-                _exitDoor.OnChargeStarted -= Refresh;
-                _exitDoor.OnChargeProgress -= OnDoorChargeProgress;
-                _exitDoor.OnDoorReady -= Refresh;
-            }
-        }
-
-        if (_exitPressure != null)
-        {
-            if (subscribe)
-                _exitPressure.OnPressureTierChanged += OnPressureTierChanged;
-            else
-                _exitPressure.OnPressureTierChanged -= OnPressureTierChanged;
-        }
+        if (!GameplayPause.IsUiPaused && Time.timeScale > 0f)
+            StepTransition(Time.unscaledDeltaTime);
+        Refresh();
     }
 
-    private void OnKeyProgressChanged(int _, int __) => Refresh();
-    private void OnDoorChargeProgress(float _) => Refresh();
-    private void OnPressureTierChanged(float _) => Refresh();
+    private void StepTransition(float deltaTime)
+    {
+        if (_strikeRemaining > 0f)
+            _strikeRemaining = Mathf.Max(0f, _strikeRemaining - deltaTime);
+        if (_slideRemaining <= 0f)
+            return;
+
+        _slideRemaining = Mathf.Max(0f, _slideRemaining - deltaTime);
+        float t = _slideRemaining / _slideSeconds;
+        _statusText.rectTransform.anchoredPosition = _restPosition + Vector2.right * (_slideDistance * t * t);
+    }
 
     private bool TryWireFromHierarchy()
     {
         if (_root != null && _statusText != null) return true;
-        Transform exitHud = transform.Find("LevelExitHud");
+        Transform exitHud = _root != null ? _root.transform : transform.Find("LevelExitHud");
         if (exitHud == null)
             return false;
 
@@ -175,81 +156,138 @@ public class LevelExitHud : MonoBehaviour
     }
 #endif
 
-    private void Refresh()
+    private void Refresh() => Present(Application.isPlaying);
+
+    private void Present(bool animate)
     {
-        if (TutorialDirector.IsActive) { if (_root != null) _root.SetActive(false); return; }
-        if (_statusText == null || _root == null)
+        if (!_viewReady)
+            Initialize();
+        if (!_viewReady)
             return;
 
-        if (_exitObjective == null)
+        Objective next = GetObjective();
+        if (next == Objective.Hidden)
         {
-            _root.SetActive(false);
+            Hide();
             return;
         }
 
-        if (_exitDoor != null && _exitDoor.State == ExitDoorState.Used)
-        {
-            _root.SetActive(false);
-            return;
-        }
-
-        if (_exitDoor != null && _exitDoor.State == ExitDoorState.Ready)
+        if (_shown == Objective.Hidden)
         {
             _root.SetActive(true);
-            DoorEndgame endgame = _exitPressure != null ? _exitPressure.DoorEndgame : null;
-            int seconds = endgame != null ? endgame.IncinerationSecondsLeft : 0;
-            if (endgame != null && endgame.IsOpen && !endgame.IsEndless)
+            Show(next, false);
+            return;
+        }
+
+        if (next != _shown)
+        {
+            if (animate && _strikeSeconds > 0f)
             {
-                _statusText.text = seconds > 0 ? $"EXIT OPEN  /  INCINERATION IN {seconds / 60:00}:{seconds % 60:00}"
-                    : "INCINERATION ACTIVE  /  ESCAPE NOW";
-                _statusText.color = _pressureColor;
+                if ((_statusText.fontStyle & FontStyles.Strikethrough) == 0)
+                {
+                    _statusText.fontStyle = _restStyle | FontStyles.Strikethrough;
+                    _strikeRemaining = _strikeSeconds;
+                }
+                if (_strikeRemaining > 0f)
+                    return;
             }
-            else
-            {
-                _statusText.text = endgame != null && endgame.IsEndless ? "EXIT OPEN  /  ENDLESS ACTIVE" : _readyText;
-                _statusText.color = _unlockedColor;
-            }
+            Show(next, animate);
             return;
         }
 
-        if (_exitDoor != null && _exitDoor.State == ExitDoorState.AwaitingActivation)
+        if ((_statusText.fontStyle & FontStyles.Strikethrough) != 0)
         {
-            _root.SetActive(true);
-            _statusText.text = _activationText;
-            _statusText.color = _unlockedColor;
-            return;
+            _strikeRemaining = 0f;
+            _statusText.fontStyle = _restStyle;
         }
+        Render(next);
+    }
 
-        if (_exitDoor != null && _exitDoor.State == ExitDoorState.Charging)
+    private Objective GetObjective()
+    {
+        if (_exitObjective == null || TutorialDirector.IsActive ||
+            (GameManager.Instance != null && !GameManager.Instance.IsPlaying))
+            return Objective.Hidden;
+
+        bool endless = VictoryTier.Current.Endless;
+        switch (_exitDoor != null ? _exitDoor.State : ExitDoorState.Locked)
         {
-            _root.SetActive(true);
-            int pct = Mathf.RoundToInt(_exitDoor.ChargeNormalized * 100f);
-            _statusText.text = (_chargingText ?? string.Empty).Replace("{progress}", pct.ToString());
-            _statusText.color = _chargingColor;
-            return;
+            case ExitDoorState.Used: return Objective.Hidden;
+            case ExitDoorState.Ready: return endless ? Objective.EndlessReady : Objective.Ready;
+            case ExitDoorState.Charging: return endless ? Objective.EndlessCharging : Objective.Charging;
         }
 
-        if (_exitPressure != null && _exitPressure.IsActive)
+        if (_exitObjective.AllKeysCollected)
+            return _exitObjective.DoorDiscovered ? Objective.Activate : Objective.FindExit;
+        if (_exitObjective.DoorDiscovered)
+            return Objective.NeedsPower;
+        return _exitObjective.KeysCollected == 0 ? Objective.Discover : Objective.BatteryFound;
+    }
+
+    private void Hide()
+    {
+        if (_root != null)
+            _root.SetActive(false);
+        _shown = Objective.Hidden;
+        _strikeRemaining = _slideRemaining = 0f;
+        if (!_viewReady)
+            return;
+        _statusText.fontStyle = _restStyle;
+        _statusText.rectTransform.anchoredPosition = _restPosition;
+    }
+
+    private void Show(Objective next, bool animate)
+    {
+        _shown = next;
+        _shownDetail = int.MinValue;
+        _strikeRemaining = 0f;
+        _slideRemaining = animate ? _slideSeconds : 0f;
+        _statusText.fontStyle = _restStyle;
+        _statusText.rectTransform.anchoredPosition = _restPosition +
+            Vector2.right * (_slideRemaining > 0f ? _slideDistance : 0f);
+        Render(next);
+    }
+
+    private void Render(Objective objective)
+    {
+        int detail = objective switch
         {
-            _root.SetActive(true);
-            int mult = Mathf.RoundToInt(_exitPressure.CurrentSpawnMultiplier);
-            _statusText.text = (_pressureText ?? string.Empty).Replace("{multiplier}", mult.ToString());
-            _statusText.color = _pressureColor;
+            Objective.BatteryFound or Objective.NeedsPower => _exitObjective.KeysCollected,
+            Objective.Charging or Objective.EndlessCharging => Mathf.RoundToInt(_exitDoor.ChargeNormalized * 100f),
+            Objective.Ready => _exitPressure != null && _exitPressure.DoorEndgame is { IsOpen: true } endgame
+                ? endgame.IncinerationSecondsLeft : -1,
+            _ => 0
+        };
+        if (Application.isPlaying && detail == _shownDetail)
             return;
-        }
+        _shownDetail = detail;
 
-        if (!_exitObjective.AllKeysCollected)
+        string Count(string template) => template.Replace("{collected}", detail.ToString())
+            .Replace("{required}", _exitObjective.KeysRequired.ToString());
+        string opening = objective is Objective.Charging or Objective.EndlessCharging
+            ? _openingProgressText.Replace("{progress}", detail.ToString()) : string.Empty;
+        _statusText.text = objective switch
         {
-            _root.SetActive(true);
-            _statusText.text = _exitObjective.KeysCollected == 0
-                ? _discoveryText
-                : (_batteryProgressText ?? string.Empty)
-                    .Replace("{collected}", _exitObjective.KeysCollected.ToString())
-                    .Replace("{required}", _exitObjective.KeysRequired.ToString());
-            _statusText.color = _objectiveColor;
-            return;
-        }
-
-        _root.SetActive(false);
+            Objective.Discover => _discoveryText,
+            Objective.BatteryFound => _batteryFoundText + "\n" + Count(_batteryCountText),
+            Objective.NeedsPower => _needsPowerText + "\n" + Count(_batteryProgressText),
+            Objective.FindExit => _bothBatteriesText,
+            Objective.Activate => _activationText,
+            Objective.Charging => _chargingText + "\n" + opening,
+            Objective.EndlessCharging => _endlessChargingText + "\n" + opening,
+            Objective.Ready when detail > 0 => _readyText + "\n" +
+                _incinerationTimeText.Replace("{time}", $"{detail / 60:00}:{detail % 60:00}"),
+            Objective.Ready when detail == 0 => _readyText + "\n" + _incinerationActiveText,
+            Objective.Ready => _readyText,
+            Objective.EndlessReady => _endlessReadyText + "\n" + _endlessStatusText,
+            _ => string.Empty
+        };
+        _statusText.color = objective switch
+        {
+            Objective.Activate or Objective.EndlessReady => _unlockedColor,
+            Objective.EndlessCharging => _chargingColor,
+            Objective.Charging or Objective.Ready => _pressureColor,
+            _ => _objectiveColor
+        };
     }
 }
