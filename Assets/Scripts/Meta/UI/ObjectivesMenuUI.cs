@@ -283,6 +283,23 @@ public class ObjectivesMenuUI : MonoBehaviour
         SetActiveTab(ObjectivesMenuTab.Objectives, true);
     }
 
+    public void ShowAchievement(string achievementId)
+    {
+        if (string.IsNullOrEmpty(achievementId))
+            return;
+
+        SetActiveTab(ObjectivesMenuTab.Objectives, false);
+        ObjectiveRowView row = FindObjectiveRow(achievementId);
+        if (row == null)
+        {
+            RefreshObjectiveRows(SaveManager.Instance, achievementId);
+            row = FindObjectiveRow(achievementId);
+        }
+        if (row != null)
+            SelectObjective(row);
+        FocusActiveTab();
+    }
+
     public void ShowWeaponsTab()
     {
         SetActiveTab(ObjectivesMenuTab.Weapons, true);
@@ -656,7 +673,7 @@ public class ObjectivesMenuUI : MonoBehaviour
         ApplyTabVisibility();
     }
 
-    private void RefreshObjectiveRows(SaveManager saveManager)
+    private void RefreshObjectiveRows(SaveManager saveManager, string revealAchievementId = null)
     {
         string selectionToRestore = _selectedAchievementId;
         bool restoreAdvancement = _advancementSelected;
@@ -690,7 +707,7 @@ public class ObjectivesMenuUI : MonoBehaviour
                 continue;
 
             bool completed = saveManager.IsAchievementUnlocked(achievement);
-            if (_hideObtainedObjectives && completed)
+            if (_hideObtainedObjectives && completed && achievement.AchievementId != revealAchievementId)
                 continue;
 
             float current = Mathf.Min(saveManager.GetProgress(achievement), achievement.TargetValue);
@@ -1222,6 +1239,7 @@ public class ObjectivesMenuUI : MonoBehaviour
 
         SetActive(_objectivesTabRoot, objectivesActive);
         SetActive(_unlocksTabRoot, unlocksActive);
+        _metaUpgradeShop?.SetAchievementNavigation(ShowAchievement);
         _metaUpgradeShop?.SetItemsMode(sharedItems);
         SetActive(_upgradesTabRoot, upgradesActive || sharedItems);
         SetActive(_objectivesTabSelectedState, objectivesActive);

@@ -103,6 +103,157 @@ public class ObjectivesMenuUIPresenterTests
     }
 
     [Test]
+    public void AuthoredUnlockListsHaveDraggableOverflowScrollbars()
+    {
+        var scene = EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity", OpenSceneMode.Additive);
+        try
+        {
+            var lists = new List<ScrollRect>();
+            foreach (GameObject root in scene.GetRootGameObjects())
+                lists.AddRange(root.GetComponentsInChildren<ScrollRect>(true));
+            Assert.That(lists, Has.Count.EqualTo(3));
+            foreach (ScrollRect list in lists)
+            {
+                Scrollbar bar = list.verticalScrollbar;
+                Assert.That(list.vertical, Is.True);
+                Assert.That(list.horizontal, Is.False);
+                Assert.That(bar, Is.Not.Null);
+                Assert.That(bar.handleRect, Is.Not.Null);
+                Assert.That(bar.targetGraphic, Is.Not.Null);
+                Assert.That(bar.direction, Is.EqualTo(Scrollbar.Direction.BottomToTop));
+                Assert.That(bar.transform.parent, Is.SameAs(list.transform));
+                Assert.That(list.viewport.parent, Is.SameAs(list.transform));
+                Assert.That(list.verticalScrollbarVisibility, Is.EqualTo(ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport));
+                Assert.That(list.verticalScrollbarSpacing, Is.GreaterThan(0f));
+            }
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); }
+    }
+
+    [Test]
+    public void AuthoredShopPromptsShareTheTitleInsetAndFitInsideTheCard()
+    {
+        var scene = EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity", OpenSceneMode.Additive);
+        try
+        {
+            MetaUpgradeShopUI shop = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                shop = root.GetComponentInChildren<MetaUpgradeShopUI>(true);
+                if (shop != null) break;
+            }
+            Assert.That(shop, Is.Not.Null);
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var rows = (UnlockCardView[])typeof(MetaUpgradeShopUI).GetField("_authoredCards", flags).GetValue(shop);
+            Assert.That(rows, Is.Not.Empty);
+            var nameField = typeof(UnlockCardView).GetField("_nameText", flags);
+            var promptField = typeof(UnlockCardView).GetField("_requirementText", flags);
+            foreach (UnlockCardView row in rows)
+            {
+                var title = (TMP_Text)nameField.GetValue(row);
+                var prompt = (TMP_Text)promptField.GetValue(row);
+                Assert.That(prompt.fontSize, Is.EqualTo(21f));
+                Assert.That(prompt.rectTransform.anchorMin.x, Is.EqualTo(title.rectTransform.anchorMin.x));
+                Assert.That(prompt.rectTransform.anchorMax.x, Is.EqualTo(title.rectTransform.anchorMax.x));
+                Assert.That(prompt.rectTransform.anchorMin.y, Is.GreaterThan(0f));
+                Assert.That(prompt.rectTransform.anchorMax.y, Is.LessThan(title.rectTransform.anchorMin.y));
+                Assert.That(prompt.rectTransform.offsetMin, Is.EqualTo(Vector2.zero));
+                Assert.That(prompt.rectTransform.offsetMax, Is.EqualTo(Vector2.zero));
+            }
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); }
+    }
+
+    [Test]
+    public void ShopItemsKeepCatalogGroupsAndUnlockInPlace()
+    {
+        PassiveItemData rewardA = CreatePassive("shield", "Shield", 0);
+        PassiveItemData starter = CreatePassive("starter", "Starter", 0);
+        PassiveItemData rewardB = CreatePassive("module", "Module", 0);
+        SetPrivate(starter, "_unlockedFromStart", true);
+        AchievementDefinition achievement = Own(AchievementDefinition.CreateRuntime("shield_achievement",
+            "Survival adept", "Survive.", AchievementConditionType.Custom, 1f, true, null, "shield_achievement", "shield", 0));
+        SetPrivate(_saveManager, "_achievementCatalog", new List<AchievementDefinition> { achievement });
+
+        var root = Own(new GameObject("Shop", typeof(RectTransform)));
+        root.SetActive(false);
+        var shop = root.AddComponent<MetaUpgradeShopUI>();
+        var slots = new[] { CreateUnlockTemplate(), CreateUnlockTemplate(), CreateUnlockTemplate() };
+        var purchase = CreateChild("Purchase", root.transform).AddComponent<Button>();
+        SetPrivate(shop, "_authoredCards", slots);
+        SetPrivate(shop, "_costs", Own(ScriptableObject.CreateInstance<MetaStatUpgradeCosts>()));
+        SetPrivate(shop, "_catalog", CreateCatalog(rewardA, starter, rewardB));
+        SetPrivate(shop, "_content", CreateRect("Content", root.transform));
+        SetPrivate(shop, "_cardPrefab", slots[0]);
+        SetPrivate(shop, "_purchaseButton", purchase);
+        SetPrivate(shop, "_layoutBuilt", true);
+        string opened = null;
+        shop.SetAchievementNavigation(id => opened = id);
+        Canvas canvas = Own(new GameObject("TestCanvas", typeof(Canvas))).GetComponent<Canvas>();
+        foreach (UnlockCardView slot in slots)
+            slot.transform.SetParent(canvas.transform, false);
+        shop.SetItemsMode(true);
+        shop.Rebuild();
+
+        Assert.That(slots[0].DisplayName, Is.EqualTo("Starter"));
+        Assert.That(slots[1].DisplayName, Is.EqualTo("Shield"));
+        Assert.That(slots[2].DisplayName, Is.EqualTo("Module"));
+        TMP_Text requirement = slots[1].transform.Find("Requirement").GetComponent<TMP_Text>();
+        Assert.That(requirement.gameObject.activeSelf, Is.True);
+        Assert.That(requirement.text, Does.Contain("<b><u>Survival adept</u></b>"));
+        Assert.That(requirement.raycastTarget, Is.True);
+        Assert.That(slots[1].Button.interactable, Is.False);
+        slots[1].Button.onClick.Invoke();
+        Assert.That(shop.SelectedItemId, Is.EqualTo("starter"));
+
+        requirement.rectTransform.sizeDelta = new Vector2(700f, 80f);
+        requirement.ForceMeshUpdate();
+        Assert.That(requirement.textInfo.linkCount, Is.EqualTo(1));
+        var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current);
+        Vector2 CharacterPosition(int index)
+        {
+            TMP_CharacterInfo c = requirement.textInfo.characterInfo[index];
+            return RectTransformUtility.WorldToScreenPoint(null,
+                requirement.rectTransform.TransformPoint((c.bottomLeft + c.topRight) * 0.5f));
+        }
+        pointer.position = CharacterPosition(0);
+        slots[1].OnPointerClick(pointer);
+        Assert.That(opened, Is.Null);
+        pointer.position = CharacterPosition(requirement.textInfo.linkInfo[0].linkTextfirstCharacterIndex);
+        slots[1].OnPointerClick(pointer);
+        Assert.That(opened, Is.EqualTo("shield_achievement"));
+
+        _saveData.UnlockedIds.Add("shield");
+        shop.Rebuild();
+
+        Assert.That(slots[1].DisplayName, Is.EqualTo("Shield"));
+        Assert.That(slots[1].State, Is.EqualTo(UnlockCardState.InsufficientScrap));
+        Assert.That(slots[1].Button.interactable, Is.True);
+        Assert.That(requirement.gameObject.activeSelf, Is.False);
+        Assert.That(slots[2].Button.interactable, Is.False);
+        slots[1].Button.onClick.Invoke();
+        Assert.That(shop.SelectedItemId, Is.EqualTo("shield"));
+        Assert.That(purchase.interactable, Is.False);
+    }
+
+    [Test]
+    public void ShowAchievementSwitchesToObjectivesAndOpensTheExactDetails()
+    {
+        AchievementDefinition first = CreateAchievement("first", "First", "Earlier objective.", 5f, 0);
+        AchievementDefinition target = CreateAchievement("target", "Target", "Specific unlock instructions.", 12f, 0);
+        SetPrivate(_saveManager, "_achievementCatalog", new List<AchievementDefinition> { first, target });
+        var fixture = CreatePresenter(CreateCatalog());
+        fixture.Presenter.Show();
+        fixture.Presenter.ShowItemsTab();
+
+        fixture.Presenter.ShowAchievement("target");
+
+        Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Objectives));
+        Assert.That(fixture.Presenter.SelectedAchievementId, Is.EqualTo("target"));
+        Assert.That(fixture.ObjectiveDescriptionText.text, Is.EqualTo("Specific unlock instructions."));
+    }
+
+    [Test]
     public void ObjectiveRewardUsesPlayerFacingItemNameAndKeepsScrap()
     {
         AchievementDefinition achievement = Own(AchievementDefinition.CreateRuntime("coil_test", "A test",

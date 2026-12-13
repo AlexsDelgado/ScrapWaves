@@ -15,7 +15,7 @@ public enum UnlockCardState
 
 /// <summary>Presentation and focus behavior for one authored unlock-card prefab.</summary>
 [DisallowMultipleComponent]
-public sealed class UnlockCardView : MonoBehaviour
+public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler
 {
     [SerializeField] private Button _button;
     [SerializeField] private TextMeshProUGUI _nameText;
@@ -28,7 +28,10 @@ public sealed class UnlockCardView : MonoBehaviour
     [SerializeField] private GameObject _purchasableState;
     [SerializeField] private GameObject _selectedState;
 
+    private const string AchievementLink = "achievement";
     private Action<UnlockCardView> _selected;
+    private Action<string> _openAchievement;
+    private string _achievementId;
 
     public IUnlockable Item { get; private set; }
     public object CustomPayload { get; private set; }
@@ -119,11 +122,49 @@ public sealed class UnlockCardView : MonoBehaviour
         SetSelected(false);
     }
 
+    public void SetShopLock(bool locked, AchievementDefinition achievement, Action<string> openAchievement)
+    {
+        _achievementId = locked ? achievement?.AchievementId : null;
+        _openAchievement = string.IsNullOrEmpty(_achievementId) ? null : openAchievement;
+        if (_requirementText != null)
+        {
+            string prompt = string.Empty;
+            if (locked)
+            {
+                prompt = achievement == null
+                    ? "Unlock requirement unavailable."
+                    : $"Complete \"<link={AchievementLink}><b><u>{achievement.DisplayName}</u></b></link>\" to unlock.";
+            }
+            _requirementText.text = prompt;
+            _requirementText.raycastTarget = _openAchievement != null;
+            _requirementText.gameObject.SetActive(locked);
+        }
+
+        if (locked && _button != null)
+            _button.interactable = false;
+    }
+
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        if (_openAchievement == null || _requirementText == null ||
+            !_requirementText.isActiveAndEnabled || eventData.button != PointerEventData.InputButton.Left)
+            return;
+
+        int index = TMP_TextUtilities.FindIntersectingLink(
+            _requirementText, eventData.position, eventData.pressEventCamera);
+        if (index >= 0 && _requirementText.textInfo.linkInfo[index].GetLinkID() == AchievementLink)
+            _openAchievement.Invoke(_achievementId);
+    }
+
     public void Unbind()
     {
         if (_button != null)
             _button.onClick.RemoveListener(HandleActivated);
         _selected = null;
+        if (_openAchievement != null && _requirementText != null)
+            _requirementText.raycastTarget = false;
+        _openAchievement = null;
+        _achievementId = null;
         CustomPayload = null;
     }
 
@@ -134,13 +175,13 @@ public sealed class UnlockCardView : MonoBehaviour
 
     public void Focus()
     {
-        if (_button != null && EventSystem.current != null)
+        if (_button != null && _button.IsInteractable() && EventSystem.current != null)
             EventSystem.current.SetSelectedGameObject(_button.gameObject);
     }
 
     private void HandleActivated()
     {
-        if (Item != null || CustomPayload != null)
+        if ((_button == null || _button.IsInteractable()) && (Item != null || CustomPayload != null))
             _selected?.Invoke(this);
     }
 

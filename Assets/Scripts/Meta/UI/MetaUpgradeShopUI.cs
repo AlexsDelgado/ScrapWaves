@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
@@ -22,7 +24,8 @@ public class MetaUpgradeShopUI : MonoBehaviour
         public OfferKind Kind;
         public StatType StatType;
         public string PassiveUnlockId;
-        public string UnlockProgress;
+        public bool IsAchievementLocked => State == UnlockCardState.AchievementLocked;
+        public AchievementDefinition UnlockAchievement;
         public string DisplayName;
         public string Category;
         public string Description;
@@ -79,6 +82,9 @@ public class MetaUpgradeShopUI : MonoBehaviour
     private bool _hideInsufficientScrap;
     private bool _itemsMode;
     private string _otherSelection;
+    private Action<string> _openAchievement;
+
+    public void SetAchievementNavigation(Action<string> openAchievement) => _openAchievement = openAchievement;
 
     public string SelectedItemId => _itemsMode && _selectedCard != null &&
         _selectedCard.CustomPayload is UpgradeOffer offer ? offer.PassiveUnlockId : null;
@@ -105,13 +111,30 @@ public class MetaUpgradeShopUI : MonoBehaviour
             return;
         }
 
-        if (_cards.Count > 0)
-        {
-            SelectCard(_cards[0]);
-            _cards[0].Focus();
-        }
-        else if (_purchaseButton != null)
-            Focus(_purchaseButton.gameObject);
+        UnlockCardView first = FirstSelectableCard();
+        if (first == null)
+            return;
+        SelectCard(first);
+        first.Focus();
+    }
+
+    private void Update()
+    {
+        if (!_itemsMode || _scrollRect == null || _content == null || _scrollRect.viewport == null)
+            return;
+
+        Gamepad gamepad = Gamepad.current;
+        if (gamepad == null)
+            return;
+
+        float vertical = gamepad.rightStick.ReadValue().y;
+        float overflow = _content.rect.height - _scrollRect.viewport.rect.height;
+        if (overflow <= 0f || Mathf.Abs(vertical) < 0.1f)
+            return;
+
+        _scrollRect.StopMovement();
+        _scrollRect.verticalNormalizedPosition = Mathf.Clamp01(
+            _scrollRect.verticalNormalizedPosition + vertical * 650f * Time.unscaledDeltaTime / overflow);
     }
 
     private void OnEnable()
@@ -419,7 +442,8 @@ public class MetaUpgradeShopUI : MonoBehaviour
             card.gameObject.SetActive(true);
             string price = offer.State == UnlockCardState.Purchasable || offer.State == UnlockCardState.InsufficientScrap
                 ? $"{offer.NextCost} SCRAP" : string.Empty;
-            string status = offer.State == UnlockCardState.AchievementLocked ? "LOCKED" :
+            bool locked = offer.IsAchievementLocked;
+            string status = locked ? "LOCKED" :
                 offer.MaxLevel == 0 ? "OWNED" : $"LEVEL {offer.Level}/{offer.MaxLevel}";
             card.BindCustom(
                 offer,
@@ -430,19 +454,17 @@ public class MetaUpgradeShopUI : MonoBehaviour
                 status,
                 offer.State,
                 HandleCardFocused);
+            card.SetShopLock(locked, offer.UnlockAchievement, _openAchievement);
             var track = card.GetComponentInChildren<UpgradeTrackView>(true);
             if (track != null)
-                track.Bind(offer.Level, offer.MaxLevel, offer.State == UnlockCardState.AchievementLocked);
+                track.Bind(offer.Level, locked ? 0 : offer.MaxLevel);
             _cards.Add(card);
         }
 
         UnlockCardView restore = FindCard(restoreId);
-        if (_cards.Count > 0)
-        {
-            SelectCard(restore != null ? restore : _cards[0]);
-            if (restore != null) ObjectivesMenuUI.ScrollIntoView(_scrollRect, restore.transform as RectTransform);
-        }
-        else ClearDetails();
+        SelectCard(restore != null ? restore : FirstSelectableCard());
+        if (restore != null)
+            ObjectivesMenuUI.ScrollIntoView(_scrollRect, restore.transform as RectTransform);
     }
 
     private void BuildOffers()
@@ -483,8 +505,8 @@ public class MetaUpgradeShopUI : MonoBehaviour
         foreach (PassiveItemData item in _catalog.PassiveItems)
         {
             if (item == null) continue;
+            if (item.UnlockedFromStart != (group == 0)) continue;
             bool owned = save.IsUnlocked(item);
-            if (owned != (group == 0)) continue;
 
             int max = item.CanMetaUpgrade ? 3 : 0;
             int level = owned && max > 0 ? save.GetMetaItemUpgradeLevel(item.UnlockId) : 0;
@@ -494,10 +516,6 @@ public class MetaUpgradeShopUI : MonoBehaviour
                 continue;
 
             AchievementDefinition achievement = owned ? null : save.GetItemUnlockAchievement(item.UnlockId);
-            string unlockProgress = achievement == null ? "Unlock requirement unavailable." :
-                $"{achievement.DisplayName}\n{achievement.Description}\n" +
-                $"{ObjectiveRowView.FormatValue(Mathf.Min(achievement.TargetValue, save.GetProgress(achievement)))} / " +
-                ObjectiveRowView.FormatValue(achievement.TargetValue);
             _offers.Add(new UpgradeOffer
             {
                 Id = $"item:{item.UnlockId}",
@@ -506,7 +524,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
                 DisplayName = item.DisplayName,
                 Category = "ITEM",
                 Description = ObjectivesMenuUI.DescribePassive(item),
-                UnlockProgress = unlockProgress,
+                UnlockAchievement = achievement,
                 Level = level,
                 MaxLevel = max,
                 NextCost = nextCost,
@@ -526,8 +544,10 @@ public class MetaUpgradeShopUI : MonoBehaviour
 
     private void HandleCardFocused(UnlockCardView card)
     {
+        if (!CanSelect(card))
+            return;
         SelectCard(card);
-        if (card != null) ObjectivesMenuUI.ScrollIntoView(_scrollRect, card.transform as RectTransform);
+        ObjectivesMenuUI.ScrollIntoView(_scrollRect, card.transform as RectTransform);
     }
 
     private void SelectCard(UnlockCardView card)
@@ -561,17 +581,15 @@ public class MetaUpgradeShopUI : MonoBehaviour
         SetActive(_detailEmptyState, false);
         SetText(_nameText, offer.DisplayName);
         SetText(_typeText, offer.Category);
-        bool locked = offer.State == UnlockCardState.AchievementLocked;
-        SetText(_statusText, locked ? "LOCKED" : offer.MaxLevel == 0 ? "OWNED" : $"LEVEL {offer.Level}/{offer.MaxLevel}");
-        SetText(_requirementText, locked ? offer.Description + "\n\n" + offer.UnlockProgress :
-            offer.MaxLevel == 0 ? offer.Description : DescribeCurrentAndNext(offer));
+        SetText(_statusText, offer.MaxLevel == 0 ? "OWNED" : $"LEVEL {offer.Level}/{offer.MaxLevel}");
+        SetText(_requirementText, offer.MaxLevel == 0 ? offer.Description : DescribeCurrentAndNext(offer));
         SetFeedback(string.Empty);
 
         if (_purchaseButton == null)
             return;
 
-        _purchaseButton.gameObject.SetActive(!locked && offer.MaxLevel > 0);
-        if (locked || offer.MaxLevel == 0)
+        _purchaseButton.gameObject.SetActive(offer.MaxLevel > 0);
+        if (offer.MaxLevel == 0)
         {
             _purchaseButton.interactable = false;
             return;
@@ -604,7 +622,10 @@ public class MetaUpgradeShopUI : MonoBehaviour
         SetText(_purchaseButtonLabel, "UNAVAILABLE");
         SetFeedback(string.Empty);
         if (_purchaseButton != null)
+        {
             _purchaseButton.interactable = false;
+            _purchaseButton.gameObject.SetActive(false);
+        }
     }
 
     private static string DescribeCurrentAndNext(UpgradeOffer offer)
@@ -649,12 +670,22 @@ public class MetaUpgradeShopUI : MonoBehaviour
             return null;
         for (int i = 0; i < _cards.Count; i++)
         {
-            if (_cards[i].CustomPayload is UpgradeOffer offer && offer.Id == offerId)
+            if (CanSelect(_cards[i]) && _cards[i].CustomPayload is UpgradeOffer offer && offer.Id == offerId)
                 return _cards[i];
         }
 
         return null;
     }
+
+    private UnlockCardView FirstSelectableCard()
+    {
+        foreach (UnlockCardView card in _cards)
+            if (CanSelect(card)) return card;
+        return null;
+    }
+
+    private static bool CanSelect(UnlockCardView card) =>
+        card != null && card.State != UnlockCardState.AchievementLocked;
 
     private void ClearCards()
     {
