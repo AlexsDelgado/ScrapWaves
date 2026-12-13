@@ -231,12 +231,15 @@ Shader "ScrapWaves/Level/Below Level Fog"
                 if (span <= 0.0) return 0;
 
                 #if defined(SHADER_API_MOBILE)
-                    const int maxSteps = 8;
+                    const int nearSteps = 8;
                 #else
-                    const int maxSteps = 16;
+                    const int nearSteps = 16;
                 #endif
-                // All rays use the same foreground cells. Only the far cells expand for long sightlines.
-                // This keeps distant lighting independent of whether the ray grazes a player's wake.
+                // Measure the drop to the visible surface, not the centre of the bank.
+                // Horizontal rays and cameras inside the fog retain full resolution.
+                float drop = -(faceDepth * eyeToRay + entry) * rayDir.y;
+                float overhead = smoothstep(4.0, 9.0, drop);
+                int maxSteps = (int)round(lerp((float)nearSteps, 8.0, overhead));
                 float cellSize = min(span * 0.25, 16.0 / maxSteps);
                 int steps = (int)clamp(ceil(span / cellSize), 4.0, (float)maxSteps);
                 float extraDistance = max(0.0, span - maxSteps * cellSize);
@@ -246,6 +249,11 @@ Shader "ScrapWaves/Level/Below Level Fog"
                 float3 ambient = 0.16 + 0.45 * SampleSH(float3(0, 1, 0));
                 float3 radiance = 0;
                 float transmission = 1.0;
+                // Share shadowed lighting across adjacent cells at altitude. Keep
+                // density and wake integration independent of the lighting interval.
+                int lightStride = 1 + (int)round(overhead);
+                int nextLight = 0;
+                float3 lighting = 0;
 
                 [loop] for (int i = 0; i < steps; ++i)
                 {
@@ -261,7 +269,12 @@ Shader "ScrapWaves/Level/Below Level Fog"
                     if (density < 0.0001) continue;
 
                     float opacity = 1.0 - exp(-density * opacityScale * stepSize);
-                    radiance += transmission * opacity * (1.0 + 0.75 * crest) * (ambient + SampleLighting(positionWS, rayDir, screenUV));
+                    UNITY_BRANCH if (i >= nextLight)
+                    {
+                        nextLight = i + (i < 2 ? 1 : lightStride);
+                        lighting = ambient + SampleLighting(positionWS, rayDir, screenUV);
+                    }
+                    radiance += transmission * opacity * (1.0 + 0.75 * crest) * lighting;
                     transmission *= 1.0 - opacity;
                     if (transmission < 0.02) break;
                 }
