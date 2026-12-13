@@ -10,6 +10,8 @@ public class KeyPickup : MonoBehaviour, IPickable
     [SerializeField, Min(1f)] private float _beaconHeight = 24f;
     [SerializeField, Min(.05f)] private float _beaconRadius = .6f;
     [SerializeField, ColorUsage(false, true)] private Color _beaconColor = new(1.2f, .78f, .18f);
+    [SerializeField, Min(0f)] private float _beaconFullDistance = GuideObjectiveBeacon.DefaultFullDistance;
+    [SerializeField, Min(0f)] private float _beaconHiddenDistance = GuideObjectiveBeacon.DefaultHiddenDistance;
     private GuideObjectiveBeacon _beacon;
     private bool _collected;
 
@@ -24,7 +26,7 @@ public class KeyPickup : MonoBehaviour, IPickable
         }
 
         _beacon ??= new GuideObjectiveBeacon(gameObject.scene, _beaconShader, _beaconHeight, _beaconRadius, _beaconColor);
-        _beacon.ShowAt(transform.position);
+        _beacon.ShowAt(transform.position, PlayerMovement.PlayerTransform, _beaconFullDistance, _beaconHiddenDistance);
     }
 
     private void OnDisable() => _beacon?.Hide();

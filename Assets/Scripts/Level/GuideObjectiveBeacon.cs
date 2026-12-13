@@ -6,9 +6,14 @@ using UnityEngine.SceneManagement;
 /// <summary>One depth-tested, world-space guide landmark per arrow. No lights or colliders.</summary>
 internal sealed class GuideObjectiveBeacon
 {
+    public const float DefaultFullDistance = 12f;
+    public const float DefaultHiddenDistance = 3f;
+    private static readonly int OpacityId = Shader.PropertyToID("_Opacity");
+
     private readonly GameObject _root;
     private readonly Mesh _mesh;
     private readonly Material _material;
+    private float _opacity = 1f;
 
     public GuideObjectiveBeacon(Scene scene, Shader shader, float height, float radius, Color color)
     {
@@ -31,11 +36,32 @@ internal sealed class GuideObjectiveBeacon
         renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
     }
 
-    public void ShowAt(Vector3 position)
+    public void ShowAt(Vector3 position, Transform viewer, float fullDistance, float hiddenDistance)
     {
         if (_root == null) return;
+        float opacity = viewer != null
+            ? EvaluateOpacity(Vector3.Distance(viewer.position, position), fullDistance, hiddenDistance)
+            : 1f;
+        if (opacity != _opacity)
+        {
+            _opacity = opacity;
+            _material.SetFloat(OpacityId, opacity);
+        }
+
+        if (opacity <= 0f)
+        {
+            Hide();
+            return;
+        }
         _root.transform.position = position + Vector3.up * .13f;
         if (!_root.activeSelf) _root.SetActive(true);
+    }
+
+    public static float EvaluateOpacity(float distance, float fullDistance, float hiddenDistance)
+    {
+        hiddenDistance = Mathf.Max(0f, hiddenDistance);
+        fullDistance = Mathf.Max(hiddenDistance + .01f, fullDistance);
+        return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(hiddenDistance, fullDistance, distance));
     }
 
     public void Hide()
