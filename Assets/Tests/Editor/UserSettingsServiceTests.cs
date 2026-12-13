@@ -7,9 +7,14 @@ using UnityEngine;
 
 public sealed class UserSettingsServiceTests
 {
+    private string _originalSettings;
+
     [SetUp]
     public void SetUp()
     {
+        _originalSettings = PlayerPrefs.HasKey(UserSettingsService.PlayerPrefsKey)
+            ? PlayerPrefs.GetString(UserSettingsService.PlayerPrefsKey)
+            : null;
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         PlayerPrefs.DeleteKey(UserSettingsService.PlayerPrefsKey);
         EnemyReactionRuntime.ApplyUserPreferences(false, true);
@@ -25,6 +30,8 @@ public sealed class UserSettingsServiceTests
             InvokePrivate(appliers[i], "OnDisable");
 
         PlayerPrefs.DeleteKey(UserSettingsService.PlayerPrefsKey);
+        if (_originalSettings != null)
+            PlayerPrefs.SetString(UserSettingsService.PlayerPrefsKey, _originalSettings);
         PlayerPrefs.Save();
         EnemyReactionRuntime.ApplyUserPreferences(false, true);
     }
@@ -204,6 +211,67 @@ public sealed class UserSettingsServiceTests
         Assert.That(resolved, Is.EqualTo(0.2f).Within(0.0001f));
     }
 
+    [TestCase(30)]
+    [TestCase(60)]
+    [TestCase(120)]
+    public void GameplayFrameLimitPersistsAndTitleRemainsAtSixty(int choice)
+    {
+        UserSettingsService service = CreateService();
+        service.GameplayFrameLimit = choice;
+        service.FlushPendingSave();
+        UnityEngine.Object.DestroyImmediate(service.gameObject);
+        UserSettingsService reloaded = CreateService();
+
+        Assert.That(reloaded.GameplayFrameLimit, Is.EqualTo(choice));
+        Assert.That(UserSettingsApplier.GetSceneFrameLimit("TitleScreen", choice), Is.EqualTo(60));
+        Assert.That(UserSettingsApplier.GetSceneFrameLimit("GameplayScene", choice), Is.EqualTo(choice));
+        Assert.That(UserSettingsApplier.GetSceneFrameLimit("test_balance", choice), Is.Null);
+    }
+
+    [TestCase("{\"InvertY\":true}")]
+    [TestCase("{\"GameplayFrameLimit\":75,\"InvertY\":true}")]
+    public void MissingOrInvalidFrameLimitDefaultsWithoutResettingOtherSettings(string json)
+    {
+        PlayerPrefs.SetString(UserSettingsService.PlayerPrefsKey, json);
+        UserSettingsService service = CreateService();
+        Assert.That(service.GameplayFrameLimit, Is.EqualTo(60));
+        Assert.That(service.InvertY, Is.True);
+
+        service.GameplayFrameLimit = 120;
+        service.ResetCategory(UserSettingsCategory.Audio);
+        Assert.That(service.GameplayFrameLimit, Is.EqualTo(120));
+        service.ResetCategory(UserSettingsCategory.Graphics);
+        Assert.That(service.GameplayFrameLimit, Is.EqualTo(60));
+        Assert.That(service.InvertY, Is.True);
+
+        service.GameplayFrameLimit = 30;
+        service.ResetAll();
+        Assert.That(service.GameplayFrameLimit, Is.EqualTo(60));
+    }
+
+    [Test]
+    public void AuthoredGraphicsSliderAcceptsOnlySupportedFrameLimits()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity");
+        SettingsScreenUI screen = UnityEngine.Object.FindFirstObjectByType<SettingsScreenUI>(FindObjectsInactive.Include);
+        Assert.That(screen, Is.Not.Null);
+        Assert.That(screen.HasRequiredReferences, Is.True);
+        Assert.That(TitleScreenAuthoringValidator.ValidateScene(screen.gameObject.scene).Errors, Is.Empty);
+
+        UserSettingsService service = UnityEngine.Object.FindFirstObjectByType<UserSettingsService>();
+        InvokePrivate(service, "Awake");
+        InvokePrivate(screen, "Awake");
+        screen.Show();
+        screen.SetCategory(UserSettingsCategory.Graphics);
+        var slider = (UnityEngine.UI.Slider)typeof(SettingsScreenUI).GetField(
+            "_gameplayFrameLimitSlider", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(screen);
+        Assert.That(slider.gameObject.activeSelf, Is.True);
+        Assert.That(slider.wholeNumbers, Is.True);
+        slider.value = 0;
+        Assert.That(service.GameplayFrameLimit, Is.EqualTo(30));
+        slider.value = 2;
+        Assert.That(service.GameplayFrameLimit, Is.EqualTo(120));
+    }
     private static UserSettingsService CreateService()
     {
         UserSettingsService service = new GameObject("User Settings Service").AddComponent<UserSettingsService>();

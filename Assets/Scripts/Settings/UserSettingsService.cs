@@ -77,6 +77,12 @@ public sealed class UserSettingsService : MonoBehaviour
         set => SetScreenFlash(value);
     }
 
+    public int GameplayFrameLimit
+    {
+        get { EnsureInitialized(); return _data.GameplayFrameLimit; }
+        set => SetGameplayFrameLimit(value);
+    }
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -207,6 +213,16 @@ public sealed class UserSettingsService : MonoBehaviour
         Commit(UserSettingsChange.ScreenFlash);
     }
 
+    public void SetGameplayFrameLimit(int value)
+    {
+        EnsureInitialized();
+        value = UserSettingsData.SanitizeFrameLimit(value);
+        if (_data.GameplayFrameLimit == value)
+            return;
+        _data.GameplayFrameLimit = value;
+        Commit(UserSettingsChange.GameplayFrameLimit);
+    }
+
     public void ResetCategory(UserSettingsCategory category)
     {
         EnsureInitialized();
@@ -216,6 +232,7 @@ public sealed class UserSettingsService : MonoBehaviour
             UserSettingsCategory.Controls => UserSettingsChange.Controls,
             UserSettingsCategory.Audio => UserSettingsChange.Audio,
             UserSettingsCategory.Feedback => UserSettingsChange.Feedback,
+            UserSettingsCategory.Graphics => UserSettingsChange.Graphics,
             _ => UserSettingsChange.None
         };
         Apply(defaults, requested);
@@ -323,6 +340,8 @@ public sealed class UserSettingsService : MonoBehaviour
             _data.ScreenShake = source.ScreenShake;
         if ((requested & UserSettingsChange.ScreenFlash) != 0)
             _data.ScreenFlash = source.ScreenFlash;
+        if ((requested & UserSettingsChange.GameplayFrameLimit) != 0)
+            _data.GameplayFrameLimit = source.GameplayFrameLimit;
 
         _data.Sanitize();
         UserSettingsChange changed = DetermineChanges(previous, _data, requested);
@@ -391,6 +410,8 @@ public sealed class UserSettingsService : MonoBehaviour
             changed |= UserSettingsChange.ScreenShake;
         if ((requested & UserSettingsChange.ScreenFlash) != 0 && before.ScreenFlash != after.ScreenFlash)
             changed |= UserSettingsChange.ScreenFlash;
+        if ((requested & UserSettingsChange.GameplayFrameLimit) != 0 && before.GameplayFrameLimit != after.GameplayFrameLimit)
+            changed |= UserSettingsChange.GameplayFrameLimit;
         return changed;
     }
 }
