@@ -1,0 +1,12 @@
+0.000	2.000	05_dron_carga_v2
+2.000	2.375	06_dron_disparo_v2
+3.005	3.151	10_canon_impacto_v2
+3.781	4.341	11_canon_habilidad_v2
+4.971	5.911	16_mortero_impacto_v2
+6.541	7.019	17_mortero_marca_v2
+7.649	8.004	19_cuchilla_impacto_v2
+8.634	9.484	24_lanzallamas_habilidad_v2
+10.114	10.282	25_municion_baja_v2
+10.912	11.146	26_pickup_v2
+11.776	12.832	27_level_up_v2
+13.462	14.842	30_salida_lista_v2

@@ -35,6 +35,7 @@ public class MaterialPickupReceiver : MonoBehaviour
             return;
 
         _inventory?.AddPickup(type, amount);
+        AudioManager.Instance?.PlayItemPickup();
 
         int xp = _xpPerDropOverride > 0
             ? _xpPerDropOverride

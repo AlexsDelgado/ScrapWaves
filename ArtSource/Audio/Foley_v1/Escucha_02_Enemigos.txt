@@ -1,0 +1,4 @@
+0.000	2.000	05_dron_carga
+2.000	2.310	06_dron_disparo
+2.810	3.610	07_stalker_emergencia
+4.110	5.230	08_destroyer_succion

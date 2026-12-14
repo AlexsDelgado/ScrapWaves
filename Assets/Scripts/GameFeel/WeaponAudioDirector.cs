@@ -32,6 +32,17 @@ public sealed class WeaponAudioDirector
         if (_options == null || !_options.ProductionPresentationEnabled || !_options.AudioEnabled)
             return false;
 
+        if (cueData.UsesBasicAudio(in context))
+        {
+            // A burst also emits a shot per projectile. Only the latter owns the sound.
+            bool started = _voices.TryPlayOneShotClip(
+                cueData, cueData.BasicAttackClip,
+                context.ImpactPosition != default ? context.ImpactPosition : context.Origin,
+                globalVolume * Mathf.Clamp01(context.EventIntensity), 1f, now, out handle);
+            ApplyHeatPitch(handle, context.NormalizedHeat);
+            return started;
+        }
+
         if (cueData.LayerAudioClips && cueData.AudioClips != null && cueData.AudioClips.Count > 1)
         {
             bool playedAny = false;
@@ -83,12 +94,23 @@ public sealed class WeaponAudioDirector
         if (_options == null || !_options.ProductionPresentationEnabled || !_options.AudioEnabled)
             return false;
 
+        bool useBasic = cueData.UsesBasicAudio(in context);
+        if (useBasic && cueData.BasicAttackClip == null)
+            return false;
+
         bool played = _voices.TryBeginLoop(
             cueData,
             context.Origin,
             globalVolume * Mathf.Clamp01(context.EventIntensity) *
             ResolveMechanicalHeatScale(cueData, context.NormalizedHeat),
-            out handle);
+            out handle,
+            useBasic ? cueData.BasicAttackClip : null);
+        if (played && useBasic && cueData.LoopStartClip != null &&
+            _voices.TryGetSource(handle, out AudioSource source))
+        {
+            // The same source follows the emitter and pauses/stops with the sustained sound.
+            source.PlayOneShot(cueData.LoopStartClip);
+        }
         ApplyHeatPitch(handle, context.NormalizedHeat);
         return played;
     }

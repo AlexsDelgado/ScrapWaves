@@ -395,7 +395,7 @@ public static class MortarAssetBuilder
         };
         SetPrivate(profile, "_weaponType", WeaponType.Mortar);
         SetPrivate(profile, "_defaultQuality", GameFeelQualityLevel.High);
-        SetPrivate(profile, "_cues", cues);
+        profile.SetGeneratedCues(cues);
         SetPrivate(profile, "_feedbackBindings", bindings);
         SetPrivate(profile, "_projectileArchetypes", new List<ProjectileArchetypePresentation>());
         SetPrivate(profile, "_mortar", settings);

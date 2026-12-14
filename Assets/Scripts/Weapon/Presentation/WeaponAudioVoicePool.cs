@@ -74,6 +74,9 @@ public sealed class WeaponAudioVoicePool
         if (cueData == null)
             return 0f;
 
+        if (cueData.OverrideBasicAudio && cueData.BasicAttackClip != null)
+            return cueData.Volume * SynthSfxLibrary.WeaponRoleGain(cueData.Cue);
+
         SynthSfxLibrary synth = SynthSfxLibrary.Active;
         string key = synth != null ? SynthSfxLibrary.WeaponKey(cueData.Cue) : null;
         bool hasSynth = key != null && synth.Has(key);
@@ -131,10 +134,11 @@ public sealed class WeaponAudioVoicePool
         WeaponPresentationCueData cueData,
         Vector3 position,
         float globalVolume,
-        out WeaponAudioVoiceHandle handle)
+        out WeaponAudioVoiceHandle handle,
+        AudioClip clip = null)
     {
         handle = default;
-        if (!TrySelectClip(cueData, out AudioClip clip) || !TryAcquire(out int voiceIndex))
+        if (cueData == null || (clip == null && !TrySelectClip(cueData, out clip)) || !TryAcquire(out int voiceIndex))
             return false;
 
         VoiceSlot voice = _voices[voiceIndex];

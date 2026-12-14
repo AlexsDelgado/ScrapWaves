@@ -1,0 +1,6 @@
+0.000	0.320	25_municion_baja
+0.820	1.036	26_pickup
+1.536	2.396	27_level_up
+2.896	3.666	28_mejora_crafting
+4.166	4.726	29_bateria_insertada
+5.226	6.266	30_salida_lista

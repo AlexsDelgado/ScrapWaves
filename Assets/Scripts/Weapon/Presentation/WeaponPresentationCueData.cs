@@ -11,7 +11,12 @@ public sealed class WeaponPresentationCueData
     public GameObject VfxPrefab;
 
     [Header("Audio")]
+    [Tooltip("Replace the legacy banks for basic attacks only. Leave the clip empty for a silent cue.")]
+    public bool OverrideBasicAudio;
+    public AudioClip BasicAttackClip;
+    public AudioClip LoopStartClip;
     public List<AudioClip> AudioClips = new();
+
     [Tooltip("Play every authored clip as a simultaneous layer instead of selecting one as a random variant.")]
     public bool LayerAudioClips;
     [Range(0f, 1f), Tooltip("Volume applied to the final clip when it is authored as the mechanical layer.")]
@@ -56,6 +61,9 @@ public sealed class WeaponPresentationCueData
     [Header("Heat response")]
     [Tooltip("Per-cue multiplier applied after the shared weapon heat curves.")]
     public AnimationCurve HeatMultiplier = AnimationCurve.Linear(0f, 1f, 1f, 1f);
+
+    public bool UsesBasicAudio(in WeaponFeedbackContext context) =>
+        OverrideBasicAudio && context.Mode != WeaponFeedbackMode.Active && !context.IsAbilityDamage;
 
     public void Sanitize()
     {

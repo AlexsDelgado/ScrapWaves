@@ -221,7 +221,14 @@ public partial class BasicProjectileWeapon : IWeaponBehaviour, IWeaponPresentati
         if (requireFullAmount && Runtime.CurrentAmmo < cost)
             return false;
 
-        Runtime.CurrentAmmo = Mathf.Max(0f, Runtime.CurrentAmmo - cost);
+        float before = Runtime.CurrentAmmo;
+        Runtime.CurrentAmmo = Mathf.Max(0f, before - cost);
+        if (AudioManager.Instance != null)
+        {
+            float threshold = WeaponMath.GetMaxManualAmmo(Runtime, Stats) * 0.1f;
+            if (threshold > 0f && before > threshold && Runtime.CurrentAmmo <= threshold)
+                AudioManager.Instance.PlayLowAmmo();
+        }
         return true;
     }
 

@@ -155,6 +155,7 @@ public class WorldPickup : MonoBehaviour
             _readability?.HideAura();
             _pickedUp = true;
             _pickable.OnPickedUp();
+            AudioManager.Instance?.PlayItemPickup();
             return;
         }
 

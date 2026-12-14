@@ -53,9 +53,20 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip _overheatStartOverride;
     [SerializeField] private AudioClip _overheatEnd;
     [SerializeField] private AudioClip _playerHurt;
+    [SerializeField] private AudioClip _playerHurtOverride;
+    [SerializeField] private AudioClip _shieldBlock;
+    [SerializeField] private AudioClip _shieldBreak;
+    [SerializeField] private AudioClip _burnA;
+    [SerializeField] private AudioClip _burnB;
+    private bool _useBurnB;
     [SerializeField, Min(0f), Tooltip("Mínimo entre hurts. El daño puede llegar más seguido; el SFX no se apila.")]
     private float _playerHurtCooldown = 1f;
     private float _nextPlayerHurtTime;
+
+    [Header("Gameplay Foley")]
+    [SerializeField] private AudioClip _lowAmmo;
+    [SerializeField] private AudioClip _itemPickup;
+    private float _nextItemPickupTime;
 
     [SerializeField, Range(0f, 1f)] private float _sfxVolumeScale = UserSettingsData.DefaultSfxVolume;
 
@@ -417,6 +428,16 @@ public class AudioManager : MonoBehaviour
         PlaySfx(Resolve(Synth("land"), _library != null ? _library.PickLand() : null));
     }
 
+    public void PlayLowAmmo() => PlaySfx(_lowAmmo);
+
+    public void PlayItemPickup()
+    {
+        if (_itemPickup == null || Time.unscaledTime < _nextItemPickupTime)
+            return;
+        _nextItemPickupTime = Time.unscaledTime + 0.09f;
+        PlaySfx(_itemPickup, 0.7f);
+    }
+
     public void PlayXp()
     {
         if (!_playXpSfx || Time.unscaledTime < _nextXpTime)
@@ -440,20 +461,44 @@ public class AudioManager : MonoBehaviour
 
     public void PlayDefeat() => PlaySfx(_library != null ? _library.PickDefeat() : null);
 
+    public void PlayPlayerShieldHit(bool lastCharge, bool burning)
+    {
+        PlaySfx(lastCharge && _shieldBreak != null ? _shieldBreak : _shieldBlock);
+        if (burning)
+            PlayPlayerBurn(shielded: true);
+    }
+
+    public void PlayPlayerBurn(bool shielded = false)
+    {
+        AudioClip clip = _useBurnB ? _burnB : _burnA;
+        if (clip == null)
+            clip = _burnA != null ? _burnA : _burnB;
+        if (clip == null)
+        {
+            if (!shielded) PlayPlayerHurt();
+            return;
+        }
+
+        _useBurnB = !_useBurnB;
+        PlaySfx(clip, shielded ? 0.65f : 1f);
+    }
+
     public void PlayPlayerHurt()
     {
         if (Time.unscaledTime < _nextPlayerHurtTime)
             return;
 
-        // El daño del jugador usa el banco PSX (o el clip original): sonaba mejor que la versión sintética.
-        AudioClip clip = Resolve(_library != null ? _library.PickHurt() : null, _playerHurt);
+        AudioClip clip = _playerHurtOverride;
+        if (clip == null)
+            clip = Resolve(_library != null ? _library.PickHurt() : null, _playerHurt);
         if (clip == null)
             return;
 
         _nextPlayerHurtTime = Time.unscaledTime + _playerHurtCooldown;
         PlaySfx(clip);
-        // Capa de golpe físico sintetizada: suma peso sin reemplazar el sonido de daño.
-        PlaySfx(Synth("hurt_impact"), HurtImpactGain);
+        // The new Foley already includes the impact. Keep the extra layer only for legacy scenes.
+        if (_playerHurtOverride == null)
+            PlaySfx(Synth("hurt_impact"), HurtImpactGain);
     }
 
     private static AudioClip Resolve(AudioClip variation, AudioClip fallback) => variation != null ? variation : fallback;

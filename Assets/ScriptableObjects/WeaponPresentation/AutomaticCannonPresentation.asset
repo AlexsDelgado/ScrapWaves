@@ -191,6 +191,7 @@ MonoBehaviour:
     Cue: 18
   _cues:
   - Cue: 1
+    OverrideBasicAudio: 1
     VfxPrefab: {fileID: 0}
     AudioClips: []
     LayerAudioClips: 0
@@ -242,6 +243,8 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 2
+    OverrideBasicAudio: 1
+    BasicAttackClip: {fileID: 8300000, guid: 4a9fa26229944b13abf30ddd0b49eb03, type: 3}
     VfxPrefab: {fileID: 1979006635075329663, guid: f34f68930893b3448b535ff4a29655ba, type: 3}
     AudioClips:
     - {fileID: 8300000, guid: 0c7fc10ae82ea0f4585733cd24bbfde8, type: 3}
@@ -252,7 +255,7 @@ MonoBehaviour:
     PitchMin: 0.96
     PitchMax: 1.04
     SpatialBlend: 0.75
-    MinimumDistance: 1
+    MinimumDistance: 7
     MaximumDistance: 35
     AudioPriority: 120
     Duration: 0.1
@@ -294,6 +297,7 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 3
+    OverrideBasicAudio: 1
     VfxPrefab: {fileID: 0}
     AudioClips: []
     LayerAudioClips: 0
@@ -345,6 +349,8 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 4
+    OverrideBasicAudio: 1
+    BasicAttackClip: {fileID: 8300000, guid: 4a9fa26229944b13abf30ddd0b49eb03, type: 3}
     VfxPrefab: {fileID: 1969690063993796940, guid: b3a390f39d566944ca76a60f2f741954, type: 3}
     AudioClips:
     - {fileID: 8300000, guid: 0c7fc10ae82ea0f4585733cd24bbfde8, type: 3}
@@ -355,7 +361,7 @@ MonoBehaviour:
     PitchMin: 0.94
     PitchMax: 1.02
     SpatialBlend: 0.75
-    MinimumDistance: 1
+    MinimumDistance: 7
     MaximumDistance: 35
     AudioPriority: 120
     Duration: 0.15
@@ -449,6 +455,8 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 6
+    OverrideBasicAudio: 1
+    BasicAttackClip: {fileID: 8300000, guid: 4a9fa26229944b13abf30ddd0b49eb03, type: 3}
     VfxPrefab: {fileID: 1979006635075329663, guid: f34f68930893b3448b535ff4a29655ba, type: 3}
     AudioClips:
     - {fileID: 8300000, guid: 0c7fc10ae82ea0f4585733cd24bbfde8, type: 3}
@@ -459,7 +467,7 @@ MonoBehaviour:
     PitchMin: 1
     PitchMax: 1.08
     SpatialBlend: 0.75
-    MinimumDistance: 1
+    MinimumDistance: 7
     MaximumDistance: 35
     AudioPriority: 120
     Duration: 0.08
@@ -553,6 +561,8 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 8
+    OverrideBasicAudio: 1
+    BasicAttackClip: {fileID: 8300000, guid: 4a9fa26229944b13abf30ddd0b49eb03, type: 3}
     VfxPrefab: {fileID: 2870120867463318081, guid: 11d9297d8019ff74b8310469a7072afa, type: 3}
     AudioClips:
     - {fileID: 8300000, guid: 0c7fc10ae82ea0f4585733cd24bbfde8, type: 3}
@@ -563,7 +573,7 @@ MonoBehaviour:
     PitchMin: 0.98
     PitchMax: 1.02
     SpatialBlend: 0.75
-    MinimumDistance: 1
+    MinimumDistance: 7
     MaximumDistance: 35
     AudioPriority: 120
     Duration: 0.2
@@ -605,6 +615,8 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 9
+    OverrideBasicAudio: 1
+    BasicAttackClip: {fileID: 8300000, guid: 4a9fa26229944b13abf30ddd0b49eb03, type: 3}
     VfxPrefab: {fileID: 2870120867463318081, guid: 11d9297d8019ff74b8310469a7072afa, type: 3}
     AudioClips:
     - {fileID: 8300000, guid: 0c7fc10ae82ea0f4585733cd24bbfde8, type: 3}
@@ -615,7 +627,7 @@ MonoBehaviour:
     PitchMin: 0.96
     PitchMax: 1
     SpatialBlend: 0.75
-    MinimumDistance: 1
+    MinimumDistance: 7
     MaximumDistance: 35
     AudioPriority: 120
     Duration: 0.24
@@ -760,6 +772,8 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 12
+    OverrideBasicAudio: 1
+    BasicAttackClip: {fileID: 8300000, guid: 6e5f3c30487548808f4846de71d1beca, type: 3}
     VfxPrefab: {fileID: 3692133962450142167, guid: 34f4ba1234a7a7f40a678577630fda9f, type: 3}
     AudioClips: []
     LayerAudioClips: 0
@@ -769,7 +783,7 @@ MonoBehaviour:
     PitchMin: 0.96
     PitchMax: 1.06
     SpatialBlend: 0.75
-    MinimumDistance: 1
+    MinimumDistance: 7
     MaximumDistance: 35
     AudioPriority: 120
     Duration: 0.34
@@ -811,16 +825,18 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 13
+    OverrideBasicAudio: 1
+    BasicAttackClip: {fileID: 8300000, guid: 6e5f3c30487548808f4846de71d1beca, type: 3}
     VfxPrefab: {fileID: 651072511476963014, guid: 2bf411acfd025254f86e989ad898bf88, type: 3}
     AudioClips: []
     LayerAudioClips: 0
     MechanicalLayerVolume: 0.7
     ApplyHeatStrainToMechanicalLayer: 0
-    Volume: 0.75
+    Volume: 0.65
     PitchMin: 1
     PitchMax: 1.08
     SpatialBlend: 0.75
-    MinimumDistance: 1
+    MinimumDistance: 7
     MaximumDistance: 35
     AudioPriority: 120
     Duration: 0.48
@@ -862,16 +878,18 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 14
+    OverrideBasicAudio: 1
+    BasicAttackClip: {fileID: 8300000, guid: 6e5f3c30487548808f4846de71d1beca, type: 3}
     VfxPrefab: {fileID: 2874892845527950556, guid: b18ebc9178196db4fb044b250e423c52, type: 3}
     AudioClips: []
     LayerAudioClips: 0
     MechanicalLayerVolume: 0.7
     ApplyHeatStrainToMechanicalLayer: 0
-    Volume: 1
+    Volume: 0.75
     PitchMin: 1
     PitchMax: 1.04
     SpatialBlend: 0.75
-    MinimumDistance: 1
+    MinimumDistance: 7
     MaximumDistance: 35
     AudioPriority: 70
     Duration: 0.52
@@ -1015,6 +1033,7 @@ MonoBehaviour:
       m_PostInfinity: 2
       m_RotationOrder: 4
   - Cue: 17
+    OverrideBasicAudio: 1
     VfxPrefab: {fileID: 417851320821599406, guid: ddfc6a8b68a0e5e4abed5256a5df2941, type: 3}
     AudioClips: []
     LayerAudioClips: 0

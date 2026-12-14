@@ -106,8 +106,40 @@ public sealed class GameFeelFoundationTests
         Assert.That(round.TrailLifetime, Is.LessThan(tracer.TrailLifetime), "Only the selected tracer should draw a long trail.");
     }
 
+    [TestCase("AutomaticCannon", WeaponPresentationCue.AutomaticCannonManualShot, "09_canon_automatico")]
+    [TestCase("AutomaticCannon", WeaponPresentationCue.AutomaticCannonImpact, "10_canon_impacto_v2")]
+    [TestCase("RocketLauncher", WeaponPresentationCue.RocketManualLaunch, "12_cohete_salida")]
+    [TestCase("RocketLauncher", WeaponPresentationCue.RocketImpact, "13_cohete_impacto")]
+    [TestCase("Mortar", WeaponPresentationCue.MortarManualLaunch, "15_mortero_salida")]
+    [TestCase("Mortar", WeaponPresentationCue.MortarImpact, "16_mortero_impacto_v2")]
+    [TestCase("RotatingBlade", WeaponPresentationCue.RotatingBladeManualSlash, "18_cuchilla_barrido")]
+    [TestCase("RotatingBlade", WeaponPresentationCue.RotatingBladeContactImpact, "19_cuchilla_impacto_v2")]
+    [TestCase("Flamethrower", WeaponPresentationCue.FlamethrowerManualLoop, "22_lanzallamas_loop")]
+    [TestCase("Flamethrower", WeaponPresentationCue.FlamethrowerAutomaticLoop, "22_lanzallamas_loop")]
+    public void BasicFoley_UsesApprovedClipsAndSkipsAbilities(string family, WeaponPresentationCue id, string clip)
+    {
+        var profile = AssetDatabase.LoadAssetAtPath<WeaponPresentationProfile>(
+            $"Assets/ScriptableObjects/WeaponPresentation/{family}Presentation.asset");
+        Assert.That(profile.TryGetCueData(id, out var cue), Is.True);
+        Assert.That(cue.BasicAttackClip, Is.Not.Null);
+        Assert.That(cue.BasicAttackClip.name, Is.EqualTo(clip));
+        Assert.That(WeaponAudioVoicePool.ResolveCueVolume(cue), Is.GreaterThan(0f));
+        if (family == "Flamethrower")
+        {
+            Assert.That(cue.Loop, Is.True);
+            Assert.That(cue.LoopStartClip.name, Is.EqualTo("21_lanzallamas_inicio"));
+        }
+        var normal = new WeaponFeedbackContext(null, WeaponFeedbackMode.Manual, 0f, Vector3.zero, Vector3.forward);
+        var active = new WeaponFeedbackContext(null, WeaponFeedbackMode.Active, 0f, Vector3.zero, Vector3.forward);
+        var delayed = new WeaponFeedbackContext(null, WeaponFeedbackMode.Manual, 0f, Vector3.zero, Vector3.forward,
+            isAbilityDamage: true);
+        Assert.That(cue.UsesBasicAudio(in normal), Is.True);
+        Assert.That(cue.UsesBasicAudio(in active), Is.False);
+        Assert.That(cue.UsesBasicAudio(in delayed), Is.False);
+    }
+
     [Test]
-    public void ProductionWeaponProfiles_RestorePreGameFeelAudioContract()
+    public void ProductionWeaponProfiles_PreserveLegacyAudioFallbacks()
     {
         AudioClip originalShoot = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/shoot.wav");
         WeaponPresentationProfile cannon = AssetDatabase.LoadAssetAtPath<WeaponPresentationProfile>(ProfilePath);

@@ -1,0 +1,41 @@
+evento,pista,fuentes
+05_dron_carga_v2,motor,drill_long
+05_dron_carga_v2,tension,machine
+05_dron_carga_v2,aviso,drill_short_2 + aire
+05_dron_carga_v2,freno,wood_clap
+06_dron_disparo_v2,descarga,wood_clap_2 + metal_hammering_5_2
+06_dron_disparo_v2,aire,compresor
+06_dron_disparo_v2,motor,drill_short_2
+10_canon_impacto_v2,abolladura,hammering_on_plastic
+10_canon_impacto_v2,mordida,metal_hammering_2
+10_canon_impacto_v2,polvo,rummaging_through_nails
+11_canon_habilidad_v2,salva,v1_canon + wood_clap + v1_canon
+11_canon_habilidad_v2,peso,lower_hammering + dull_hammering
+11_canon_habilidad_v2,expansion,compresor + scrape3
+11_canon_habilidad_v2,retroceso,metal_clatter
+16_mortero_impacto_v2,inicio_v1,v1_mortero
+16_mortero_impacto_v2,retumbo,low_hammering + v1_mortero
+16_mortero_impacto_v2,tierra,dragging_metal
+17_mortero_marca_v2,barrido,aire
+17_mortero_marca_v2,fijacion,metal_tapping + wood_hammering
+17_mortero_marca_v2,tubo,v1_tubo
+19_cuchilla_impacto_v2,filo,metal_hammering_3
+19_cuchilla_impacto_v2,arrastre,scrape2
+19_cuchilla_impacto_v2,cuerpo,wood_on_concrete + dull_hammering
+24_lanzallamas_habilidad_v2,encendido,wood_clap_2 + hit31
+24_lanzallamas_habilidad_v2,onda,compresor + aire
+24_lanzallamas_habilidad_v2,fuego,v1_llama + fire
+24_lanzallamas_habilidad_v2,frente,machine
+25_municion_baja_v2,presion,ratchet1
+25_municion_baja_v2,clic,wood_clap_2 + metal_tapping
+25_municion_baja_v2,retorno,ratchet2
+26_pickup_v2,aspiracion,aire
+26_pickup_v2,encastre,wood_on_wood_2 + clink1
+27_level_up_v2,impulso,drill_short_1 + aire
+27_level_up_v2,etapas,metal_hammering_5_2 + metal_hammering_5_2 + metal_hammering_5_2
+27_level_up_v2,remate,wood_on_wood_2 + compresor
+27_level_up_v2,resonancia,metal_hammering_3 + jingle4
+30_salida_lista_v2,destrabe,loud_clatter + dull_hammering
+30_salida_lista_v2,aire,compresor
+30_salida_lista_v2,campana,metal_hammering_2 + metal_hammering_6
+30_salida_lista_v2,estructura,metal_hammering_5_2
