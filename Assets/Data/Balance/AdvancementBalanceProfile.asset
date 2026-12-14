@@ -14,46 +14,46 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AdvancementBalanceProfile
   _victory1:
     HealthPercent: 10
-    DamagePercent: 10
+    DamagePercent: 15
     SpeedPercent: 0
-    ScrapGainPercent: 5
+    ScrapGainPercent: 20
   _victory2:
     HealthPercent: 10
     DamagePercent: 0
-    SpeedPercent: 10
-    ScrapGainPercent: 5
+    SpeedPercent: 15
+    ScrapGainPercent: 20
   _victory3:
     HealthPercent: 10
     DamagePercent: 0
     SpeedPercent: 0
-    ScrapGainPercent: 5
+    ScrapGainPercent: 20
   _victory4:
     HealthPercent: 10
-    DamagePercent: 10
+    DamagePercent: 15
     SpeedPercent: 0
-    ScrapGainPercent: 5
+    ScrapGainPercent: 20
   _victory5:
     HealthPercent: 10
     DamagePercent: 0
-    SpeedPercent: 10
-    ScrapGainPercent: 5
+    SpeedPercent: 15
+    ScrapGainPercent: 20
   _victory6:
     HealthPercent: 10
     DamagePercent: 0
     SpeedPercent: 0
-    ScrapGainPercent: 5
+    ScrapGainPercent: 20
   _victory7:
     HealthPercent: 10
-    DamagePercent: 10
+    DamagePercent: 15
     SpeedPercent: 0
-    ScrapGainPercent: 5
+    ScrapGainPercent: 20
   _victory8:
     HealthPercent: 10
     DamagePercent: 0
-    SpeedPercent: 10
+    SpeedPercent: 15
     ScrapGainPercent: 5
   _victory9:
     HealthPercent: 10
     DamagePercent: 0
     SpeedPercent: 0
-    ScrapGainPercent: 5
+    ScrapGainPercent: 20
