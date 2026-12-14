@@ -53,6 +53,24 @@ public sealed class WeaponDamageAttributionTests
     }
 
     [Test]
+    public void PermanentDamageAppliesOnceToTheActualHitAndItsPreview()
+    {
+        PlayerStats stats = CreateStats(
+            CreateDefinition(StatType.DamageMultiplier, 1f),
+            CreateDefinition(StatType.EliteDamageMultiplier, 1f),
+            CreateDefinition(StatType.CriticalChance, 0f),
+            CreateDefinition(StatType.CriticalDamage, 2f));
+        stats.AddModifier(new StatModifier(StatType.DamageMultiplier, .5f, StatUpgradeSource.LevelUp));
+        stats.SetFinalMetaMultiplier(StatType.DamageMultiplier, 1.15f);
+        WeaponDamageContext hit = new(stats, CreateWeapon(baseDamage: 10f), false, 1f, 1f, false, 0f);
+        WeaponDamageRoll roll = CaptureRoll(() => hit.CalculateDamage(false));
+        Assert.That(stats.GetInRunStat(StatType.DamageMultiplier), Is.EqualTo(1.5f));
+        Assert.That(roll.FinalDamage, Is.EqualTo(17.25f).Within(.001f));
+        Assert.That(roll.Factors.Product, Is.EqualTo(17.25f).Within(.001f));
+        Assert.That(hit.EstimateDamage(false), Is.EqualTo(17));
+    }
+
+    [Test]
     public void Factors_NeutralMultipliersAreOneWhenTheyDoNotApply()
     {
         PlayerStats stats = CreateStats(

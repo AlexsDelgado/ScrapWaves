@@ -110,6 +110,7 @@ public sealed class PlayerAnimationDriver : MonoBehaviour
     private Transform _rightShoulder;
     private Transform _leftShoulder;
     private Transform _hips;
+    public Transform BodyVfxAnchor => _hips;
     private Transform _leftThigh;
     private Transform _rightThigh;
     private Transform _leftShin;

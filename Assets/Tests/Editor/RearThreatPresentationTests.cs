@@ -293,6 +293,42 @@ public sealed class RearThreatPresentationTests
         return vertices[nearest].magnitude;
     }
 
+    [Test]
+    public void SlideLowersOnlyIndicatorHeightAndEasesBackAfterInterruption()
+    {
+        RearThreatPresenter presenter = CreateAuthoredPreview();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var step = (Action<bool, float>)Delegate.CreateDelegate(typeof(Action<bool, float>), presenter,
+            typeof(RearThreatPresenter).GetMethod("AdvanceSlideHeight", flags));
+        var follow = (Action<Vector3, Vector3, float>)Delegate.CreateDelegate(typeof(Action<Vector3, Vector3, float>),
+            presenter, typeof(RearThreatPresenter).GetMethod("Follow", flags));
+        Vector3 player = new(3f, 2f, 1f);
+        follow(player, Vector3.right, 0f);
+        Vector3 standing = presenter.transform.position;
+        Quaternion rotation = presenter.transform.rotation;
+
+        step(true, 1f / 60f);
+        float drop = Field<float>(presenter, "_currentDrop");
+        float target = Field<float>(presenter, "_slideDrop");
+        Assert.That(target, Is.EqualTo(0.6f).Within(0.0001f));
+        Assert.That(drop, Is.GreaterThan(0f).And.LessThan(target));
+        step(false, 0f);
+        Assert.That(Field<float>(presenter, "_currentDrop"), Is.EqualTo(drop));
+
+        for (int i = 0; i < 30; i++) step(true, 1f / 60f);
+        drop = Field<float>(presenter, "_currentDrop");
+        follow(player, Vector3.right, drop);
+        Assert.That(standing.y - presenter.transform.position.y, Is.EqualTo(target).Within(0.0001f));
+        Assert.That(presenter.transform.position.x, Is.EqualTo(standing.x));
+        Assert.That(presenter.transform.position.z, Is.EqualTo(standing.z));
+        Assert.That(presenter.transform.rotation, Is.EqualTo(rotation));
+
+        step(false, 1f / 60f);
+        Assert.That(Field<float>(presenter, "_currentDrop"), Is.GreaterThan(0f).And.LessThan(drop));
+        for (int i = 0; i < 30; i++) step(false, 1f / 60f);
+        Assert.That(Field<float>(presenter, "_currentDrop"), Is.Zero.Within(0.0001f));
+    }
+
     private RearThreatPresenter CreateAuthoredPreview()
     {
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(RearThreatValidation.PrefabPath);

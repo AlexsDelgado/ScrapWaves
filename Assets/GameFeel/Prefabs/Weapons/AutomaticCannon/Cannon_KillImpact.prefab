@@ -152,7 +152,7 @@ MonoBehaviour:
     m_PostInfinity: 2
     m_RotationOrder: 4
   _rotationDegreesPerSecond: 220
-  _baseEmission: 2.8
+  _baseEmission: 1.96
 --- !u!1 &1063039602077907363
 GameObject:
   m_ObjectHideFlags: 0
@@ -196,7 +196,7 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 1, g: 0.42, b: 0.04, a: 1}
-  m_Intensity: 2.2
+  m_Intensity: 1.21
   m_Range: 3.6
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208

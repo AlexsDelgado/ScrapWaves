@@ -43,6 +43,18 @@ public class PassiveItemData : ScriptableObject, IUnlockable
     public Sprite Icon => _icon;
     public IReadOnlyList<PassiveStatBonus> BonusesPerLevel => _bonusesPerLevel;
 
+    public bool CanMetaUpgrade
+    {
+        get
+        {
+            foreach (PassiveStatBonus bonus in BonusesPerLevel)
+                if (bonus.StatType is StatType.ShieldCharges or StatType.AirJumps or StatType.DashCharges)
+                    return false;
+            return true;
+        }
+    }
+
+
     public string UnlockId => string.IsNullOrEmpty(_unlockId) ? name : _unlockId;
     public bool UnlockedFromStart => _unlockedFromStart;
     public UnlockRequirement Requirement => _requirement;

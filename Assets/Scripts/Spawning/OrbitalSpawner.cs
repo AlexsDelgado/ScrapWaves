@@ -305,11 +305,14 @@ public class OrbitalSpawner : MonoBehaviour
         return Mathf.Max(0.05f, BaseSpawnInterval * heatScale * cycleScale);
     }
 
-    private float RunTimeSeconds => RunSessionStats.ElapsedSeconds;
+    public bool SpawnFissureWave(Transform origin, int batch, float scale) =>
+        origin != null && _roulette != null && SpawnWaveAt(origin, batch, scale);
 
-    private bool SpawnRouletteWave()
+    private bool SpawnRouletteWave() => SpawnWaveAt(null, 0, 1f);
+
+    private bool SpawnWaveAt(Transform fissure, int desiredBatch, float encounterScale)
     {
-        EnemySpawnRollResult roll = _roulette.Roll(RunTimeSeconds, ResolvePlayerStats());
+        EnemySpawnRollResult roll = _roulette.Roll(RunSessionStats.SecondsSinceFirstBossDefeat, ResolvePlayerStats());
         if (roll.Prefab == null)
             return false;
 
@@ -320,6 +323,7 @@ public class OrbitalSpawner : MonoBehaviour
         // OverheatSwarmBoost.SpeedMultiplier, multiplicarlos duplicaría la ráfaga en la fase de escape.
         float pressure = Mathf.Max(heatCount, OverheatSwarmBoost.ExitPressureSpawnMultiplier);
         int batch = Mathf.Max(1, Mathf.RoundToInt(roll.BatchSize * diffCount * pressure * cycleBatch));
+        if (fissure != null) batch = Mathf.Max(1, desiredBatch);
         bool spawnedAny = false;
 
         for (int i = 0; i < batch; i++)
@@ -329,11 +333,11 @@ public class OrbitalSpawner : MonoBehaviour
 
             int dir = OrbitalSpawnPlacement.PickRandomDirectionIndex();
             if (OrbitalSpawnPlacement.TrySpawnAtOrbitalPoint(
-                    _player,
+                    fissure != null ? fissure : _player,
                     roll.Prefab,
                     dir,
-                    _minSpawnRadius,
-                    _maxSpawnRadius,
+                    fissure != null ? 3f : _minSpawnRadius,
+                    fissure != null ? 10f : _maxSpawnRadius,
                     _spawnHeightOffset,
                     _groundRaycastMask,
                     _fallbackGroundRaycastMask,
@@ -349,7 +353,7 @@ public class OrbitalSpawner : MonoBehaviour
                     out _,
                     out _))
             {
-                _difficultyManager?.ApplySpawnModifiers(instance);
+                _difficultyManager?.ApplySpawnModifiers(instance, encounterScale);
                 EnemySpawnPopulationMember.RecordSpawn(instance, EnemySpawnSource.Orbital);
                 _spawned.Add(instance);
                 spawnedAny = true;

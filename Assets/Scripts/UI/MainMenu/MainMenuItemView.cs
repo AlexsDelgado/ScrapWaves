@@ -123,11 +123,11 @@ public sealed class MainMenuItemView : MonoBehaviour, ISelectHandler, IDeselectH
         _presentationController = controller;
     }
 
-    public void SetSelected(bool selected, bool immediate)
+    public void SetSelected(bool selected, bool immediate, bool pointer = false)
     {
         _selected = selected;
         if (_selectedNotch != null)
-            _selectedNotch.SetActive(selected);
+            _selectedNotch.SetActive(selected && !pointer);
         if (_selectedEdge != null)
             _selectedEdge.gameObject.SetActive(selected);
 

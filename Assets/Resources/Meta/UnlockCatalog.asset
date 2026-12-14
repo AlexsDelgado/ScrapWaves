@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2, type: 3}
   m_Name: UnlockCatalog
   m_EditorClassIdentifier: Assembly-CSharp::UnlockCatalog
+  _metaProgressionBalance: {fileID: 11400000, guid: 7c21b47cc5444e40ad670bfe1750da58, type: 2}
   _weapons:
   - {fileID: 11400000, guid: 9d5f6ee1a7b946c490f7773a86f0a31c, type: 2}
   - {fileID: 11400000, guid: 06695e9a9e2d050489bea57d214585ff, type: 2}

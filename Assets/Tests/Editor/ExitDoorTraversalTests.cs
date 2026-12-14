@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
@@ -74,6 +75,53 @@ public sealed class ExitDoorTraversalTests
             entry.Key.SetValue(null, entry.Value);
         _previousStatics.Clear();
         Time.timeScale = _previousTimeScale;
+    }
+
+    [Test]
+    public void HallwayDiscoveryRecognizesOnlyTheLivingPlayerAndDoesNotUnlockDoor()
+    {
+        GameObject volume = CreateObject("Hallway discovery");
+        volume.transform.SetParent(_door.transform);
+        var trigger = volume.AddComponent<ExitDoorDiscoveryTrigger>();
+        trigger.GetComponent<BoxCollider>().isTrigger = true;
+        Set(trigger, "_door", _door);
+
+        GameObject debris = CreateObject("Other body");
+        debris.AddComponent<Rigidbody>();
+        Enter(debris.AddComponent<BoxCollider>());
+        Assert.That(_objective.DoorDiscovered, Is.False);
+
+        var playerCollider = _player.GetComponent<CapsuleCollider>();
+        Set(_health, "_currentHealth", 0);
+        Enter(playerCollider);
+        Assert.That(_objective.DoorDiscovered, Is.False);
+
+        Set(_health, "_currentHealth", 100);
+        Enter(playerCollider);
+        Enter(playerCollider);
+        Assert.That(_objective.DoorDiscovered, Is.True);
+        Assert.That(_objective.KeysCollected, Is.Zero);
+        Assert.That(_door.State, Is.EqualTo(ExitDoorState.Locked));
+
+        void Enter(Collider collider) => typeof(ExitDoorDiscoveryTrigger)
+            .GetMethod("OnTriggerEnter", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(trigger, new object[] { collider });
+    }
+
+
+    [Test]
+    public void IncinerationCountdownStartsOnlyWhenTheDoorFinishesOpening()
+    {
+        DoorEndgame endgame = _door.gameObject.AddComponent<DoorEndgame>();
+        endgame.Configure(_door, null);
+        Activate();
+        Assert.That(endgame.IsOpen, Is.False);
+        TickCharge(19f);
+        Assert.That(endgame.IsOpen, Is.False);
+        TickCharge(1f);
+        Assert.That(endgame.IsOpen, Is.True);
+        Assert.That(endgame.IsEndless, Is.False);
+        Assert.That(endgame.IncinerationSecondsLeft, Is.EqualTo(60));
     }
 
     [Test]
@@ -316,6 +364,53 @@ public sealed class ExitDoorTraversalTests
         ExpectVictory();
         Assert.That(Sample(0f, 1.5f, -2f), Is.True);
         Assert.That(_door.ChargeNormalized, Is.EqualTo(1f));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ProductionDoorAcceptsGroundedTraversal_WithOrWithoutContactAtActivation(bool againstPanel)
+    {
+        ConfigureProductionTraversalDimensions();
+        Bounds aperture = _traversal.Aperture;
+        float floor = aperture.min.y + (1.2f - .05f) / 30f;
+        float radiusDepth = .6f / 15f;
+        // Physics can settle the rigidbody a few centimetres into the sill
+        // and into the closed panel's front contact surface.
+        Activate();
+        TickCharge(20f);
+        _panel.transform.localPosition = Vector3.down * 8f;
+        float start = aperture.max.z + radiusDepth + (againstPanel ? -.05f : 5f) / 15f;
+        Assert.That(Sample(0f, floor, start), Is.False);
+        Assert.That(Sample(0f, floor, aperture.center.z), Is.False);
+        ExpectVictory();
+        Assert.That(Sample(0f, floor, aperture.min.z - radiusDepth - .01f), Is.True);
+        Assert.That(_door.State, Is.EqualTo(ExitDoorState.Used));
+    }
+
+    [Test]
+    public void ProductionDoorStillRejectsTraversalBelowTheGroundContactTolerance()
+    {
+        ConfigureProductionTraversalDimensions();
+        Bounds aperture = _traversal.Aperture;
+        float belowFloor = aperture.min.y + (1.2f - .2f) / 30f;
+        Activate();
+        TickCharge(20f);
+        _panel.transform.localPosition = Vector3.down * 8f;
+        Assert.That(Sample(0f, belowFloor, aperture.max.z + 1f), Is.False);
+        Assert.That(Sample(0f, belowFloor, aperture.min.z - 1f), Is.False);
+        Assert.That(_door.State, Is.EqualTo(ExitDoorState.Ready));
+    }
+
+    private void ConfigureProductionTraversalDimensions()
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Level/Compactor/CompactorExitDoor.prefab");
+        Assert.That(prefab, Is.Not.Null);
+        _door.transform.SetPositionAndRotation(new Vector3(481.8f, 15f, -1f), Quaternion.Euler(0f, -90f, 0f));
+        _door.transform.localScale = new Vector3(30f, 30f, 15f);
+        _traversal.Configure(_door, _panel, prefab.GetComponent<ExitDoorTraversal>().Aperture);
+        CapsuleCollider capsule = _player.GetComponent<CapsuleCollider>();
+        capsule.radius = .6f;
+        capsule.height = 2.4f;
     }
 
     private GameObject CreateObject(string name, bool active = true)

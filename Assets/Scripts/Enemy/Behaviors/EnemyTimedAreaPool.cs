@@ -51,11 +51,14 @@ public class EnemyTimedAreaPool : MonoBehaviour
         if (s_Instance == null)
             s_Instance = FindAnyObjectByType<EnemyTimedAreaPool>();
 
-        if (s_Instance != null && s_Instance.TrySpawnInternal(prefab, position, rotation, out instance))
-            return true;
+        if (s_Instance == null || !s_Instance.TrySpawnInternal(prefab, position, rotation, out instance))
+        {
+            instance = Object.Instantiate(prefab, position, rotation);
+            EnemyPoolProfiler.RegisterInstantiate();
+        }
 
-        instance = Object.Instantiate(prefab, position, rotation);
-        EnemyPoolProfiler.RegisterInstantiate();
+        if (instance.TryGetComponent(out EnemyGroundHazardVisual surface))
+            surface.ProjectToGround();
         return true;
     }
 

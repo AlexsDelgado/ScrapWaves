@@ -29,6 +29,26 @@ public sealed class TitleScreenScreenStackTests
     [UnityTest]
     public IEnumerator OpenSettings_BlocksInvisibleControlsUntilAnimationCompletes()
     {
+        // The authored animation uses the player's unscaled clock.
+        _fixture.Dispose();
+        _fixture = null;
+        const string saveDirectory = "SCRAPWAVES_TEST_SAVE_DIRECTORY";
+        const string restoreKey = "TitleScreenStackTests.OldSaveDirectory";
+        UnityEditor.SessionState.SetString(restoreKey, System.Environment.GetEnvironmentVariable(saveDirectory) ?? string.Empty);
+        System.Environment.SetEnvironmentVariable(saveDirectory,
+            System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TitleStack-" + System.Guid.NewGuid().ToString("N")));
+        UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);
+        yield return new EnterPlayMode();
+        yield return VerifyOpeningSettings();
+        yield return new ExitPlayMode();
+        string previous = UnityEditor.SessionState.GetString(restoreKey, string.Empty);
+        System.Environment.SetEnvironmentVariable(saveDirectory, string.IsNullOrEmpty(previous) ? null : previous);
+        UnityEditor.SessionState.EraseString(restoreKey);
+    }
+
+    private IEnumerator VerifyOpeningSettings()
+    {
+        _fixture = new StackFixture();
         int activationCount = 0;
         _fixture.InitialFocus.onClick.AddListener(() => activationCount++);
         _fixture.EventSystem.SetSelectedGameObject(_fixture.ReturnFocus.gameObject);
@@ -53,11 +73,11 @@ public sealed class TitleScreenScreenStackTests
         Assert.That(_fixture.Group.blocksRaycasts, Is.False);
 
         bool observedAnimationFrame = false;
-        for (int frame = 0; frame < 120 && _fixture.Stack.IsInputLocked; frame++)
+        for (float deadline = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < deadline && _fixture.Stack.IsInputLocked;)
         {
             observedAnimationFrame = true;
-            Assert.That(_fixture.Group.interactable, Is.False, $"Interaction leaked on open-animation frame {frame}.");
-            Assert.That(_fixture.Group.blocksRaycasts, Is.False, $"Raycasts leaked on open-animation frame {frame}.");
+            Assert.That(_fixture.Group.interactable, Is.False, "Interaction leaked during the open animation.");
+            Assert.That(_fixture.Group.blocksRaycasts, Is.False, "Raycasts leaked during the open animation.");
             Assert.That(_fixture.EventSystem.currentSelectedGameObject, Is.Not.SameAs(_fixture.InitialFocus.gameObject));
             yield return null;
         }
@@ -83,19 +103,20 @@ public sealed class TitleScreenScreenStackTests
         Assert.That(_fixture.Stack.IsInputLocked, Is.True, "The shared UI/Cancel action must begin the local close transition.");
         Assert.That(_fixture.Group.interactable, Is.False);
         Assert.That(_fixture.Group.blocksRaycasts, Is.False);
+        _fixture.Dispose();
+        _fixture = null;
     }
 
     [UnityTest]
-    public IEnumerator CancelAction_OnSelectedObjectiveControl_CancelsArmedPurchaseBeforeClose()
+    public IEnumerator CancelAction_OnSelectedObjectiveControl_ClosesWithoutPurchaseConfirmation()
     {
-        _fixture.ArmObjectivePurchase();
+        _fixture.MarkObjectivesVisible();
         Assert.That(_fixture.Stack.OpenObjectives(_fixture.ReturnFocus.gameObject), Is.True);
 
-        for (int frame = 0; frame < 120 && _fixture.Stack.IsInputLocked; frame++)
+        for (float deadline = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < deadline && _fixture.Stack.IsInputLocked;)
             yield return null;
 
         Assert.That(_fixture.Stack.IsInputLocked, Is.False);
-        Assert.That(_fixture.ObjectivesPresenter.IsPurchaseArmed, Is.True);
         _fixture.EventSystem.SetSelectedGameObject(_fixture.ObjectiveInitialFocus.gameObject);
         Assert.That(
             ExecuteEvents.Execute(
@@ -106,10 +127,9 @@ public sealed class TitleScreenScreenStackTests
 
         _fixture.TriggerCancelAction();
 
-        Assert.That(_fixture.ObjectivesPresenter.IsPurchaseArmed, Is.False);
         Assert.That(_fixture.Stack.CurrentState, Is.EqualTo(TitleScreenLocalState.Objectives));
-        Assert.That(_fixture.Stack.IsInputLocked, Is.False, "The first Cancel must disarm the purchase without closing Objectives.");
-        Assert.That(_fixture.ObjectivesGroup.interactable, Is.True);
+        Assert.That(_fixture.Stack.IsInputLocked, Is.True, "Cancel closes Unlocks immediately.");
+        Assert.That(_fixture.ObjectivesGroup.interactable, Is.False);
     }
 
     [Test]
@@ -186,7 +206,6 @@ public sealed class TitleScreenScreenStackTests
         private readonly InputActionAsset _inputActions;
         private readonly InputActionReference _cancelReference;
         private readonly Keyboard _keyboard;
-        private readonly PassiveItemData _armedItem;
         private readonly InputSettings.BackgroundBehavior _previousBackgroundBehavior;
         private readonly bool _previousRunPlayerUpdatesInEditMode;
 
@@ -249,16 +268,16 @@ public sealed class TitleScreenScreenStackTests
             SetField(Stack, "_curve", AnimationCurve.Linear(0f, 0f, 1f, 1f));
 
             _root.SetActive(true);
-            InvokeLifecycle(Stack, "Awake");
-            InvokeLifecycle(Stack, "OnEnable");
+            if (!Application.isPlaying)
+            {
+                InvokeLifecycle(Stack, "Awake");
+                InvokeLifecycle(Stack, "OnEnable");
+            }
             CancelAction.Enable();
-
-            _armedItem = ScriptableObject.CreateInstance<PassiveItemData>();
         }
 
-        public void ArmObjectivePurchase()
+        public void MarkObjectivesVisible()
         {
-            SetField(ObjectivesPresenter, typeof(ObjectivesMenuUI), "_armedPurchase", _armedItem);
             SetField(ObjectivesPresenter, typeof(ObjectivesMenuUI), "_isVisible", true);
         }
 
@@ -306,8 +325,6 @@ public sealed class TitleScreenScreenStackTests
                 UnityEngine.Object.DestroyImmediate(_cancelReference);
             if (_inputActions != null)
                 UnityEngine.Object.DestroyImmediate(_inputActions);
-            if (_armedItem != null)
-                UnityEngine.Object.DestroyImmediate(_armedItem);
             if (_root != null)
                 UnityEngine.Object.DestroyImmediate(_root);
             if (_eventSystemObject != null)

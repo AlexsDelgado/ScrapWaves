@@ -369,8 +369,10 @@ public sealed class EntranceCinematicLaunchRuntimeTests
         // These startup/tutorial checks explicitly opt out of the optional demo name gate.
         Object.FindFirstObjectByType<DemoLeaderboardSettings>()?.SetEnabled(false);
         var title = Object.FindFirstObjectByType<TitleScreenController>();
+        title.PlayButton.onClick.Invoke();
+        yield return Until(() => !title.ScreenStack.IsInputLocked, 5f, "Play window did not finish opening");
         if (replay) title.PlayTutorial();
-        else title.PlayButton.onClick.Invoke();
+        else title.StartRunButton.onClick.Invoke();
         yield return WaitForGameplay();
     }
 

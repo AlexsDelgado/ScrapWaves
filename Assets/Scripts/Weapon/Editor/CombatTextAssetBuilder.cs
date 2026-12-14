@@ -14,8 +14,8 @@ public static class CombatTextAssetBuilder
     private const string ProfilePath = "Assets/ScriptableObjects/GameFeel/CombatTextProfile.asset";
     private const string PrefabPath = "Assets/GameFeel/Prefabs/CombatText/CombatTextView.prefab";
     private const string PlayerPrefabPath = "Assets/Prefabs/player.prefab";
-    private const string LiberationSansPath =
-        "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
+    private const string FontPath =
+        "Assets/Fonts/Barlow/Barlow Regular SDF.asset";
 
     [MenuItem("Tools/ScrapWaves/Game Feel/Rebuild Combat Text Assets")]
     public static void BuildFromMenu()
@@ -34,10 +34,10 @@ public static class CombatTextAssetBuilder
         EnsureFolders();
         AssetDatabase.Refresh();
 
-        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(LiberationSansPath);
-        Material sharedFontMaterial = FindSharedFontMaterial(font);
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
+        Material sharedFontMaterial = font != null ? font.material : null;
         if (font == null)
-            Debug.LogWarning($"Combat text could not find the shared TMP font at '{LiberationSansPath}'.");
+            Debug.LogWarning($"Combat text could not find the shared TMP font at '{FontPath}'.");
 
         CombatTextProfile profile = EnsureProfile();
         profile.Sanitize();
@@ -162,24 +162,6 @@ public static class CombatTextAssetBuilder
         textRenderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
         textRenderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
         return text;
-    }
-
-    private static Material FindSharedFontMaterial(TMP_FontAsset font)
-    {
-        UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(LiberationSansPath);
-        for (int i = 0; i < assets.Length; i++)
-        {
-            if (assets[i] is Material material && material.name == "LiberationSans SDF Material")
-                return material;
-        }
-
-        for (int i = 0; i < assets.Length; i++)
-        {
-            if (assets[i] is Material material)
-                return material;
-        }
-
-        return font != null ? font.material : null;
     }
 
     private static void AssignPlayerProfile(CombatTextProfile profile)

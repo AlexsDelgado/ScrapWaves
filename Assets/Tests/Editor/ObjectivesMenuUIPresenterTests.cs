@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -53,6 +54,286 @@ public class ObjectivesMenuUIPresenterTests
     }
 
     [Test]
+    public void AchievementOnlyItemsCannotBePurchasedEarlyAndEarnedItemsCanBeUpgraded()
+    {
+        UnlockCatalog catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
+        Assert.That(catalog, Is.Not.Null);
+        var costs = Resources.Load<MetaStatUpgradeCosts>("Meta/MetaStatUpgradeCosts");
+        _saveData.Scrap = 200;
+        var flag = typeof(SpecMetaBootstrap).GetField("s_Registered", BindingFlags.Static | BindingFlags.NonPublic);
+        bool registered = (bool)flag.GetValue(null);
+        var paths = new List<WeaponPathUnlockData>(catalog.WeaponPathUnlocks);
+        flag.SetValue(null, false);
+        try { SpecMetaBootstrap.EnsureRegistered(); }
+        finally
+        {
+            flag.SetValue(null, registered);
+            foreach (WeaponPathUnlockData path in catalog.WeaponPathUnlocks)
+                if (!paths.Contains(path)) Own(path);
+            SetPrivate(catalog, "_weaponPathUnlocks", paths);
+        }
+        foreach (var achievement in _saveManager.AchievementCatalog) Own(achievement);
+        var targets = new Dictionary<string, string>
+        {
+            ["Shop_Head_BountyHunterModule"] = "high_value_targets",
+            ["Shop_Head_ScavengerModule"] = "resourcefulness",
+            ["Shop_Core_ScrapReassembly"] = "not_how_you_heal",
+            ["Shop_Core_ElectromagneticShield"] = "survival_adept",
+            ["Shop_Arm_AdvancedTargetingModule"] = "one_shot_one_kill"
+        };
+
+        foreach (PassiveItemData item in catalog.PassiveItems)
+        {
+            if (!targets.TryGetValue(item.UnlockId, out string achievement)) continue;
+            Assert.That(_saveManager.GetItemUnlockAchievement(item.UnlockId)?.AchievementId, Is.EqualTo(achievement));
+            Assert.That(_saveManager.TryPurchase(item), Is.False, item.DisplayName);
+            Assert.That(_saveManager.TryPurchaseMetaItemUpgrade(item.UnlockId, costs), Is.False, item.DisplayName);
+            targets.Remove(item.UnlockId);
+        }
+        Assert.That(targets, Is.Empty);
+        Assert.That(_saveManager.Scrap, Is.EqualTo(200));
+
+        _saveManager.ReportRunChallengeProgress("not_how_you_heal", 1f, false);
+        Assert.That(_saveData.UnlockedIds, Does.Contain("Shop_Core_ScrapReassembly"));
+        Assert.That(_saveManager.TryPurchaseMetaItemUpgrade("Shop_Core_ScrapReassembly", costs), Is.True);
+        Assert.That(_saveManager.GetMetaItemUpgradeLevel("Shop_Core_ScrapReassembly"), Is.EqualTo(1));
+
+        _saveManager.ReportRunChallengeProgress("survival_adept", 120f, false);
+        Assert.That(_saveData.UnlockedIds, Does.Contain("Shop_Core_ElectromagneticShield"));
+        Assert.That(_saveManager.TryPurchaseMetaItemUpgrade("Shop_Core_ElectromagneticShield", costs), Is.False);
+    }
+
+    [Test]
+    public void ItemsTabGroupsByCurrentLockAndUpgradeTrack()
+    {
+        var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/TitleScreen.unity");
+        try
+        {
+            var shop = scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<MetaUpgradeShopUI>(true))
+                .First(component => component != null);
+            var catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
+            var starterTracks = catalog.PassiveItems.Where(item => item.UnlockedFromStart && item.CanMetaUpgrade)
+                .Select(item => $"item:{item.UnlockId}").ToArray();
+            var starterNoTracks = catalog.PassiveItems.Where(item => item.UnlockedFromStart && !item.CanMetaUpgrade)
+                .Select(item => $"item:{item.UnlockId}").ToArray();
+            var locked = catalog.PassiveItems.Where(item => !item.UnlockedFromStart)
+                .Select(item => $"item:{item.UnlockId}").ToArray();
+            const string earnedTrack = "Shop_Arm_AdvancedTargetingModule";
+            const string earnedNoTrack = "Shop_Core_ElectromagneticShield";
+            const string earnedTrackRow = "item:" + earnedTrack;
+            const string earnedNoTrackRow = "item:" + earnedNoTrack;
+            Assert.That(starterTracks, Is.Not.Empty);
+            Assert.That(starterNoTracks, Is.Not.Empty);
+            Assert.That(locked, Does.Contain(earnedTrackRow).And.Contain(earnedNoTrackRow));
+            var cards = (UnlockCardView[])typeof(MetaUpgradeShopUI)
+                .GetField("_authoredCards", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(shop);
+            Transform content = cards[0].transform.parent;
+
+            string[] VisibleCardIds() => content.Cast<Transform>()
+                .Select(child => child.GetComponent<UnlockCardView>())
+                .Where(card => card != null && card.gameObject.activeSelf && card.CustomPayload != null)
+                .Select(card => (string)card.CustomPayload.GetType().GetField("Id").GetValue(card.CustomPayload))
+                .ToArray();
+
+            cards[0].transform.SetAsLastSibling();
+            shop.SetItemsMode(true);
+            shop.Rebuild();
+            var initialOrder = starterTracks.Concat(starterNoTracks).Concat(locked).ToArray();
+            Assert.That(VisibleCardIds(), Is.EqualTo(initialOrder));
+
+            _saveData.UnlockedIds.Add(earnedTrack);
+            _saveData.UnlockedIds.Add(earnedNoTrack);
+            shop.Rebuild();
+            var remainingLocked = locked.Where(id => id != earnedTrackRow && id != earnedNoTrackRow);
+            var mixed = VisibleCardIds();
+            Assert.That(mixed.Take(starterTracks.Length + 1), Is.EquivalentTo(starterTracks.Append(earnedTrackRow)));
+            Assert.That(mixed.Skip(starterTracks.Length + 1).Take(starterNoTracks.Length + 1),
+                Is.EquivalentTo(starterNoTracks.Append(earnedNoTrackRow)));
+            Assert.That(mixed.Skip(starterTracks.Length + starterNoTracks.Length + 2), Is.EqualTo(remainingLocked));
+
+            _saveData.UnlockedIds.Clear();
+            shop.Rebuild();
+            Assert.That(VisibleCardIds(), Is.EqualTo(initialOrder));
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    [Test]
+    public void AuthoredUnlockListsHaveDraggableOverflowScrollbars()
+    {
+        var scene = EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity", OpenSceneMode.Additive);
+        try
+        {
+            var lists = new List<ScrollRect>();
+            foreach (GameObject root in scene.GetRootGameObjects())
+                lists.AddRange(root.GetComponentsInChildren<ScrollRect>(true));
+            Assert.That(lists, Has.Count.EqualTo(3));
+            foreach (ScrollRect list in lists)
+            {
+                Scrollbar bar = list.verticalScrollbar;
+                Assert.That(list.vertical, Is.True);
+                Assert.That(list.horizontal, Is.False);
+                Assert.That(bar, Is.Not.Null);
+                Assert.That(bar.handleRect, Is.Not.Null);
+                Assert.That(bar.targetGraphic, Is.Not.Null);
+                Assert.That(bar.direction, Is.EqualTo(Scrollbar.Direction.BottomToTop));
+                Assert.That(bar.transform.parent, Is.SameAs(list.transform));
+                Assert.That(list.viewport.parent, Is.SameAs(list.transform));
+                Assert.That(list.verticalScrollbarVisibility, Is.EqualTo(ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport));
+                Assert.That(list.verticalScrollbarSpacing, Is.GreaterThan(0f));
+            }
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); }
+    }
+
+    [Test]
+    public void AuthoredShopPromptsShareTheTitleInsetAndFitInsideTheCard()
+    {
+        var scene = EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity", OpenSceneMode.Additive);
+        try
+        {
+            MetaUpgradeShopUI shop = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                shop = root.GetComponentInChildren<MetaUpgradeShopUI>(true);
+                if (shop != null) break;
+            }
+            Assert.That(shop, Is.Not.Null);
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var rows = (UnlockCardView[])typeof(MetaUpgradeShopUI).GetField("_authoredCards", flags).GetValue(shop);
+            Assert.That(rows, Is.Not.Empty);
+            var nameField = typeof(UnlockCardView).GetField("_nameText", flags);
+            var promptField = typeof(UnlockCardView).GetField("_requirementText", flags);
+            foreach (UnlockCardView row in rows)
+            {
+                var title = (TMP_Text)nameField.GetValue(row);
+                var prompt = (TMP_Text)promptField.GetValue(row);
+                Assert.That(prompt.fontSize, Is.EqualTo(21f));
+                Assert.That(prompt.rectTransform.anchorMin.x, Is.EqualTo(title.rectTransform.anchorMin.x));
+                Assert.That(prompt.rectTransform.anchorMax.x, Is.EqualTo(title.rectTransform.anchorMax.x));
+                Assert.That(prompt.rectTransform.anchorMin.y, Is.GreaterThan(0f));
+                Assert.That(prompt.rectTransform.anchorMax.y, Is.LessThan(title.rectTransform.anchorMin.y));
+                Assert.That(prompt.rectTransform.offsetMin, Is.EqualTo(Vector2.zero));
+                Assert.That(prompt.rectTransform.offsetMax, Is.EqualTo(Vector2.zero));
+            }
+        }
+        finally { EditorSceneManager.CloseScene(scene, true); }
+    }
+
+    [Test]
+    public void ShopItemsKeepCatalogGroupsAndUnlockInPlace()
+    {
+        PassiveItemData rewardA = CreatePassive("shield", "Shield", 0);
+        PassiveItemData starter = CreatePassive("starter", "Starter", 0);
+        PassiveItemData rewardB = CreatePassive("module", "Module", 0);
+        SetPrivate(starter, "_unlockedFromStart", true);
+        AchievementDefinition achievement = Own(AchievementDefinition.CreateRuntime("shield_achievement",
+            "Survival adept", "Survive.", AchievementConditionType.Custom, 1f, true, null, "shield_achievement", "shield", 0));
+        SetPrivate(_saveManager, "_achievementCatalog", new List<AchievementDefinition> { achievement });
+
+        var root = Own(new GameObject("Shop", typeof(RectTransform)));
+        root.SetActive(false);
+        var shop = root.AddComponent<MetaUpgradeShopUI>();
+        var slots = new[] { CreateUnlockTemplate(), CreateUnlockTemplate(), CreateUnlockTemplate() };
+        var purchase = CreateChild("Purchase", root.transform).AddComponent<Button>();
+        SetPrivate(shop, "_authoredCards", slots);
+        SetPrivate(shop, "_costs", Own(ScriptableObject.CreateInstance<MetaStatUpgradeCosts>()));
+        SetPrivate(shop, "_catalog", CreateCatalog(rewardA, starter, rewardB));
+        SetPrivate(shop, "_content", CreateRect("Content", root.transform));
+        SetPrivate(shop, "_cardPrefab", slots[0]);
+        SetPrivate(shop, "_purchaseButton", purchase);
+        SetPrivate(shop, "_layoutBuilt", true);
+        string opened = null;
+        shop.SetAchievementNavigation(id => opened = id);
+        Canvas canvas = Own(new GameObject("TestCanvas", typeof(Canvas))).GetComponent<Canvas>();
+        foreach (UnlockCardView slot in slots)
+            slot.transform.SetParent(canvas.transform, false);
+        shop.SetItemsMode(true);
+        shop.Rebuild();
+
+        Assert.That(slots[0].DisplayName, Is.EqualTo("Starter"));
+        Assert.That(slots[1].DisplayName, Is.EqualTo("Shield"));
+        Assert.That(slots[2].DisplayName, Is.EqualTo("Module"));
+        TMP_Text requirement = slots[1].transform.Find("Requirement").GetComponent<TMP_Text>();
+        Assert.That(requirement.gameObject.activeSelf, Is.True);
+        Assert.That(requirement.text, Does.Contain("<b><u>Survival adept</u></b>"));
+        Assert.That(requirement.raycastTarget, Is.True);
+        Assert.That(slots[1].Button.interactable, Is.False);
+        slots[1].Button.onClick.Invoke();
+        Assert.That(shop.SelectedItemId, Is.EqualTo("starter"));
+
+        requirement.rectTransform.sizeDelta = new Vector2(700f, 80f);
+        requirement.ForceMeshUpdate();
+        Assert.That(requirement.textInfo.linkCount, Is.EqualTo(1));
+        var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current);
+        Vector2 CharacterPosition(int index)
+        {
+            TMP_CharacterInfo c = requirement.textInfo.characterInfo[index];
+            return RectTransformUtility.WorldToScreenPoint(null,
+                requirement.rectTransform.TransformPoint((c.bottomLeft + c.topRight) * 0.5f));
+        }
+        pointer.position = CharacterPosition(0);
+        slots[1].OnPointerClick(pointer);
+        Assert.That(opened, Is.Null);
+        pointer.position = CharacterPosition(requirement.textInfo.linkInfo[0].linkTextfirstCharacterIndex);
+        slots[1].OnPointerClick(pointer);
+        Assert.That(opened, Is.EqualTo("shield_achievement"));
+
+        _saveData.UnlockedIds.Add("shield");
+        shop.Rebuild();
+
+        Assert.That(slots[1].DisplayName, Is.EqualTo("Shield"));
+        Assert.That(slots[1].State, Is.EqualTo(UnlockCardState.InsufficientScrap));
+        Assert.That(slots[1].Button.interactable, Is.True);
+        Assert.That(requirement.gameObject.activeSelf, Is.False);
+        Assert.That(slots[2].Button.interactable, Is.False);
+        slots[1].Button.onClick.Invoke();
+        Assert.That(shop.SelectedItemId, Is.EqualTo("shield"));
+        Assert.That(purchase.interactable, Is.False);
+    }
+
+    [Test]
+    public void ShowAchievementSwitchesToObjectivesAndOpensTheExactDetails()
+    {
+        AchievementDefinition first = CreateAchievement("first", "First", "Earlier objective.", 5f, 0);
+        AchievementDefinition target = CreateAchievement("target", "Target", "Specific unlock instructions.", 12f, 0);
+        SetPrivate(_saveManager, "_achievementCatalog", new List<AchievementDefinition> { first, target });
+        var fixture = CreatePresenter(CreateCatalog());
+        fixture.Presenter.Show();
+        fixture.Presenter.ShowItemsTab();
+
+        fixture.Presenter.ShowAchievement("target");
+
+        Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Objectives));
+        Assert.That(fixture.Presenter.SelectedAchievementId, Is.EqualTo("target"));
+        Assert.That(fixture.ObjectiveDescriptionText.text, Is.EqualTo("Specific unlock instructions."));
+    }
+
+    [Test]
+    public void ObjectiveRewardUsesPlayerFacingItemNameAndKeepsScrap()
+    {
+        AchievementDefinition achievement = Own(AchievementDefinition.CreateRuntime("coil_test", "A test",
+            "Test description.", AchievementConditionType.Custom, 1f, true, null, "coil_test", "test_coil", 25));
+        SetPrivate(_saveManager, "_achievementCatalog", new List<AchievementDefinition> { achievement });
+        var fixture = CreatePresenter(CreateCatalog(CreatePassive("test_coil", "Shock Coil", 0)));
+        fixture.Presenter.Show();
+        fixture.Presenter.ShowObjectivesTab();
+
+        Assert.That(fixture.ObjectiveRewardText.text, Is.EqualTo("REWARD: 25 SCRAP\nUNLOCKS: Shock Coil"));
+    }
+
+    [TestCase(4, "+40% enemy health", "+20% enemy damage", "+10% enemy speed")]
+    [TestCase(9, "+90% enemy health", "+30% enemy damage", "+30% enemy speed")]
+    public void AdvancementDetailsUseActualRunModifiers(int level, string hp, string damage, string speed)
+    {
+        string summary = MenuAdvancementTrack.DescribeTotal(new VictoryTier(level));
+        Assert.That(summary, Does.Contain(hp).And.Contain(damage).And.Contain(speed));
+        Assert.That(summary.Contains("The Destroyer is harder"), Is.EqualTo(level >= 6));
+        Assert.That(summary.Contains("Endless Mode unlocked"), Is.EqualTo(level == 9));
+    }
+
+
+    [Test]
     public void Show_BindsExactProgressDetailsScrapTabsAndUnlockStateFromAuthoredTemplates()
     {
         AchievementDefinition achievement = CreateAchievement("crusher", "CRUSHER", "Crush five enemies.", 5f, 25);
@@ -71,7 +352,7 @@ public class ObjectivesMenuUIPresenterTests
         Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Objectives));
         Assert.That(fixture.ObjectivesTabRoot.activeSelf, Is.True);
         Assert.That(fixture.UnlocksTabRoot.activeSelf, Is.False);
-        Assert.That(fixture.ScrapText.text, Is.EqualTo("SCRAP: 0"));
+        Assert.That(fixture.ScrapText.text, Is.EqualTo("0 SCRAP"));
         Assert.That(fixture.ObjectivesContent.childCount, Is.EqualTo(1));
 
         ObjectiveRowView row = fixture.ObjectivesContent.GetChild(0).GetComponent<ObjectiveRowView>();
@@ -85,9 +366,9 @@ public class ObjectivesMenuUIPresenterTests
         Assert.That(fixture.ObjectivesEmpty.activeSelf, Is.False);
         Assert.That(fixture.ObjectivesUnavailable.activeSelf, Is.False);
 
-        fixture.Presenter.ShowUnlocksTab();
+        fixture.Presenter.ShowItemsTab();
 
-        Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Unlocks));
+        Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Items));
         Assert.That(fixture.ObjectivesTabRoot.activeSelf, Is.False);
         Assert.That(fixture.UnlocksTabRoot.activeSelf, Is.True);
         Assert.That(fixture.UnlocksContent.childCount, Is.EqualTo(1));
@@ -138,61 +419,69 @@ public class ObjectivesMenuUIPresenterTests
     }
 
     [Test]
-    public void ScrapPurchase_ArmsThenBackCancelsAndSecondConfirmPurchasesExactlyOnce()
+    public void ScrapPurchase_OneClickPurchasesExactlyOnce()
     {
         _saveData.Scrap = 75;
         PassiveItemData item = CreatePassive("shock-coil", "Shock Coil", 50);
         PresenterFixture fixture = CreatePresenter(CreateCatalog(item));
         fixture.Presenter.Show();
-        fixture.Presenter.ShowUnlocksTab();
+        fixture.Presenter.ShowItemsTab();
 
+        Assert.That(fixture.PurchaseButtonLabel.text, Does.StartWith("PURCHASE").And.EndWith("50 SCRAP"));
         fixture.PurchaseButton.onClick.Invoke();
 
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.True);
-        Assert.That(_saveManager.Scrap, Is.EqualTo(75));
-        Assert.That(fixture.PurchaseButtonLabel.text, Is.EqualTo("CONFIRM — 50 SCRAP"));
-
-        fixture.Presenter.HandleBackRequested();
-
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.False);
-        Assert.That(fixture.Presenter.IsVisible, Is.True, "The first Back cancels an armed purchase instead of closing the screen.");
-        Assert.That(_saveManager.Scrap, Is.EqualTo(75));
-
-        fixture.PurchaseButton.onClick.Invoke();
-        fixture.PurchaseButton.onClick.Invoke();
-
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.False);
         Assert.That(_saveManager.Scrap, Is.EqualTo(25));
         Assert.That(_saveManager.IsUnlocked(item), Is.True);
         Assert.That(fixture.PurchaseButton.interactable, Is.False);
-        Assert.That(fixture.PurchaseButtonLabel.text, Is.EqualTo("OWNED"));
-        Assert.That(fixture.PurchaseFeedbackText.text, Is.EqualTo("PURCHASE COMPLETE"));
+        Assert.That(fixture.UnlockStatusText.text, Is.EqualTo("OWNED"));
+        Assert.That(fixture.PurchaseButton.gameObject.activeSelf, Is.False);
+        Assert.That(fixture.PurchaseFeedbackText.text, Is.Empty);
+
+        fixture.PurchaseButton.onClick.Invoke();
+        Assert.That(_saveManager.Scrap, Is.EqualTo(25));
     }
 
     [Test]
-    public void FocusingAnotherUnlockCard_CancelsArmedPurchaseWithoutSpendingScrap()
+    public void BuyingWithHideOwned_DoesNotRetargetRepeatedSubmit()
     {
         _saveData.Scrap = 100;
         PassiveItemData first = CreatePassive("first", "First", 40);
         PassiveItemData second = CreatePassive("second", "Second", 30);
         PresenterFixture fixture = CreatePresenter(CreateCatalog(first, second));
+        SetPrivate(fixture.Presenter, "_hideUnlockOwned", true);
         fixture.Presenter.Show();
-        fixture.Presenter.ShowUnlocksTab();
+        fixture.Presenter.ShowItemsTab();
+
+        fixture.PurchaseButton.onClick.Invoke();
         fixture.PurchaseButton.onClick.Invoke();
 
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.True);
-        Assert.That(fixture.Presenter.SelectedUnlockId, Is.EqualTo("first"));
-
-        UnlockCardView secondCard = fixture.UnlocksContent.GetChild(1).GetComponent<UnlockCardView>();
-        secondCard.Button.onClick.Invoke();
-
-        Assert.That(fixture.Presenter.IsPurchaseArmed, Is.False);
-        Assert.That(fixture.Presenter.SelectedUnlockId, Is.EqualTo("second"));
-        Assert.That(_saveManager.Scrap, Is.EqualTo(100));
-        Assert.That(_saveManager.IsUnlocked(first), Is.False);
+        Assert.That(_saveManager.Scrap, Is.EqualTo(60));
+        Assert.That(_saveManager.IsUnlocked(first), Is.True);
         Assert.That(_saveManager.IsUnlocked(second), Is.False);
+        Assert.That(fixture.PurchaseButton.interactable, Is.False);
     }
 
+    [Test]
+    public void WeaponsAndItems_AreSeparateAndBaseItemsAreOptIn()
+    {
+        PassiveItemData starter = CreatePassive("starter", "Starter", 0);
+        SetPrivate(starter, "_unlockedFromStart", true);
+        PassiveItemData purchasable = CreatePassive("other", "Other", 25);
+        PresenterFixture fixture = CreatePresenter(CreateCatalog(starter, purchasable));
+        fixture.Presenter.Show();
+        fixture.Presenter.ShowWeaponsTab();
+        Assert.That(fixture.Presenter.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Weapons));
+        Assert.That(fixture.Presenter.SelectedUnlockId, Is.Null);
+
+        fixture.Presenter.ShowItemsTab();
+        Assert.That(fixture.Presenter.SelectedUnlockId, Is.EqualTo("other"));
+        Assert.That(fixture.UnlocksContent.GetChild(0).gameObject.activeSelf, Is.True);
+        Assert.That(fixture.UnlocksContent.GetChild(1).gameObject.activeSelf, Is.False);
+
+        SetPrivate(fixture.Presenter, "_showStarterItems", true);
+        fixture.Presenter.RefreshContent();
+        Assert.That(fixture.UnlocksContent.GetChild(1).gameObject.activeSelf, Is.True);
+    }
     [Test]
     public void MissingObjectivePrefab_ShowsAuthoredUnavailableStateAndCreatesNoFallbackRows()
     {
@@ -239,7 +528,7 @@ public class ObjectivesMenuUIPresenterTests
 
         PresenterFixture fixture = CreatePresenter(CreateCatalog(items));
         fixture.Presenter.Show();
-        fixture.Presenter.ShowUnlocksTab();
+        fixture.Presenter.ShowItemsTab();
 
         UnlockCardView lastCard = fixture.UnlocksContent
             .GetChild(fixture.UnlocksContent.childCount - 1)

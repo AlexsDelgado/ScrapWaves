@@ -17,8 +17,11 @@ public class SpawnBalanceProfile : ScriptableObject
     [SerializeField, Tooltip("Intensidad 0–1 en función de minutos transcurridos desde que empezó el escalado (X=0 es el primer frame tras el retraso).")]
     private AnimationCurve _intensityOverMinutesAfterStart = DefaultIntensityCurve();
 
-    [SerializeField, Min(0.1f), Tooltip("Velocidad a la que se recorre la curva de intensidad. 3.5 alcanza cada punto 3.5 veces antes.")]
+    [SerializeField, Min(0.1f), Tooltip("Velocidad a la que se recorre la curva si no se repite.")]
     private float _difficultyRampSpeedMultiplier = 1f;
+
+    [SerializeField, Min(0f), Tooltip("Minutos por ciclo de dificultad, en el reloj de la partida. El retraso inicial solo ocupa parte del primer ciclo. 0 mantiene una sola curva sin repetir.")]
+    private float _difficultyCycleMinutes;
 
     [Header("Escalado por tiempo — efectos")]
     [SerializeField, Min(1f), Tooltip("Multiplicador de enemigos por oleada cuando la intensidad de tiempo es 1. El tiempo YA NO afecta la frecuencia de spawn, solo la cantidad.")]
@@ -104,6 +107,7 @@ public class SpawnBalanceProfile : ScriptableObject
     public float ScalingStartDelaySeconds => _scalingStartDelaySeconds;
     public AnimationCurve IntensityOverMinutesAfterStart => _intensityOverMinutesAfterStart;
     public float DifficultyRampSpeedMultiplier => _difficultyRampSpeedMultiplier;
+    public float DifficultyCycleMinutes => _difficultyCycleMinutes;
     public float MaxSpawnCountMultiplier => _maxSpawnCountMultiplier;
     public bool ScaleEnemyHealth => _scaleEnemyHealth;
     public float MaxEnemyHealthMultiplier => _maxEnemyHealthMultiplier;

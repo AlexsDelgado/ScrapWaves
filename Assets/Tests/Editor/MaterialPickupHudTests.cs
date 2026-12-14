@@ -3,6 +3,7 @@ using System.Reflection;
 using NUnit.Framework;
 using TMPro;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -37,6 +38,46 @@ public class MaterialPickupHudTests
             typeof(MaterialInventoryHUD).GetMethod("OnDisable", Private).Invoke(_controller, null);
         Object.DestroyImmediate(_hud);
         Object.DestroyImmediate(_player);
+    }
+
+    [Test]
+    public void GameplaySceneUsesTheCenteredMaterialStrip()
+    {
+        var scene = EditorSceneManager.OpenScene("Assets/Scenes/GameplayScene.unity", OpenSceneMode.Additive);
+        try
+        {
+            MaterialInventoryHUD strip = null;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                strip = Array.Find(root.GetComponentsInChildren<MaterialInventoryHUD>(true), h => h.name == "MaterialStrip");
+                if (strip != null) break;
+            }
+
+            Assert.That(strip, Is.Not.Null);
+            var content = (RectTransform)strip.GetComponentInChildren<MaterialInventoryDisplayView>(true).transform;
+            Assert.That(content.anchorMin, Is.EqualTo(new Vector2(.5f, 0f)));
+            Assert.That(content.anchorMax, Is.EqualTo(content.anchorMin));
+            AssertStartupLayout((RectTransform)strip.transform, content);
+        }
+        finally
+        {
+            EditorSceneManager.CloseScene(scene, true);
+        }
+    }
+
+    [Test]
+    public void MaterialStripIsCenteredAndSizedOnItsFirstLayoutBeforeAnyPickup()
+    {
+        var strip = (RectTransform)_controller.transform;
+        var display = (RectTransform)_view.transform;
+        var layoutRoot = AssertStartupLayout(strip, display);
+
+        Vector3 before = Row(MaterialType.Gears).localPosition;
+        Assert.That(Amount(MaterialType.Gears).text, Is.EqualTo("0"));
+        _inventory.AddPickup(MaterialType.Gears, 1);
+        UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(layoutRoot);
+        Assert.That(Row(MaterialType.Gears).localPosition, Is.EqualTo(before));
+        Assert.That(Amount(MaterialType.Gears).text, Is.EqualTo("1"));
     }
 
     [Test]
@@ -158,6 +199,23 @@ public class MaterialPickupHudTests
         Assert.That(Popup(MaterialType.Gears).gameObject.activeSelf, Is.False);
         _inventory.AddPickup(MaterialType.Wiring, 2);
         Assert.That(Popup(MaterialType.Wiring), Is.Null);
+    }
+
+    private static RectTransform AssertStartupLayout(RectTransform strip, RectTransform display)
+    {
+        var layoutRoot = strip.GetComponent<UnityEngine.UI.LayoutGroup>() != null ? strip : display;
+        UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(layoutRoot);
+
+        Assert.That(display.rect.height, Is.GreaterThanOrEqualTo(39f));
+        Assert.That(display.rect.width, Is.GreaterThan(500f));
+        var corners = new Vector3[4];
+        display.GetLocalCorners(corners);
+        Vector3 center = display.localPosition + (corners[0] + corners[2]) * .5f;
+        Vector3 bottom = display.localPosition + corners[0];
+        Assert.That(center.x, Is.EqualTo(0f).Within(.1f));
+        Assert.That(bottom.y, Is.EqualTo(0f).Within(.1f));
+
+        return layoutRoot;
     }
 
     private void Advance(float delta) => typeof(MaterialInventoryDisplayView)

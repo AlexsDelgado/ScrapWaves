@@ -232,7 +232,7 @@ public class WeaponClusterHud : MonoBehaviour
         WeaponInstance weapon = _weaponManager.GetCurrentManualWeapon();
         if (weapon?.Data == null)
         {
-            if (_weaponNameText != null) _weaponNameText.text = "Sin arma";
+            if (_weaponNameText != null) _weaponNameText.text = "No weapon";
             if (_weaponLevelText != null) _weaponLevelText.text = string.Empty;
             if (_ammoLabel != null) _ammoLabel.text = string.Empty;
             if (_ammoFill != null) _ammoFill.fillAmount = 0f;
@@ -263,11 +263,11 @@ public class WeaponClusterHud : MonoBehaviour
             if (weapon.State != WeaponState.Manual)
                 _abilityStatusText.text = string.Empty;
             else if (_weaponManager.CanUseAbility())
-                _abilityStatusText.text = "Lista [Q]";
+                _abilityStatusText.text = "Ready [Q]";
             else if (weapon.AbilityCooldownTimer > 0f)
-                _abilityStatusText.text = $"Enfriando [Q] ({weapon.AbilityCooldownTimer:0.#}s)";
+                _abilityStatusText.text = $"Cooling down [Q] ({weapon.AbilityCooldownTimer:0.#}s)";
             else
-                _abilityStatusText.text = "Sin munición [Q]";
+                _abilityStatusText.text = "No ammo [Q]";
         }
 
         if (_rotationCooldownFill != null)

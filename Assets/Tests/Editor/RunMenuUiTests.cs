@@ -9,6 +9,8 @@ using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 using Random = UnityEngine.Random;
@@ -554,6 +556,74 @@ public sealed class RunMenuUiTests
         Assert.That(harness.Inventory.GetAmount(MaterialType.SheetMetal), Is.EqualTo(85));
     }
 
+    [Test]
+    public void Crafting_EscapeClosesWithoutPausingUntilTheNextPress()
+    {
+        CraftingHarness harness = CreateCraftingHarness(1);
+        var cameraOwner = Track(new GameObject("Crafting camera fixture"));
+        cameraOwner.SetActive(false);
+        var camera = cameraOwner.AddComponent<ThirdPersonCamera>();
+        SetField(camera, "_lockCursorOnPlay", true);
+        SetField(harness.Controller, "_resolvedCamera", camera);
+        Time.timeScale = 0.75f;
+        IEnumerator presentation = harness.Controller.PresentCoroutine(harness.Service, harness.Inventory, () => { });
+        Assert.That(presentation.MoveNext(), Is.True);
+        Assert.That(GameplayPause.LockCount, Is.EqualTo(1));
+
+        GameObject pauseOwner = Track(new GameObject("Escape pause fixture"));
+        pauseOwner.SetActive(false);
+        PauseMenuUI pause = pauseOwner.AddComponent<PauseMenuUI>();
+        GameObject pauseRoot = Track(new GameObject("Pause root"));
+        pauseRoot.SetActive(false);
+        SetField(pause, "_root", pauseRoot);
+        SetField(pause, "_craftingUi", harness.Controller);
+        SetField(pause, "_missingSettingsServiceReported", true);
+        MethodInfo update = typeof(PauseMenuUI).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        const string playerUpdatesInEditMode = "RUN_PLAYER_UPDATES_IN_EDIT_MODE";
+        InputSettings inputSettings = InputSystem.settings;
+        var previousBackgroundBehavior = inputSettings.backgroundBehavior;
+        bool previousEditorUpdates = (bool)typeof(InputSettings).GetMethod("IsFeatureEnabled", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(inputSettings, new object[] { playerUpdatesInEditMode });
+        inputSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        inputSettings.SetInternalFeatureFlag(playerUpdatesInEditMode, true);
+        Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+        try
+        {
+            Tick(new KeyboardState(), false);
+            Tick(new KeyboardState(Key.Escape), true);
+            Assert.That(harness.Controller.IsVisible, Is.False);
+            Assert.That(harness.View.gameObject.activeSelf, Is.False);
+            Assert.That(pauseRoot.activeSelf, Is.False);
+            Assert.That(presentation.MoveNext(), Is.False);
+            Assert.That(GameplayPause.LockCount, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(0.75f));
+            Assert.That(typeof(ThirdPersonCamera).GetField("_lookBlockedByUi", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(camera), Is.False);
+
+            Tick(new KeyboardState(), false);
+            Assert.That(pauseRoot.activeSelf, Is.False);
+            Tick(new KeyboardState(Key.Escape), true);
+            Assert.That(pauseRoot.activeSelf, Is.True);
+            Assert.That(GameplayPause.LockCount, Is.EqualTo(1));
+            typeof(PauseMenuUI).GetMethod("Resume", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(pause, null);
+        }
+        finally
+        {
+            InputSystem.RemoveDevice(keyboard);
+            inputSettings.SetInternalFeatureFlag(playerUpdatesInEditMode, previousEditorUpdates);
+            inputSettings.backgroundBehavior = previousBackgroundBehavior;
+        }
+
+        void Tick(KeyboardState state, bool pressed)
+        {
+            InputSystem.QueueStateEvent(keyboard, state);
+            InputSystem.Update();
+            keyboard.MakeCurrent();
+            Assert.That(keyboard.escapeKey.wasPressedThisFrame, Is.EqualTo(pressed));
+            update.Invoke(pause, null);
+        }
+    }
+
     [UnityTest]
     public IEnumerator Tinker_PlayModePresenterDisableResumesMandatoryChoiceAndPointerAward()
     {
@@ -971,7 +1041,7 @@ public sealed class RunMenuUiTests
     private static void AssertFonts(GameObject root)
     {
         TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
-            "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+            "Assets/Fonts/Barlow/Barlow Regular SDF.asset");
         foreach (TMP_Text text in root.GetComponentsInChildren<TMP_Text>(true)) Assert.That(text.font, Is.EqualTo(font), text.name);
     }
 

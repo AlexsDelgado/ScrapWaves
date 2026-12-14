@@ -11,7 +11,8 @@ public enum TitleScreenLocalState
     Objectives,
     Settings,
     QuitConfirmation,
-    PlayerNameEntry
+    PlayerNameEntry,
+    Play
 }
 
 [DisallowMultipleComponent]
@@ -40,6 +41,7 @@ public sealed class TitleScreenScreenStack : MonoBehaviour, ICancelHandler
     }
 
     [Header("Authored local screens")]
+    [SerializeField] private LocalScreenBinding _play;
     [SerializeField] private LocalScreenBinding _objectives;
     [SerializeField] private LocalScreenBinding _settings;
     [SerializeField] private LocalScreenBinding _quitConfirmation;
@@ -60,6 +62,8 @@ public sealed class TitleScreenScreenStack : MonoBehaviour, ICancelHandler
     private LocalScreenBinding[] _bindings;
     private LocalScreenBinding _activeBinding;
     private GameObject _returnFocus;
+    private GameObject _parentReturnFocus;
+    private LocalScreenBinding _parentBinding;
     private Coroutine _transition;
     private Coroutine _focusRestore;
     private bool _externalInputLocked;
@@ -74,8 +78,9 @@ public sealed class TitleScreenScreenStack : MonoBehaviour, ICancelHandler
         ? _activeBinding.State
         : TitleScreenLocalState.MainMenu;
     public bool IsInputLocked => _externalInputLocked || _localTransitionLocked;
+    public bool HasPlayBinding => _play != null && _play.IsValid;
     public bool HasPlayerNameEntryBinding => _playerNameEntry != null && _playerNameEntry.IsValid;
-    public bool HasValidBindings => _objectives != null && _objectives.IsValid &&
+    public bool HasValidBindings => HasPlayBinding && _objectives != null && _objectives.IsValid &&
                                     _objectivesPresenter != null &&
                                     _settings != null && _settings.IsValid &&
                                     _quitConfirmation != null && _quitConfirmation.IsValid;
@@ -87,7 +92,7 @@ public sealed class TitleScreenScreenStack : MonoBehaviour, ICancelHandler
 
     private void Awake()
     {
-        _bindings = new[] { _objectives, _settings, _quitConfirmation, _playerNameEntry };
+        _bindings = new[] { _play, _objectives, _settings, _quitConfirmation, _playerNameEntry };
         for (int i = 0; i < _bindings.Length; i++)
         {
             LocalScreenBinding binding = _bindings[i];
@@ -133,7 +138,8 @@ public sealed class TitleScreenScreenStack : MonoBehaviour, ICancelHandler
 
     public bool Open(TitleScreenLocalState state, GameObject returnFocus)
     {
-        if (state == TitleScreenLocalState.MainMenu || _activeBinding != null || IsInputLocked)
+        bool nestedName = state == TitleScreenLocalState.PlayerNameEntry && CurrentState == TitleScreenLocalState.Play;
+        if (state == TitleScreenLocalState.MainMenu || (_activeBinding != null && !nestedName) || IsInputLocked)
             return false;
 
         LocalScreenBinding binding = FindBinding(state);
@@ -143,6 +149,13 @@ public sealed class TitleScreenScreenStack : MonoBehaviour, ICancelHandler
             return false;
         }
 
+        if (nestedName)
+        {
+            _parentBinding = _activeBinding;
+            _parentReturnFocus = _returnFocus;
+            _parentBinding.CanvasGroup.interactable = false;
+            _parentBinding.CanvasGroup.blocksRaycasts = false;
+        }
         _activeBinding = binding;
         _returnFocus = returnFocus;
         if (_focusRestore != null)
@@ -257,12 +270,20 @@ public sealed class TitleScreenScreenStack : MonoBehaviour, ICancelHandler
 
         TitleScreenLocalState closedState = binding.State;
         SetVisibleImmediate(binding, false, false);
-        _activeBinding = null;
-        _mainMenuPresentation?.SetMainMenuDimmed(false, _reducedMotion);
+        _activeBinding = _parentBinding;
+        _parentBinding = null;
+        if (_activeBinding == null)
+            _mainMenuPresentation?.SetMainMenuDimmed(false, _reducedMotion);
+        else
+        {
+            _activeBinding.CanvasGroup.interactable = !_externalInputLocked;
+            _activeBinding.CanvasGroup.blocksRaycasts = !_externalInputLocked;
+        }
         _localTransitionLocked = false;
         _transition = null;
         GameObject focusTarget = _returnFocus;
-        _returnFocus = null;
+        _returnFocus = _parentReturnFocus;
+        _parentReturnFocus = null;
         if (focusTarget != null && (IsInputLocked || !TryFocus(focusTarget)))
             _focusRestore = StartCoroutine(FocusWhenReadable(focusTarget));
         _audioFeedback?.PlayLocalClose();

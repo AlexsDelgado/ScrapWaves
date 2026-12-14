@@ -9,6 +9,7 @@ using UnityEngine.VFX;
 /// y se desactivan unos segundos después de pararlos, para que las partículas terminen de apagarse.
 /// </summary>
 [DisallowMultipleComponent]
+[DefaultExecutionOrder(110)]
 public sealed class PlayerPowerupVfx : MonoBehaviour
 {
     private const float DeactivateDelay = 2.5f;
@@ -16,9 +17,12 @@ public sealed class PlayerPowerupVfx : MonoBehaviour
     private readonly Dictionary<TemporaryPowerupType, List<VisualEffect>> _effects = new();
     private readonly Dictionary<VisualEffect, float> _pendingDeactivate = new();
     private readonly List<VisualEffect> _expired = new();
+    private readonly Dictionary<VisualEffect, Vector3> _speedOffsets = new();
+    private PlayerAnimationDriver _animation;
 
     private void Awake()
     {
+        _animation = GetComponent<PlayerAnimationDriver>();
         foreach (VisualEffect effect in GetComponentsInChildren<VisualEffect>(true))
         {
             if (!TryResolveType(effect, out TemporaryPowerupType type))
@@ -28,6 +32,8 @@ public sealed class PlayerPowerupVfx : MonoBehaviour
                 _effects[type] = list = new List<VisualEffect>();
 
             list.Add(effect);
+            if (type == TemporaryPowerupType.ExtraSpeed)
+                _speedOffsets[effect] = effect.transform.localPosition;
             effect.Stop();
             effect.gameObject.SetActive(false);
         }
@@ -54,6 +60,22 @@ public sealed class PlayerPowerupVfx : MonoBehaviour
         }
     }
 
+    private void LateUpdate()
+    {
+        Transform anchor = _animation != null ? _animation.BodyVfxAnchor : null;
+        if (anchor == null) return;
+
+        foreach (var pair in _speedOffsets)
+            if (pair.Key != null && pair.Key.gameObject.activeSelf)
+                PositionSpeedEffect(pair.Key, anchor, pair.Value);
+    }
+
+    private static void PositionSpeedEffect(VisualEffect effect, Transform anchor, Vector3 offset)
+    {
+        Transform emitter = effect.transform;
+        emitter.position = anchor.position + emitter.parent.TransformVector(offset);
+    }
+
     public bool Has(TemporaryPowerupType type) => _effects.ContainsKey(type);
 
     /// <summary>Enciende los VFX del powerup. Devuelve false si ese tipo no tiene VFX enlazado.</summary>
@@ -69,6 +91,8 @@ public sealed class PlayerPowerupVfx : MonoBehaviour
                 continue;
 
             _pendingDeactivate.Remove(effect);
+            if (type == TemporaryPowerupType.ExtraSpeed && _animation != null && _animation.BodyVfxAnchor != null)
+                PositionSpeedEffect(effect, _animation.BodyVfxAnchor, _speedOffsets[effect]);
             effect.gameObject.SetActive(true);
             effect.Reinit();
             effect.Play();

@@ -12,6 +12,10 @@ public sealed class TitleScreenController : MonoBehaviour
 {
     [Header("Authored production controls")]
     [SerializeField] private Button _playButton;
+    [SerializeField] private Button _startRunButton;
+    [SerializeField] private TMP_Text _playWelcomeLabel;
+    [SerializeField] private TMP_Text _playScrapLabel;
+    [SerializeField] private TMP_Text _settingsScrapLabel;
     [SerializeField] private Button _tutorialButton;
     [SerializeField] private Button _objectivesButton;
     [SerializeField] private Button _settingsButton;
@@ -41,6 +45,7 @@ public sealed class TitleScreenController : MonoBehaviour
     [SerializeField] private GameObject _playerProfileRoot;
     [SerializeField] private TMP_Text _welcomeLabel;
     [SerializeField] private Button _changeNameButton;
+    [SerializeField] private TMP_Text _scrapBalanceLabel;
 
     [Header("Authored item views")]
     [SerializeField] private MainMenuItemView _playItem;
@@ -57,9 +62,11 @@ public sealed class TitleScreenController : MonoBehaviour
     private bool _launchRequested;
     private bool _changingName;
     private DemoLeaderboardPlayerProfile _playerProfile;
+    private SaveManager _saveManager;
 
     public bool IncludeTestingButtons => _includeTestingButtons;
     public Button PlayButton => _playButton;
+    public Button StartRunButton => _startRunButton;
     public Button TutorialButton => _tutorialButton;
     public Button ObjectivesButton => _objectivesButton;
     public Button SettingsButton => _settingsButton;
@@ -103,11 +110,25 @@ public sealed class TitleScreenController : MonoBehaviour
 
     private void Start()
     {
+        _saveManager = SaveManager.Instance;
+        if (_saveManager != null)
+            _saveManager.OnScrapChanged += RefreshScrapBalance;
+        RefreshScrapBalance();
         TryApplyInitialFocus();
+    }
+
+    private void RefreshScrapBalance()
+    {
+        string label = _saveManager != null ? $"{_saveManager.Scrap:N0} SCRAP" : "- SCRAP";
+        if (_scrapBalanceLabel != null) _scrapBalanceLabel.text = label;
+        if (_playScrapLabel != null) _playScrapLabel.text = label;
+        if (_settingsScrapLabel != null) _settingsScrapLabel.text = label;
     }
 
     private void OnDestroy()
     {
+        if (_saveManager != null)
+            _saveManager.OnScrapChanged -= RefreshScrapBalance;
         if (_screenStack != null)
         {
             _screenStack.ScreenClosed -= HandleScreenClosed;
@@ -175,19 +196,27 @@ public sealed class TitleScreenController : MonoBehaviour
         RequestPlay(true);
     }
 
-    private void LoadPlay()
+    private void OpenPlay()
     {
-        RequestPlay(false);
+        if (_screenStack == null || !_screenStack.HasPlayBinding)
+        {
+            RequestPlay(false);
+            return;
+        }
+        if (_screenStack.Open(TitleScreenLocalState.Play, _playButton.gameObject))
+            _presentation?.PlayConfirm(_playItem);
     }
+
+    private void StartRun() => RequestPlay(false);
 
     private void RequestPlay(bool tutorial)
     {
         if (_launchRequested || _nameEntryRequested ||
             (_sceneTransition != null && _sceneTransition.IsTransitioning) ||
-            (_screenStack != null && (_screenStack.IsInputLocked || _screenStack.CurrentState != TitleScreenLocalState.MainMenu)))
+            (_screenStack != null && (_screenStack.IsInputLocked || _screenStack.CurrentState != (_screenStack.HasPlayBinding ? TitleScreenLocalState.Play : TitleScreenLocalState.MainMenu))))
             return;
 
-        _presentation?.PlayConfirm(_playItem);
+        _presentation?.PlayConfirm(null);
         _tutorialRequested = tutorial;
         if (!DemoLeaderboardEnabled)
         {
@@ -201,7 +230,7 @@ public sealed class TitleScreenController : MonoBehaviour
             return;
         }
 
-        OpenNameEntry(false, tutorial ? _tutorialButton : _playButton);
+        OpenNameEntry(false, tutorial ? _tutorialButton : (_startRunButton ?? _playButton));
     }
 
     private void ChangePlayerName()
@@ -343,6 +372,11 @@ public sealed class TitleScreenController : MonoBehaviour
             _welcomeLabel.richText = false;
             _welcomeLabel.text = hasName ? $"Welcome back, {_playerProfile.Name}!" : string.Empty;
         }
+        if (_playWelcomeLabel != null)
+        {
+            _playWelcomeLabel.richText = false;
+            _playWelcomeLabel.text = hasName ? $"Welcome back, {_playerProfile.Name}!" : string.Empty;
+        }
         ConfigureNavigation();
     }
 
@@ -418,7 +452,10 @@ public sealed class TitleScreenController : MonoBehaviour
     private void TryApplyInitialFocus()
     {
         if (!_initialFocusApplied && Focus(_playButton))
+        {
+            _presentation?.NotifySelected(_playItem, false, silent: true);
             _initialFocusApplied = true;
+        }
     }
 
     private void HandleTransitioningChanged(bool transitioning)
@@ -447,7 +484,8 @@ public sealed class TitleScreenController : MonoBehaviour
         if (_wired)
             return;
         _wired = true;
-        Wire(_playButton, LoadPlay);
+        Wire(_playButton, OpenPlay);
+        Wire(_startRunButton, StartRun);
         Wire(_changeNameButton, ChangePlayerName);
         Wire(_objectivesButton, OpenObjectives);
         Wire(_settingsButton, OpenSettings);
@@ -462,7 +500,8 @@ public sealed class TitleScreenController : MonoBehaviour
         if (!_wired)
             return;
         _wired = false;
-        Unwire(_playButton, LoadPlay);
+        Unwire(_playButton, OpenPlay);
+        Unwire(_startRunButton, StartRun);
         Unwire(_changeNameButton, ChangePlayerName);
         Unwire(_objectivesButton, OpenObjectives);
         Unwire(_settingsButton, OpenSettings);
@@ -501,10 +540,9 @@ public sealed class TitleScreenController : MonoBehaviour
     {
         List<Button> destinations = new(6);
         AddVisibleDestination(destinations, _playButton);
-        AddVisibleDestination(destinations, _settingsButton);
         AddVisibleDestination(destinations, _objectivesButton);
+        AddVisibleDestination(destinations, _settingsButton);
         AddVisibleDestination(destinations, _quitButton);
-        AddVisibleDestination(destinations, _tutorialButton);
         if (_includeTestingButtons)
         {
             AddVisibleDestination(destinations, _weaponSandboxButton);

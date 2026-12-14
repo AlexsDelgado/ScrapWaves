@@ -20,6 +20,7 @@ public class LevelExitPressure : MonoBehaviour
     private float[] _spawnMultipliers = { 2f, 3f, 4f };
 
     private bool _active;
+    public DoorEndgame DoorEndgame { get; private set; }
     private float _startTime;
     private int _currentTier = -1;
 
@@ -38,6 +39,9 @@ public class LevelExitPressure : MonoBehaviour
             _bossManager = FindAnyObjectByType<BossManager>();
         if (_eliteSpawner == null)
             _eliteSpawner = FindAnyObjectByType<OverheatEliteWaveSpawner>();
+        DoorEndgame = GetComponent<DoorEndgame>();
+        if (DoorEndgame == null) DoorEndgame = gameObject.AddComponent<DoorEndgame>();
+        DoorEndgame.Configure(FindAnyObjectByType<ExitDoor>(), _bossManager);
     }
 
     private void OnEnable()

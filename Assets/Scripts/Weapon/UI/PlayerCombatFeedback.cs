@@ -6,6 +6,8 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public class PlayerCombatFeedback : MonoBehaviour
 {
+    private const float OverlayOpacityScale = 0.28f;
+
     public static event Action<PlayerCombatFeedback> BecameAvailable;
 
     [SerializeField] private PlayerHealth _playerHealth;
@@ -74,7 +76,7 @@ public class PlayerCombatFeedback : MonoBehaviour
 
         _flashTimer = 0f;
         if (_damageFlash != null)
-            _damageFlash.color = WithAlpha(_damageTint, 0f);
+            _damageFlash.color = SoftOverlay(_damageTint, 0f);
     }
 
     private void OnStunned()
@@ -82,7 +84,7 @@ public class PlayerCombatFeedback : MonoBehaviour
         if (_stunOverlay != null)
         {
             float alpha = _reducedMotion || !_screenFlashEnabled ? 0.18f : 0.35f;
-            _stunOverlay.color = WithAlpha(_stunTint, alpha);
+            _stunOverlay.color = SoftOverlay(_stunTint, alpha);
         }
     }
 
@@ -157,10 +159,11 @@ public class PlayerCombatFeedback : MonoBehaviour
     }
 #endif
 
-    private static Color WithAlpha(Color color, float alpha)
+    private static Color SoftOverlay(Color color, float alpha)
     {
-        color.a = alpha;
-        return color;
+        var muted = Color.Lerp(color, new Color(0.35f, 0.35f, 0.35f), 0.45f);
+        muted.a = alpha * OverlayOpacityScale;
+        return muted;
     }
 
     private void Update()
@@ -171,11 +174,11 @@ public class PlayerCombatFeedback : MonoBehaviour
             {
                 _flashTimer -= Time.deltaTime;
                 float t = Mathf.Clamp01(_flashTimer / 0.15f);
-                _damageFlash.color = WithAlpha(_damageTint, 0.45f * t);
+                _damageFlash.color = SoftOverlay(_damageTint, 0.45f * t);
             }
             else
             {
-                _damageFlash.color = WithAlpha(_damageTint, 0f);
+                _damageFlash.color = SoftOverlay(_damageTint, 0f);
             }
         }
 
@@ -186,11 +189,11 @@ public class PlayerCombatFeedback : MonoBehaviour
                 float pulse = _reducedMotion || !_screenFlashEnabled
                     ? 0.14f
                     : 0.12f + 0.1f * (0.5f + 0.5f * Mathf.Sin(Time.time * 12f));
-                _invulnOverlay.color = WithAlpha(_invulnTint, pulse);
+                _invulnOverlay.color = SoftOverlay(_invulnTint, pulse);
             }
             else
             {
-                _invulnOverlay.color = WithAlpha(_invulnTint, 0f);
+                _invulnOverlay.color = SoftOverlay(_invulnTint, 0f);
             }
 
             if (_burnIcon != null)
@@ -206,8 +209,8 @@ public class PlayerCombatFeedback : MonoBehaviour
                     ? 0.18f
                     : 0.18f + 0.08f * Mathf.Sin(Time.time * 8f);
                 _stunOverlay.color = stunned
-                    ? WithAlpha(_stunTint, stunAlpha)
-                    : WithAlpha(_stunTint, 0f);
+                    ? SoftOverlay(_stunTint, stunAlpha)
+                    : SoftOverlay(_stunTint, 0f);
             }
             if (_stunLabel != null)
                 _stunLabel.gameObject.SetActive(stunned);

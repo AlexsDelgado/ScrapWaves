@@ -24,6 +24,7 @@ public sealed class PlayerUpperLevelOverheat : MonoBehaviour
     private float _lastPlatformFeetY;
     // Latched once the player drops well below that platform; cleared only by landing on an upper platform again.
     private bool _droppedOff;
+    private bool _arenaIncinerationActive;
 
     private void Awake()
     {
@@ -66,7 +67,7 @@ public sealed class PlayerUpperLevelOverheat : MonoBehaviour
 
     private void Tick(float deltaTime)
     {
-        if (_platformState == null || !_platformState.IsRunActive || _upperLevelVolume == null ||
+        if (_arenaIncinerationActive || _platformState == null || !_platformState.IsRunActive || _upperLevelVolume == null ||
             _overheatManager == null || !_overheatManager.IsOverheating)
         {
             ResetHazard();
@@ -129,8 +130,7 @@ public sealed class PlayerUpperLevelOverheat : MonoBehaviour
         if (healthLost > 0 && _platformState.IsRunActive && _overheatManager.IsOverheating &&
             _fireBurst != null && _fireBurst.gameObject.activeInHierarchy)
         {
-            ClearFireBurst();
-            _fireBurst.Play(false);
+            PlayFireBurst();
         }
     }
 
@@ -149,6 +149,28 @@ public sealed class PlayerUpperLevelOverheat : MonoBehaviour
         _exposure = 0f;
         _tickRemaining = 0f;
         ClearFireBurst();
+    }
+
+    public void SetArenaIncinerationActive()
+    {
+        _arenaIncinerationActive = true;
+        ClearFireBurst();
+    }
+
+    public ParticleSystem CreateHazardFireCopy()
+    {
+        if (_fireBurst == null) return null;
+        ParticleSystem copy = Instantiate(_fireBurst, _fireBurst.transform.parent, false);
+        copy.name = "Incineration fire burst";
+        copy.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+        return copy;
+    }
+
+    public void PlayFireBurst()
+    {
+        if (_fireBurst == null || !_fireBurst.gameObject.activeInHierarchy) return;
+        ClearFireBurst();
+        _fireBurst.Play(false);
     }
 
     private void ClearFireBurst()

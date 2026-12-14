@@ -86,11 +86,13 @@ public static class DestroyerPrefabMenu
         DestroyerMouthWeakPoint weakPoint = weakPointTransform.gameObject.AddComponent<DestroyerMouthWeakPoint>();
         weakPointTransform.gameObject.SetActive(false);
 
-        Transform muzzle = CreateChild(instance.transform, "MissileMuzzle", new Vector3(0f, 0.5f, 0.6f));
+        Transform leftEye = CreateChild(instance.transform, "LeftEyeMuzzle", new Vector3(-.25f, .5f, .6f));
+        Transform rightEye = CreateChild(instance.transform, "RightEyeMuzzle", new Vector3(.25f, .5f, .6f));
 
         DestroyerBehavior behavior = instance.AddComponent<DestroyerBehavior>();
         SerializedObject behaviorSo = new SerializedObject(behavior);
-        behaviorSo.FindProperty("_missileMuzzle").objectReferenceValue = muzzle;
+        behaviorSo.FindProperty("_leftEyeMuzzle").objectReferenceValue = leftEye;
+        behaviorSo.FindProperty("_rightEyeMuzzle").objectReferenceValue = rightEye;
         behaviorSo.FindProperty("_missilePrefab").objectReferenceValue = missilePrefab;
         behaviorSo.FindProperty("_mouth").objectReferenceValue = mouth;
         behaviorSo.FindProperty("_weakPoint").objectReferenceValue = weakPoint;
@@ -99,7 +101,7 @@ public static class DestroyerPrefabMenu
         PrefabUtility.SaveAsPrefabAsset(instance, DestroyerPrefabPath);
         Object.DestroyImmediate(instance);
         AssetDatabase.SaveAssets();
-        Debug.Log($"Creado prefab del Destroyer en {DestroyerPrefabPath}. Revisá posiciones de Mouth/WeakPoint/MissileMuzzle (son placeholder).");
+        Debug.Log($"Creado prefab del Destroyer en {DestroyerPrefabPath}. Revisá posiciones de Mouth/WeakPoint/LeftEyeMuzzle/RightEyeMuzzle (son placeholder).");
     }
 
     [MenuItem("ScrapWaves/Enemies/Assign Destroyer As Second Boss In Scene")]

@@ -20,9 +20,21 @@ public class PlayerHealth : MonoBehaviour
     private float _lastDamageTime;
     private float _regenerationRemainder;
     private bool _isDead;
+#if UNITY_EDITOR
+    private bool _debugDamageImmune;
+
+    public void SetDebugDamageImmunity(bool enabled)
+    {
+        _debugDamageImmune = enabled;
+        if (enabled)
+            ClearBurn();
+    }
+#endif
+
     private readonly List<Collider> _playerCollisionColliders = new();
     private readonly List<Collider> _enemyCollisionColliders = new();
-    private readonly List<IgnoredEnemyCollisionPair> _ignoredEnemyCollisionPairs = new();
+    private HashSet<(Collider Player, Collider Enemy)> _ignoredEnemyCollisionPairs = new();
+    private HashSet<(Collider Player, Collider Enemy)> _nextEnemyCollisionPairs = new();
 
     private const float BurnTickInterval = 0.5f;
     private float _burnRemaining;
@@ -43,6 +55,7 @@ public class PlayerHealth : MonoBehaviour
 
     /// <summary>Cambios en cargas de escudo (equipar/subir de nivel, consumir, recargar).</summary>
     public event Action OnShieldChanged;
+    public event Action OnShieldHit;
 
     /// <summary>Se dispara una vez al llegar a 0 HP (para <see cref="GameManager"/>).</summary>
     public event System.Action OnPlayerDied;
@@ -72,6 +85,7 @@ public class PlayerHealth : MonoBehaviour
 
     /// <summary>Daño directo (no burn); para flash de impacto en HUD.</summary>
     public event Action OnHitDamageTaken;
+    public event Action<int> OnHealthLost;
 
     /// <summary>Grants pickup/ability protection against hits and burn, without shortening an existing grant.</summary>
     public void GrantInvulnerability(float seconds)
@@ -249,6 +263,9 @@ public class PlayerHealth : MonoBehaviour
     /// </summary>
     public void ApplyBurn(float seconds, int dps)
     {
+#if UNITY_EDITOR
+        if (_debugDamageImmune) return;
+#endif
         if (EntranceCinematic.StartupHeld) return;
         if (IsBurnProtected) return;
         if (seconds <= 0f || dps <= 0 || _isDead || _currentHealth <= 0)
@@ -262,16 +279,22 @@ public class PlayerHealth : MonoBehaviour
 
     private void ApplyBurnTick(int amount)
     {
+#if UNITY_EDITOR
+        if (_debugDamageImmune) return;
+#endif
         if (IsBurnProtected) return;
         if (amount <= 0 || _currentHealth <= 0 || _isDead)
             return;
 
+        int healthBefore = _currentHealth;
         int finalAmount = PlayerStatMath.ApplyDamageResistance(Stats, amount);
         _currentHealth -= finalAmount;
         if (_currentHealth < 0)
             _currentHealth = 0;
 
         RegisterDamageTaken(Time.time);
+        int healthLost = healthBefore - _currentHealth;
+        if (healthLost > 0) OnHealthLost?.Invoke(healthLost);
         OnHealthChanged?.Invoke();
 
         if (_currentHealth <= 0 && !_isDead)
@@ -326,8 +349,14 @@ public class PlayerHealth : MonoBehaviour
     public int TakeUpperLevelOverheatDamage(int amount) =>
         TakeDamageInternal(amount, bypassInvulnerability: true);
 
-    private int TakeDamageInternal(int amount, bool bypassInvulnerability)
+    public int TakeEndlessFissureDamage() =>
+        TakeDamageInternal(Mathf.Max(1, _currentHealth / 2), bypassInvulnerability: true, bypassDefense: true);
+
+    private int TakeDamageInternal(int amount, bool bypassInvulnerability, bool bypassDefense = false)
     {
+#if UNITY_EDITOR
+        if (_debugDamageImmune) return 0;
+#endif
         if (EntranceCinematic.StartupHeld) return 0;
         if (amount <= 0 || _currentHealth <= 0 || _isDead)
             return 0;
@@ -338,7 +367,7 @@ public class PlayerHealth : MonoBehaviour
         if (!bypassInvulnerability && IsInvulnerable)
             return 0;
 
-        if (_shieldCharges > 0)
+        if (!bypassDefense && _shieldCharges > 0)
         {
             _shieldCharges--;
             _invulnerableUntil = Mathf.Max(_invulnerableUntil, Time.time + _hitInvulnerabilitySeconds);
@@ -346,11 +375,12 @@ public class PlayerHealth : MonoBehaviour
             RegisterDamageTaken(Time.time);
             ChallengeProgressTracker.NotifyPlayerDamaged(this, _currentHealth, _currentHealth);
             OnShieldChanged?.Invoke();
+            OnShieldHit?.Invoke();
             return 0;
         }
 
         int healthBefore = _currentHealth;
-        int finalAmount = PlayerStatMath.ApplyDamageResistance(Stats, amount);
+        int finalAmount = bypassDefense ? amount : PlayerStatMath.ApplyDamageResistance(Stats, amount);
         _currentHealth -= finalAmount;
         if (_currentHealth < 0)
             _currentHealth = 0;
@@ -363,6 +393,7 @@ public class PlayerHealth : MonoBehaviour
 
         AudioManager.TryPlayPlayerHurt();
         OnHitDamageTaken?.Invoke();
+        if (healthLost > 0) OnHealthLost?.Invoke(healthLost);
         OnHealthChanged?.Invoke();
 
         if (_currentHealth <= 0 && !_isDead)
@@ -421,7 +452,6 @@ public class PlayerHealth : MonoBehaviour
     {
         CollectPlayerCollisionColliders();
         EnemyRegistry.CollectActiveEnemyColliders(_enemyCollisionColliders);
-        RemoveStaleEnemyCollisionIgnores();
 
         for (int p = 0; p < _playerCollisionColliders.Count; p++)
         {
@@ -435,13 +465,16 @@ public class PlayerHealth : MonoBehaviour
                 if (enemyCollider == null || playerCollider == enemyCollider)
                     continue;
 
-                if (ContainsIgnoredEnemyCollisionPair(playerCollider, enemyCollider))
-                    continue;
-
-                Physics.IgnoreCollision(playerCollider, enemyCollider, true);
-                _ignoredEnemyCollisionPairs.Add(new IgnoredEnemyCollisionPair(playerCollider, enemyCollider));
+                var pair = (playerCollider, enemyCollider);
+                _nextEnemyCollisionPairs.Add(pair);
+                if (!_ignoredEnemyCollisionPairs.Remove(pair))
+                    Physics.IgnoreCollision(playerCollider, enemyCollider, true);
             }
         }
+
+        // Only pairs absent from the new snapshot remain in the previous set.
+        ClearEnemyCollisionIgnores();
+        (_ignoredEnemyCollisionPairs, _nextEnemyCollisionPairs) = (_nextEnemyCollisionPairs, _ignoredEnemyCollisionPairs);
     }
 
     private void CollectPlayerCollisionColliders()
@@ -456,57 +489,14 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
-    private void RemoveStaleEnemyCollisionIgnores()
-    {
-        for (int i = _ignoredEnemyCollisionPairs.Count - 1; i >= 0; i--)
-        {
-            IgnoredEnemyCollisionPair pair = _ignoredEnemyCollisionPairs[i];
-            if (pair.PlayerCollider != null
-                && pair.EnemyCollider != null
-                && _playerCollisionColliders.Contains(pair.PlayerCollider)
-                && _enemyCollisionColliders.Contains(pair.EnemyCollider))
-                continue;
-
-            RestoreIgnoredEnemyCollisionPair(pair);
-            _ignoredEnemyCollisionPairs.RemoveAt(i);
-        }
-    }
-
-    private bool ContainsIgnoredEnemyCollisionPair(Collider playerCollider, Collider enemyCollider)
-    {
-        for (int i = 0; i < _ignoredEnemyCollisionPairs.Count; i++)
-        {
-            IgnoredEnemyCollisionPair pair = _ignoredEnemyCollisionPairs[i];
-            if (pair.PlayerCollider == playerCollider && pair.EnemyCollider == enemyCollider)
-                return true;
-        }
-
-        return false;
-    }
-
     private void ClearEnemyCollisionIgnores()
     {
-        for (int i = _ignoredEnemyCollisionPairs.Count - 1; i >= 0; i--)
-            RestoreIgnoredEnemyCollisionPair(_ignoredEnemyCollisionPairs[i]);
+        foreach (var pair in _ignoredEnemyCollisionPairs)
+        {
+            if (pair.Player != null && pair.Enemy != null)
+                Physics.IgnoreCollision(pair.Player, pair.Enemy, false);
+        }
 
         _ignoredEnemyCollisionPairs.Clear();
-    }
-
-    private static void RestoreIgnoredEnemyCollisionPair(IgnoredEnemyCollisionPair pair)
-    {
-        if (pair.PlayerCollider != null && pair.EnemyCollider != null)
-            Physics.IgnoreCollision(pair.PlayerCollider, pair.EnemyCollider, false);
-    }
-
-    private readonly struct IgnoredEnemyCollisionPair
-    {
-        public readonly Collider PlayerCollider;
-        public readonly Collider EnemyCollider;
-
-        public IgnoredEnemyCollisionPair(Collider playerCollider, Collider enemyCollider)
-        {
-            PlayerCollider = playerCollider;
-            EnemyCollider = enemyCollider;
-        }
     }
 }

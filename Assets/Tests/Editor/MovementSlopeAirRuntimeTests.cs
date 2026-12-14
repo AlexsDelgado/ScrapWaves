@@ -352,6 +352,69 @@ public sealed class MovementSlopeAirRuntimeTests
     }
 
     [UnityTest]
+    public IEnumerator NativeFlatRun_CanSlideAfterMovementSpeedUpgrade()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        using (var rig = new Rig(new Vector3(0f, 1.71f, 0f)))
+        {
+            rig.Surface(0f, 0f);
+            var stats = rig.Actor.GetComponent<PlayerStats>();
+            stats.AddModifier(new StatModifier(StatType.MovementSpeed, 1.6f, StatUpgradeSource.LevelUp,
+                modifierType: StatModifierType.Multiplicative));
+            yield return AssertFlatRunStartsSlide(rig);
+        }
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator NativeFlatRun_CanSlideWithCollectedSpeedPowerup()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        var profile = AssetDatabase.LoadAssetAtPath<PowerupBalanceProfile>("Assets/Data/Balance/PowerupBalanceProfile.asset");
+        Assert.That(profile, Is.Not.Null);
+        PowerupBalanceProfile.SetActive(profile);
+        try
+        {
+            using var rig = new Rig(new Vector3(0f, 1.71f, 0f));
+            rig.Surface(0f, 0f, 160f);
+            var controller = rig.Actor.AddComponent<TemporaryPowerupController>();
+            float baseSpeed = rig.WalkSpeed;
+            var item = new GameObject("Speed power-up");
+            item.transform.SetParent(rig.Root.transform, false);
+            item.transform.position = rig.Actor.transform.position + Vector3.up * 0.3f;
+            var pickup = item.AddComponent<TemporaryPowerupPickup>();
+            pickup.Activate(null, TemporaryPowerupType.ExtraSpeed);
+            yield return Wait(rig, () => controller.ActiveBuff == TemporaryPowerupType.ExtraSpeed, 3f);
+            Assert.That(rig.WalkSpeed / baseSpeed, Is.EqualTo(profile.ExtraSpeed.MovementSpeedMultiplier.Evaluate(controller.CurrentLevelT)).Within(.01f));
+
+            yield return AssertFlatRunStartsSlide(rig);
+            Assert.That(controller.ActiveBuff, Is.EqualTo(TemporaryPowerupType.ExtraSpeed));
+        }
+        finally
+        {
+            PowerupBalanceProfile.ClearActive(profile);
+        }
+        yield return new ExitPlayMode();
+    }
+
+    private static IEnumerator AssertFlatRunStartsSlide(Rig rig)
+    {
+        int dashes = 0, slides = 0;
+        rig.Movement.OnDashStarted += () => dashes++;
+        rig.Movement.OnSlideStarted += () => slides++;
+        rig.Pump.Keys = new[] { Key.W };
+        yield return Wait(rig, () => rig.Movement.IsGroundedOnSurface && rig.Movement.PlanarSpeed >= rig.WalkSpeed - .01f, 3f);
+        rig.Pump.Keys = new[] { Key.W, Key.LeftCtrl };
+        yield return Wait(rig, () => rig.Movement.IsSliding, 1f);
+        Assert.That(slides, Is.EqualTo(1));
+        Assert.That(dashes, Is.Zero);
+        Assert.That(rig.Movement.PlanarSpeed, Is.GreaterThan(rig.WalkSpeed - 1f));
+    }
+
+
+    [UnityTest]
     public IEnumerator NativeWalkingOnFlatAndUphill_RemainsCrouch()
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

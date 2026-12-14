@@ -144,6 +144,8 @@ public class ExitDoor : MonoBehaviour
         return true;
     }
 
+    internal void Discover() => _exitObjective?.DiscoverDoor();
+
     private void HandleAllKeysCollected()
     {
         if (_state != ExitDoorState.Locked)

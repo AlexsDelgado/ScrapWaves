@@ -101,13 +101,13 @@ public static class CraftingReadoutAuthoring
     private static void AuthorNotice(CraftingMenuView view)
     {
         view.UpgradePreviewNotice = view.UpgradePanel.transform.Find("ConfiguredStatsHeading").GetComponent<TMP_Text>();
-        view.UpgradePreviewNotice.text = "Current gameplay stats; unchanged values are marked.";
+        view.UpgradePreviewNotice.text = "UPGRADE STATS";
         view.UpgradePreviewNotice.fontSize = 16;
         view.UpgradePreviewNotice.textWrappingMode = TextWrappingModes.Normal;
         view.UpgradePreviewNotice.overflowMode = TextOverflowModes.Overflow;
         view.UpgradePreviewNotice.alignment = TextAlignmentOptions.TopLeft;
-        view.UpgradePreviewNotice.rectTransform.sizeDelta = new Vector2(view.UpgradePreviewNotice.rectTransform.sizeDelta.x, 40);
-        view.UpgradePreviewNotice.rectTransform.anchoredPosition = new Vector2(view.UpgradePreviewNotice.rectTransform.anchoredPosition.x, -88);
+        view.UpgradePreviewNotice.rectTransform.sizeDelta = new Vector2(view.UpgradePreviewNotice.rectTransform.sizeDelta.x, 20);
+        view.UpgradePreviewNotice.rectTransform.anchoredPosition = new Vector2(view.UpgradePreviewNotice.rectTransform.anchoredPosition.x, -78);
     }
     public static void AuthorMenu(CraftingMenuView view)
     {

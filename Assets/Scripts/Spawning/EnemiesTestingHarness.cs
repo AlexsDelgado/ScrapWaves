@@ -82,6 +82,13 @@ public class EnemiesTestingHarness : MonoBehaviour
 
     private string _maxActiveEnemiesField;
 
+#if UNITY_EDITOR
+    [Header("Stalker test")]
+    [SerializeField] private GigaWormBehavior _stalkerTestPrefab;
+    private GigaWormBehavior _testStalker;
+    private string _stalkerTestFeedback;
+#endif
+
     private readonly struct SpawnedRecord
     {
         public readonly EnemySpawnKind Kind;
@@ -261,6 +268,9 @@ public class EnemiesTestingHarness : MonoBehaviour
 
     private void ClearAll()
     {
+#if UNITY_EDITOR
+        RemoveTestStalker();
+#endif
         _spawned.Clear();
         EnemyLifecycleCoordinator.ClearAllForQa();
 
@@ -363,7 +373,92 @@ public class EnemiesTestingHarness : MonoBehaviour
         x += DrawPanel(new Rect(x, top, 360f, height), "DYNAMIC ROULETTE", DrawRouletteSection) + gap;
         x += DrawPanel(new Rect(x, top, 200f, height), "CONTINUOUS SPAWNER", DrawContinuousSection) + gap;
         DrawPanel(new Rect(x, top, 210f, height), "UTILITIES", DrawUtilitiesSection);
+#if UNITY_EDITOR
+        if (_stalkerTestPrefab != null)
+            DrawPanel(new Rect(10f, top + height + gap, 274f, 150f), "STALKER TEST", DrawStalkerTestSection);
+#endif
     }
+
+#if UNITY_EDITOR
+    private void DrawStalkerTestSection()
+    {
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("Spawn at Full HP")) SpawnTestStalker(false);
+        if (GUILayout.Button("Spawn at Half HP")) SpawnTestStalker(true);
+        GUILayout.EndHorizontal();
+
+        bool previousEnabled = GUI.enabled;
+        GUI.enabled = previousEnabled && _testStalker != null;
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("Force Next Chase")) _testStalker.ForceNextChaseForTesting();
+        if (GUILayout.Button("Remove Stalker")) RemoveTestStalker();
+        GUILayout.EndHorizontal();
+        GUI.enabled = previousEnabled;
+
+        if (_testStalker != null)
+        {
+            EnemyHealth health = _testStalker.GetComponent<EnemyHealth>();
+            GUILayout.Label($"HP: {health.CurrentHealth}/{health.MaxHealth}");
+            GUILayout.Label(_testStalker.TestChaseStatus);
+        }
+        if (!string.IsNullOrEmpty(_stalkerTestFeedback))
+            GUILayout.Label(_stalkerTestFeedback);
+    }
+
+    private GigaWormBehavior SpawnTestStalker(bool halfHealth)
+    {
+        Transform player = ResolvePlayer();
+        if (player == null || _stalkerTestPrefab == null)
+        {
+            _stalkerTestFeedback = "Player or Stalker prefab is not ready.";
+            return null;
+        }
+
+        Vector3 forward = Vector3.ProjectOnPlane(player.forward, Vector3.up).normalized;
+        if (forward.sqrMagnitude < .01f) forward = Vector3.forward;
+        float referenceY = player.position.y;
+        var movement = player.GetComponentInParent<PlayerMovement>();
+        if (movement != null && movement.TryGetGroundSupport(out Collider support) &&
+            support.Raycast(new Ray(player.position + Vector3.up * 2f, Vector3.down), out RaycastHit foot, 5f))
+            referenceY = foot.point.y;
+
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 candidate = player.position + Quaternion.AngleAxis(i * 45f, Vector3.up) * forward * 12f;
+            if (EnemySpawnBlockVolume.Blocks(candidate) || !SpawnGroundUtility.TrySampleGround(
+                candidate, referenceY, _maxAbsSpawnSurfaceDeltaY, _groundRaycastMask, _fallbackGroundRaycastMask,
+                _raycastStartHeight, _raycastMaxDistance, 0f, out _, out Vector3 floor, out Vector3 normal) ||
+                Mathf.Abs(floor.y - referenceY) > _maxAbsSpawnSurfaceDeltaY || normal.y < .65f)
+                continue;
+
+            RemoveTestStalker();
+            _testStalker = Instantiate(_stalkerTestPrefab, floor, Quaternion.identity);
+            _testStalker.name = "Stalker (Chase Test)";
+            _testStalker.EnableChaseRotationForTesting();
+            if (halfHealth)
+            {
+                EnemyHealth health = _testStalker.GetComponent<EnemyHealth>();
+                int damage = health.MaxHealth - Mathf.Max(1, health.MaxHealth / 2);
+                var request = new DamageRequest(damage, damage, DamageChannel.Status);
+                health.ApplyHitZoneDamage(in request, 1f);
+            }
+            return _testStalker;
+        }
+        _stalkerTestFeedback = "No valid spawn point. Move into the open arena.";
+        return null;
+    }
+
+    private void RemoveTestStalker()
+    {
+        if (_testStalker != null)
+        {
+            _testStalker.gameObject.SetActive(false);
+            Destroy(_testStalker.gameObject);
+            _testStalker = null;
+        }
+        _stalkerTestFeedback = null;
+    }
+#endif
 
     private void DrawPlayerSection()
     {

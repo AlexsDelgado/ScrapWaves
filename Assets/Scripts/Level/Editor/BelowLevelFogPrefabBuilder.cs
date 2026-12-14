@@ -4,16 +4,16 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// Crea material + prefab de niebla de piso inferior (Cull Back + fade al cruzar).
+/// Creates the shared material and unit-cube mesh for low industrial fog banks.
 /// </summary>
 public static class BelowLevelFogPrefabBuilder
 {
     private const string ShaderPath = "Assets/GameFeel/Shaders/BelowLevelFog.shader";
     private const string MaterialPath = "Assets/GameFeel/Materials/BelowLevelFog.mat";
     private const string PrefabFolder = "Assets/Prefabs/Level";
-    private const string PrefabPath = PrefabFolder + "/BelowLevelFogPlane.prefab";
+    private const string PrefabPath = PrefabFolder + "/Volumetric Fog.prefab";
 
-    [MenuItem("ScrapWaves/Level/Create Below Level Fog Prefab")]
+    [MenuItem("ScrapWaves/Level/Create Volumetric Fog Prefab")]
     public static void Create()
     {
         Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
@@ -28,7 +28,7 @@ public static class BelowLevelFogPrefabBuilder
         if (!Directory.Exists(PrefabFolder))
             Directory.CreateDirectory(PrefabFolder);
 
-        Color fogColor = new Color(0.45f, 0.52f, 0.6f, 0.92f);
+        Color fogColor = new Color(0.83f, 0.93f, 0.8f, 0.65f);
         Material material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
         if (material == null)
         {
@@ -37,33 +37,28 @@ public static class BelowLevelFogPrefabBuilder
         }
 
         material.shader = shader;
-        if (material.HasProperty("_BaseColor"))
-            material.SetColor("_BaseColor", fogColor);
-        if (material.HasProperty("_NoiseStrength"))
-            material.SetFloat("_NoiseStrength", 0.2f);
-        if (material.HasProperty("_EdgeFade"))
-            material.SetFloat("_EdgeFade", 0.15f);
-        if (material.HasProperty("_Visibility"))
-            material.SetFloat("_Visibility", 1f);
+        material.SetColor("_BaseColor", fogColor);
+        material.SetFloat("_Density", 0.16f);
+        material.SetFloat("_EdgeFade", 0.08f);
+        material.SetFloat("_NoiseScale", 0.075f);
+        material.SetFloat("_NoiseStrength", 1f);
+        material.SetFloat("_Scattering", 1.2f);
+        material.SetFloat("_Visibility", 1f);
+        material.SetVector("_Wind", new Vector4(0.23f, 0f, 0.11f, 0f));
         EditorUtility.SetDirty(material);
 
-        GameObject root = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        root.name = "BelowLevelFogPlane";
-        Object.DestroyImmediate(root.GetComponent<MeshCollider>());
+        GameObject root = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        root.name = "Volumetric Fog";
+        Object.DestroyImmediate(root.GetComponent<BoxCollider>());
 
         Transform t = root.transform;
-        t.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        t.localScale = new Vector3(300f, 300f, 1f);
+        t.localScale = new Vector3(38f, 1.8f, 14f);
 
         MeshRenderer renderer = root.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = material;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-
-        // Add by name so Editor assembly still compiles if runtime script is mid-import.
-        var fadeType = System.Type.GetType("BelowLevelFogFade, Assembly-CSharp");
-        if (fadeType != null && root.GetComponent(fadeType) == null)
-            root.AddComponent(fadeType);
+        renderer.receiveShadows = true;
+        root.AddComponent<GroundFogWake>();
 
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         Object.DestroyImmediate(root);
@@ -74,7 +69,7 @@ public static class BelowLevelFogPrefabBuilder
         if (prefab != null)
             Selection.activeObject = prefab;
 
-        Debug.Log($"[BelowLevelFog] Prefab listo en {PrefabPath}. Colocalo en el límite entre pisos (normal hacia arriba).", prefab);
+        Debug.Log($"[BelowLevelFog] Prefab listo en {PrefabPath}. Ubicar la base del volumen sobre el suelo.", prefab);
     }
 }
 #endif

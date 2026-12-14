@@ -24,6 +24,7 @@ public readonly struct WeaponDamageFactors
     public readonly float RangeMultiplier;
     public readonly float DamageScale;
     public readonly float AdditionalScale;
+    public readonly float FinalMetaMultiplier;
     public readonly float FinalDamage;
 
     /// <summary>Stat CriticalDamage al momento del disparo; 0 si no fue crítico.</summary>
@@ -50,7 +51,8 @@ public readonly struct WeaponDamageFactors
         int sourceLevel = 0,
         WeaponUpgradePath sourcePath = WeaponUpgradePath.None,
         WeaponStatMode mode = WeaponStatMode.Automatic,
-        bool hasAuthoredDamage = false)
+        bool hasAuthoredDamage = false,
+        float finalMetaMultiplier = 1f)
     {
         SourceWeaponType = sourceWeaponType;
         SourceLevel = sourceLevel;
@@ -69,13 +71,14 @@ public readonly struct WeaponDamageFactors
         RangeMultiplier = rangeMultiplier;
         DamageScale = damageScale;
         AdditionalScale = additionalScale;
+        FinalMetaMultiplier = finalMetaMultiplier;
         FinalDamage = finalDamage;
     }
 
     /// <summary>Producto de toda la cadena; debe reproducir <see cref="FinalDamage"/>.</summary>
     public float Product => BaseDamage * LevelMultiplier * PathMultiplier * StatDamageMultiplier
         * AbilityMultiplier * CritMultiplier * EliteMultiplier * RangeMultiplier
-        * DamageScale * AdditionalScale;
+        * DamageScale * AdditionalScale * FinalMetaMultiplier;
 }
 
 public readonly struct WeaponDamageRoll
@@ -135,6 +138,7 @@ public readonly struct WeaponDamageContext
     public readonly float BaseDamage;
     public readonly float ReferenceDamage;
     public readonly float TargetNeutralDamage;
+    private readonly float _finalMetaDamage;
     public readonly float EliteDamageMultiplier;
     public readonly int ActionSequenceId;
     public readonly DamageFeedbackKind DamageKind;
@@ -192,6 +196,7 @@ public readonly struct WeaponDamageContext
         BaseDamage = 0f;
         ReferenceDamage = 0f;
         TargetNeutralDamage = 0f;
+        _finalMetaDamage = stats != null ? stats.GetFinalMetaMultiplier(StatType.DamageMultiplier) : 1f;
         EliteDamageMultiplier = 1f;
         ActionSequenceId = Mathf.Max(0, actionSequenceId);
         DamageKind = damageKind;
@@ -217,7 +222,7 @@ public readonly struct WeaponDamageContext
         PathMultiplier = HasAuthoredDamage ? 1f : WeaponDamageResolver.GetPathDamageMultiplier(weapon);
         damage *= PathMultiplier;
 
-        StatDamageMultiplier = Mathf.Max(0f, stats.GetStat(StatType.DamageMultiplier));
+        StatDamageMultiplier = Mathf.Max(0f, stats.GetInRunStat(StatType.DamageMultiplier));
         damage *= StatDamageMultiplier;
 
         if (isAbilityDamage)
@@ -227,7 +232,7 @@ public readonly struct WeaponDamageContext
         }
 
         EliteDamageMultiplier = Mathf.Max(0f, stats.GetStat(StatType.EliteDamageMultiplier));
-        ReferenceDamage = damage * DamageScale;
+        ReferenceDamage = VictoryTier.ApplyFinal(damage * DamageScale, _finalMetaDamage);
 
         IsCritical = CanCrit && WeaponDamageResolver.RollCrit(stats, weapon);
         if (IsCritical)
@@ -270,6 +275,7 @@ public readonly struct WeaponDamageContext
         BaseDamage = source.BaseDamage;
         ReferenceDamage = source.ReferenceDamage * safeDamageScale;
         TargetNeutralDamage = source.TargetNeutralDamage;
+        _finalMetaDamage = source._finalMetaDamage;
         EliteDamageMultiplier = source.EliteDamageMultiplier;
         LevelMultiplier = source.LevelMultiplier;
         PathMultiplier = source.PathMultiplier;
@@ -365,6 +371,7 @@ public readonly struct WeaponDamageContext
         damage *= eliteMultiplier;
         damage *= rangeMultiplier;
         damage *= DamageScale * safeAdditionalScale;
+        damage = VictoryTier.ApplyFinal(damage, _finalMetaDamage);
 
         if (report)
             WeaponDamageResolver.ReportDamageResolved(new WeaponDamageRoll(
@@ -394,7 +401,8 @@ public readonly struct WeaponDamageContext
                     SourceLevel,
                     SourcePath,
                     Mode,
-                    HasAuthoredDamage)));
+                    HasAuthoredDamage,
+                    _finalMetaDamage)));
 
         return damage;
     }
@@ -470,10 +478,17 @@ public static class WeaponDamageResolver
     // Legacy callers retain the player-only chance and the existing inclusive roll.
     public static bool RollCrit(PlayerStats stats) => RollCrit(stats, null);
 
+    public static WeaponResolvedStat ResolveFinalCriticalChance(PlayerStats stats, WeaponInstance instance)
+    {
+        WeaponResolvedStat authored = WeaponStatAuthoringResolver.ResolveCriticalChance(instance,
+            stats.GetInRunStat(StatType.CriticalChance));
+        float final = Mathf.Clamp01(VictoryTier.ApplyFinal(authored.Value, stats.GetFinalMetaMultiplier(StatType.CriticalChance)));
+        return new WeaponResolvedStat(final, authored.Source, instance);
+    }
+
     public static bool RollCrit(PlayerStats stats, WeaponInstance instance)
     {
-        WeaponResolvedStat chance = WeaponStatAuthoringResolver.ResolveCriticalChance(instance,
-            stats.GetStat(StatType.CriticalChance));
+        WeaponResolvedStat chance = ResolveFinalCriticalChance(stats, instance);
         // Preserve the random sample point even for explicit zero/one values.
         float sample = UnityEngine.Random.value;
         return chance.IsAuthored

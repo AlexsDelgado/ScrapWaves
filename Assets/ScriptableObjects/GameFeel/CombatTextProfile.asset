@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CombatTextProfile
   Enabled: 1
   ViewPrefab: {fileID: 1993236972265241321, guid: df23d8c8fbf90c74fba36f5789323313, type: 3}
-  FontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  DefaultFontMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  FontAsset: {fileID: 11400000, guid: fd0d7fc7f6538704f8e688c111c532b0, type: 2}
+  DefaultFontMaterial: {fileID: 7694257616176721525, guid: fd0d7fc7f6538704f8e688c111c532b0, type: 2}
   CompactLargeNumbers: 1
   RendererSortingOrder: 800
   WorldTextScale: 0.1

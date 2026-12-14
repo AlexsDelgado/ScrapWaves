@@ -167,9 +167,9 @@ public class WeaponLevelUpHandler : MonoBehaviour
             return string.Empty;
 
         if (!offer.IsUpgrade)
-            return "Nueva arma para tu loadout.";
+            return "New weapon for your loadout.";
 
         int current = offer.TargetInstance?.Level ?? 1;
-        return $"Mejora nivel {current} → {current + 1}.";
+        return $"Upgrade from level {current} → {current + 1}.";
     }
 }

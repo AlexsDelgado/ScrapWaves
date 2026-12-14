@@ -6,7 +6,7 @@ public class ReticlePresentationLogicTests
     [TestCase(WeaponType.RocketLauncher, false, ReticleMode.CircleDot)]
     [TestCase(WeaponType.RocketLauncher, true, ReticleMode.RocketLock)]
     [TestCase(WeaponType.Mortar, false, ReticleMode.Mortar)]
-    [TestCase(WeaponType.Flamethrower, false, ReticleMode.WideBrackets)]
+    [TestCase(WeaponType.Flamethrower, false, ReticleMode.FlameParentheses)]
     [TestCase(WeaponType.RotatingBlade, false, ReticleMode.WideBrackets)]
     public void ResolveMode_ReturnsExpectedMode(
         WeaponType weaponType,

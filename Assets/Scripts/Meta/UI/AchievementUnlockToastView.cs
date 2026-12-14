@@ -115,7 +115,7 @@ public sealed class AchievementUnlockToastView : MonoBehaviour
         iconRect.anchorMin = iconRect.anchorMax = new Vector2(0f, 0.5f);
         iconRect.pivot = new Vector2(0f, 0.5f);
         iconRect.anchoredPosition = new Vector2(12f, 0f);
-        view._header = CreateLabel(panel.transform, "Header", "Objetivo completado", 16f, 46f, -10f,
+        view._header = CreateLabel(panel.transform, "Header", "Objective complete", 16f, 46f, -10f,
             TextAlignmentOptions.TopLeft, HudUiFactory.MutedTextColor);
         view._title = CreateLabel(panel.transform, "Title", "Achievement", 22f, 22f, -28f,
             TextAlignmentOptions.TopLeft, Color.white);

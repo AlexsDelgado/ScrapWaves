@@ -26,6 +26,8 @@ public class GameManager : MonoBehaviour
     [SerializeField, Min(1), Tooltip("Obsoleto: la victoria es por puerta de salida. Se conserva solo para referencia.")]
     private int _bossKillsRequiredForVictory = 2;
 
+    [SerializeField] private AdvancementBalanceProfile _advancementProfile;
+
     private GameState _state = GameState.Playing;
     private int _bossKills;
     private bool _holdsUiPause;
@@ -33,6 +35,8 @@ public class GameManager : MonoBehaviour
     public GameState State => _state;
     public bool IsPlaying => _state == GameState.Playing;
     public int BossKills => _bossKills;
+    public VictoryTier RunTier { get; private set; }
+    public AdvancementBalanceProfile AdvancementProfile => _advancementProfile;
 
     private void Awake()
     {
@@ -41,6 +45,7 @@ public class GameManager : MonoBehaviour
         if (_bossManager == null)
             _bossManager = FindAnyObjectByType<BossManager>();
 
+        RunTier = new VictoryTier(SaveManager.Instance != null ? SaveManager.Instance.TotalEscapes : 0, _advancementProfile);
         RunSessionStats.Reset();
         DemoLeaderboardSession.BeginGameplay();
     }
@@ -93,7 +98,7 @@ public class GameManager : MonoBehaviour
         if (_state != GameState.Playing)
             return;
 
-        EnterEndState(GameState.Victory, "¡VICTORIA!");
+        EnterEndState(GameState.Victory, "VICTORY!");
     }
 
     private void EnterEndState(GameState endState, string message)
@@ -107,7 +112,10 @@ public class GameManager : MonoBehaviour
         Time.timeScale = 0f;
         GameplayPause.SetHeld(ref _holdsUiPause, true);
 
-        DemoLeaderboardSession.SubmitResult(endState == GameState.Victory);
+#if UNITY_EDITOR
+        if (SaveManager.Instance == null || !SaveManager.Instance.IsTestingAdvancement)
+#endif
+            DemoLeaderboardSession.SubmitResult(endState == GameState.Victory);
         ReportRunToSaveSystem(endState == GameState.Victory);
 
         if (RunEndScreenUI.Instance == null)
@@ -118,7 +126,9 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        RunEndScreenUI.Instance.Show(endState, message);
+        int savedTier = new VictoryTier(SaveManager.Instance != null ? SaveManager.Instance.TotalEscapes : 0).Level;
+        int earnedTier = endState == GameState.Victory && !TutorialDirector.IsActive && savedTier > RunTier.Level ? savedTier : 0;
+        RunEndScreenUI.Instance.Show(endState, message, earnedTier);
     }
 
     /// <summary>Reinicia escena o menú (Time.timeScale = 1 antes de cargar).</summary>

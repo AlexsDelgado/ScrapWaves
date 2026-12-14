@@ -17,6 +17,7 @@ internal static class PickupVfxGameplaySmoke
     private static MaterialDrop _drop;
     private static TemporaryPowerupPickup _powerup;
     private static MeshRenderer _materials, _powers;
+    private static Transform _player;
     private static Material[] _originalMaterials, _originalPowers;
 
     static PickupVfxGameplaySmoke()
@@ -30,7 +31,7 @@ internal static class PickupVfxGameplaySmoke
             throw new Exception("Provide isolated profile.");
         SessionState.SetBool(Run, true);
         EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity");
-        GameplayPickupVfxTool.SetStyles(0, 0);
+        GameplayPickupVfxTool.SetStyles(GroundPickupReadability.ProductionStyle, GroundPickupReadability.ProductionStyle);
         EditorApplication.update += Tick;
         EditorApplication.EnterPlaymode();
     }
@@ -77,12 +78,8 @@ internal static class PickupVfxGameplaySmoke
                     _powerup = Object.FindObjectsByType<TemporaryPowerupPickup>(FindObjectsSortMode.None).Single(d => d.transform.position.x > 345f);
                     _materials = _drop.transform.Find("Visuals").GetComponentsInChildren<MeshRenderer>().First(r => r.enabled);
                     _powers = _powerup.GetComponentsInChildren<MeshRenderer>().First(r => r.enabled);
-                    _originalMaterials = _materials.sharedMaterials;
-                    _originalPowers = _powers.sharedMaterials;
-                    _variant = 1;
-                    GameplayPickupVfxTool.SetStyles(1, 0);
                     _after = now + .5;
-                    _stage++;
+                    _stage = 6;
                     break;
                 case 2:
                     Check(_materials.sharedMaterial.shader.name == "DumpsterFire/Prototype/PickupReadability", "Fresnel did not reach real material.");
@@ -106,10 +103,10 @@ internal static class PickupVfxGameplaySmoke
                         Check(mat.GetFloat("_Cel") == (_variant == 2 || _variant == 7 ? 1 : 0), "Wrong cel.");
                         Check(mat.GetFloat("_Glow") == (_variant == 3 || _variant == 5 ? .9f : 0), "Wrong glow.");
                     }
-                    var auras = GameplayPickupVfxTool.PreviewObject.GetComponentsInChildren<MeshRenderer>();
+                    var auras = new[] { Aura(_drop), Aura(_powerup) };
                     int expected = _variant == 4 || _variant >= 6 ? 2 : 0;
-                    Check(auras.Count(r => r.transform.position.x > 345f) == expected, "Wrong visible aura count at " + _variant + " (actual " + auras.Count(r => r.transform.position.x > 345f) + ", pickup heights " + _drop.transform.position.y + " / " + _powerup.transform.position.y + ")");
-                    Check(GameplayPickupVfxTool.PreviewObject.GetComponentsInChildren<Collider>(true).Length == 0, "Aura added colliders.");
+                    Check(auras.Count(r => r != null && r.enabled) == expected, "Wrong visible aura count at " + _variant);
+                    Check(auras.All(r => r == null || r.GetComponent<Collider>() == null), "Aura added colliders.");
                     Debug.Log("PICKUP_VFX_SMOKE variant " + _variant + " passed");
                     if (++_variant <= 7) GameplayPickupVfxTool.SetStyles(_variant, _variant);
                     else
@@ -121,16 +118,66 @@ internal static class PickupVfxGameplaySmoke
                     _after = now + .45;
                     break;
                 case 4:
-                    Check(_materials.sharedMaterials.SequenceEqual(_originalMaterials), "Material pool release did not restore.");
-                    Check(_powers.sharedMaterials.SequenceEqual(_originalPowers), "Power-up pool release did not restore.");
-                    GameplayPickupVfxTool.SetStyles(0, 0);
-                    Check(SceneNavigation.LoadTitle(), "Return to Title failed.");
-                    _stage++;
+                    Check(!Aura(_drop).enabled && !Aura(_powerup).enabled, "Pool release left an aura on.");
+                    Check(MaterialPool.GetInstance().TrySpawn(new Vector3(352, 25.5f, 352), MaterialType.Gears, 1), "Material respawn failed.");
+                    Check(TemporaryPowerupPool.GetInstance().TrySpawn(new Vector3(350, 25, 352), TemporaryPowerupType.FullHeal), "Power-up respawn failed.");
+                    _drop = Object.FindObjectsByType<MaterialDrop>(FindObjectsSortMode.None).Single(d => d.transform.position.x > 345f);
+                    _powerup = Object.FindObjectsByType<TemporaryPowerupPickup>(FindObjectsSortMode.None).Single(d => d.transform.position.x > 345f);
+                    GameplayPickupVfxTool.SetStyles(GroundPickupReadability.ProductionStyle, GroundPickupReadability.ProductionStyle);
+                    _after = now + .5;
+                    _stage = 10;
                     break;
                 case 5:
                     if (scene.name != "TitleScreen" || GameplayPickupVfxTool.PreviewObject == null) return;
                     Debug.Log("PICKUP_VFX_SMOKE PASS title, gameplay, independent selectors, all variants, real pools and restoration");
                     End(0);
+                    break;
+                case 6:
+                    if (Aura(_drop) == null || Aura(_powerup) == null) return;
+                    Check(Aura(_drop).enabled && Aura(_powerup).enabled, "Default ground aura missing.");
+                    Check(_materials.sharedMaterial.GetFloat("_Rim") == 1.5f && _powers.sharedMaterial.GetFloat("_Rim") == 1.5f,
+                        "Default Fresnel missing.");
+                    _player = PlayerMovement.PlayerTransform;
+                    var receiver = MaterialPickupReceiver.Instance;
+                    if (receiver == null || _player == null) return;
+                    var startPosition = _player.position;
+                    Vector3 receiverOffset = receiver.PickupPoint - startPosition;
+                    SetPlayerPosition(_drop.transform.position + Vector3.forward * 4f - receiverOffset);
+                    TickPickup(_drop);
+                    Check(!Aura(_drop).enabled, "Material aura stayed visible in attraction range.");
+
+                    var worldPickup = _powerup.GetComponent<WorldPickup>();
+                    float powerupRange = PlayerStatMath.GetPickupRange(_player.GetComponentInParent<PlayerStats>(), worldPickup.PickupRadius);
+                    worldPickup.MagnetRadius = powerupRange + 2f;
+                    worldPickup.MagnetSpeed = 1f;
+                    SetPlayerPosition(_powerup.transform.position + Vector3.forward * (powerupRange + 1f));
+                    TickPickup(worldPickup);
+                    Check(!Aura(_powerup).enabled, "Power-up aura stayed visible in attraction range.");
+                    Check(_drop.gameObject.activeInHierarchy && _powerup.gameObject.activeInHierarchy,
+                        "Pickups were collected before the aura check.");
+                    Check(_materials.sharedMaterial.GetFloat("_Rim") == 1.5f && _powers.sharedMaterial.GetFloat("_Rim") == 1.5f,
+                        "Crossing pickup range removed Fresnel.");
+                    SetPlayerPosition(startPosition);
+                    TickPickup(_drop);
+                    TickPickup(worldPickup);
+                    Check(Aura(_drop).enabled && Aura(_powerup).enabled, "Auras did not return after leaving attraction range.");
+                    GameplayPickupVfxTool.SetStyles(0, 0);
+                    _after = now + .4;
+                    _stage = 9;
+                    break;
+                case 9:
+                    _originalMaterials = _materials.sharedMaterials;
+                    _originalPowers = _powers.sharedMaterials;
+                    _variant = 1;
+                    GameplayPickupVfxTool.SetStyles(1, 0);
+                    _after = now + .45;
+                    _stage = 2;
+                    break;
+                case 10:
+                    if (Aura(_drop) == null || Aura(_powerup) == null) return;
+                    Check(Aura(_drop).enabled && Aura(_powerup).enabled, "Respawned pickups did not show their auras.");
+                    Check(SceneNavigation.LoadTitle(), "Return to Title failed.");
+                    _stage = 5;
                     break;
             }
         }
@@ -139,6 +186,20 @@ internal static class PickupVfxGameplaySmoke
             Debug.LogError("PICKUP_VFX_SMOKE FAIL " + ex);
             End(1);
         }
+    }
+
+    private static MeshRenderer Aura(Component pickup) =>
+        pickup.transform.Find("Ground Pickup Aura")?.GetComponent<MeshRenderer>();
+
+    private static void TickPickup(MonoBehaviour pickup) =>
+        pickup.GetType().GetMethod("Update", System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic).Invoke(pickup, null);
+
+    private static void SetPlayerPosition(Vector3 position)
+    {
+        if (_player.TryGetComponent(out Rigidbody body)) body.position = position;
+        _player.position = position;
+        Physics.SyncTransforms();
     }
 
     private static void Check(bool pass, string why)

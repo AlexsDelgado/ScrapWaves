@@ -113,9 +113,9 @@ public class ThirdPersonCamera : MonoBehaviour
     }
 
     /// <summary>Called by UI flows that need mouse control instead of camera look.</summary>
-    public void SetLookBlockedByUi(bool blocked)
+    public void SetLookBlockedByUi(bool blocked, bool refreshCursor = false)
     {
-        if (blocked == _lookBlockedByUi)
+        if (!refreshCursor && blocked == _lookBlockedByUi)
             return;
 
         _lookBlockedByUi = blocked;

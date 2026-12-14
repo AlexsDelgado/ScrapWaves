@@ -114,7 +114,7 @@ public class HellfireSlimeBehavior : EnemyBehaviorBase
     private void TickLaunching()
     {
         FacePlanar(_launchDir, _rotationSpeed);
-        float step = _launchSpeed * Time.deltaTime;
+        float step = _launchSpeed * SpawnMovementScale * Time.deltaTime;
         transform.position += _launchDir * step;
         _travelled += step;
 
@@ -158,7 +158,8 @@ public class HellfireSlimeBehavior : EnemyBehaviorBase
         if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 60f, _groundMask, QueryTriggerInteraction.Ignore))
             pos.y = hit.point.y;
 
-        EnemyTimedAreaPool.TrySpawn(_fireAreaPrefab, pos, Quaternion.identity);
+        if (EnemyTimedAreaPool.TrySpawn(_fireAreaPrefab, pos, Quaternion.identity, out GameObject area)
+            && area.TryGetComponent(out FireArea fire)) fire.ConfigureSourceScale(EnemyOutgoingDamageScale.ResolveMultiplier(this));
     }
 
     private void Die()

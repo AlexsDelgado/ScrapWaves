@@ -9,6 +9,9 @@ public sealed class SettingsScreenUI : MonoBehaviour
     [SerializeField] private Button _controlsCategoryButton;
     [SerializeField] private Button _audioCategoryButton;
     [SerializeField] private Button _feedbackCategoryButton;
+    [SerializeField] private GameObject _controlsCategorySelected;
+    [SerializeField] private GameObject _audioCategorySelected;
+    [SerializeField] private GameObject _feedbackCategorySelected;
     [SerializeField] private GameObject _controlsPanel;
     [SerializeField] private GameObject _audioPanel;
     [SerializeField] private GameObject _feedbackPanel;
@@ -36,6 +39,15 @@ public sealed class SettingsScreenUI : MonoBehaviour
     [SerializeField] private Toggle _screenFlashToggle;
     [SerializeField] private TMP_Text _screenFlashValue;
 
+    [Header("Authored Graphics rows")]
+    [SerializeField] private Button _graphicsCategoryButton;
+    [SerializeField] private GameObject _graphicsCategorySelected;
+    [SerializeField] private GameObject _graphicsPanel;
+    [SerializeField] private Slider _gameplayFrameLimitSlider;
+    [SerializeField] private TMP_Text _gameplayFrameLimitValue;
+
+    private static readonly int[] FrameLimits = { 30, 60, 120 };
+
     [Header("Authored reset and failure states")]
     [SerializeField] private Button _resetCategoryButton;
     [SerializeField] private TMP_Text _resetCategoryLabel;
@@ -48,7 +60,8 @@ public sealed class SettingsScreenUI : MonoBehaviour
     [SerializeField] private TitleScreenScreenStack _screenStack;
 
     private UserSettingsService _service;
-    private UserSettingsCategory _category = UserSettingsCategory.Controls;
+    [SerializeField] private TMP_Text _resolutionValue;
+    private UserSettingsCategory _category = UserSettingsCategory.Audio;
     private bool _resetCategoryArmed;
     private bool _resetAllArmed;
     private bool _listenersBound;
@@ -67,13 +80,18 @@ public sealed class SettingsScreenUI : MonoBehaviour
                                          _musicVolumeSlider != null &&
                                          _reducedMotionToggle != null &&
                                          _screenShakeToggle != null &&
-                                         _screenFlashToggle != null;
+                                         _screenFlashToggle != null &&
+                                         _graphicsCategoryButton != null &&
+                                         _graphicsCategorySelected != null &&
+                                         _graphicsPanel != null &&
+                                         _gameplayFrameLimitSlider != null &&
+                                         _gameplayFrameLimitValue != null;
 
     private void Awake()
     {
         ConfigureRanges();
         BindControlListeners();
-        SetCategory(UserSettingsCategory.Controls, false);
+        SetCategory(_category, false);
         ResetConfirmationState();
     }
 
@@ -115,12 +133,23 @@ public sealed class SettingsScreenUI : MonoBehaviour
     private void SetCategory(UserSettingsCategory category, bool moveFocus)
     {
         _category = category;
+        if (_resolutionValue != null) _resolutionValue.text = $"{Screen.width} × {Screen.height}";
+        if (_controlsCategorySelected != null)
+            _controlsCategorySelected.SetActive(category == UserSettingsCategory.Controls);
+        if (_audioCategorySelected != null)
+            _audioCategorySelected.SetActive(category == UserSettingsCategory.Audio);
+        if (_feedbackCategorySelected != null)
+            _feedbackCategorySelected.SetActive(category == UserSettingsCategory.Feedback);
         if (_controlsPanel != null)
             _controlsPanel.SetActive(category == UserSettingsCategory.Controls);
         if (_audioPanel != null)
             _audioPanel.SetActive(category == UserSettingsCategory.Audio);
         if (_feedbackPanel != null)
             _feedbackPanel.SetActive(category == UserSettingsCategory.Feedback);
+        if (_graphicsCategorySelected != null)
+            _graphicsCategorySelected.SetActive(category == UserSettingsCategory.Graphics);
+        if (_graphicsPanel != null)
+            _graphicsPanel.SetActive(category == UserSettingsCategory.Graphics);
         ResetConfirmationState();
 
         if (!moveFocus)
@@ -128,8 +157,9 @@ public sealed class SettingsScreenUI : MonoBehaviour
         Selectable target = category switch
         {
             UserSettingsCategory.Controls => _horizontalSensitivitySlider,
-            UserSettingsCategory.Audio => _sfxVolumeSlider,
+            UserSettingsCategory.Audio => _musicVolumeSlider,
             UserSettingsCategory.Feedback => _reducedMotionToggle,
+            UserSettingsCategory.Graphics => _gameplayFrameLimitSlider,
             _ => null
         };
         if (target != null)
@@ -182,6 +212,10 @@ public sealed class SettingsScreenUI : MonoBehaviour
         bool reducedMotion = _service.ReducedMotion;
         bool screenShake = _service.ScreenShake;
         bool screenFlash = _service.ScreenFlash;
+        int gameplayFrameLimit = _service.GameplayFrameLimit;
+        _gameplayFrameLimitSlider?.SetValueWithoutNotify(System.Array.IndexOf(FrameLimits, gameplayFrameLimit));
+        if (_gameplayFrameLimitValue != null)
+            _gameplayFrameLimitValue.text = $"{gameplayFrameLimit} FPS";
 
         _horizontalSensitivitySlider?.SetValueWithoutNotify(horizontalSensitivity);
         _verticalSensitivitySlider?.SetValueWithoutNotify(verticalSensitivity);
@@ -227,6 +261,7 @@ public sealed class SettingsScreenUI : MonoBehaviour
         SetInteractable(_reducedMotionToggle, available);
         SetInteractable(_screenShakeToggle, available);
         SetInteractable(_screenFlashToggle, available);
+        SetInteractable(_gameplayFrameLimitSlider, available);
         SetInteractable(_resetCategoryButton, available);
         SetInteractable(_resetAllButton, available);
     }
@@ -239,6 +274,8 @@ public sealed class SettingsScreenUI : MonoBehaviour
         _controlsCategoryButton?.onClick.AddListener(() => SetCategory(UserSettingsCategory.Controls));
         _audioCategoryButton?.onClick.AddListener(() => SetCategory(UserSettingsCategory.Audio));
         _feedbackCategoryButton?.onClick.AddListener(() => SetCategory(UserSettingsCategory.Feedback));
+        _graphicsCategoryButton?.onClick.AddListener(() => SetCategory(UserSettingsCategory.Graphics));
+        _gameplayFrameLimitSlider?.onValueChanged.AddListener(SetGameplayFrameLimit);
         _horizontalSensitivitySlider?.onValueChanged.AddListener(SetHorizontalSensitivity);
         _verticalSensitivitySlider?.onValueChanged.AddListener(SetVerticalSensitivity);
         _invertYToggle?.onValueChanged.AddListener(SetInvertY);
@@ -264,6 +301,7 @@ public sealed class SettingsScreenUI : MonoBehaviour
         _reducedMotionToggle?.onValueChanged.RemoveListener(SetReducedMotion);
         _screenShakeToggle?.onValueChanged.RemoveListener(SetScreenShake);
         _screenFlashToggle?.onValueChanged.RemoveListener(SetScreenFlash);
+        _gameplayFrameLimitSlider?.onValueChanged.RemoveListener(SetGameplayFrameLimit);
         _resetCategoryButton?.onClick.RemoveListener(HandleResetCategory);
         _resetAllButton?.onClick.RemoveListener(HandleResetAll);
         // Category listeners are static for this authored instance and are released with the object.
@@ -277,6 +315,9 @@ public sealed class SettingsScreenUI : MonoBehaviour
     private void SetReducedMotion(bool value) => _service?.SetReducedMotion(value);
     private void SetScreenShake(bool value) => _service?.SetScreenShake(value);
     private void SetScreenFlash(bool value) => _service?.SetScreenFlash(value);
+
+    private void SetGameplayFrameLimit(float index) =>
+        _service?.SetGameplayFrameLimit(FrameLimits[Mathf.Clamp(Mathf.RoundToInt(index), 0, FrameLimits.Length - 1)]);
 
     private void HandleResetCategory()
     {
@@ -313,7 +354,7 @@ public sealed class SettingsScreenUI : MonoBehaviour
         _resetCategoryArmed = false;
         _resetAllArmed = false;
         if (_resetCategoryLabel != null)
-            _resetCategoryLabel.text = "RESET CATEGORY";
+            _resetCategoryLabel.text = "RESTORE DEFAULTS";
         if (_resetAllLabel != null)
             _resetAllLabel.text = "RESET ALL";
     }
@@ -324,6 +365,9 @@ public sealed class SettingsScreenUI : MonoBehaviour
         ConfigureSlider(_verticalSensitivitySlider, UserSettingsData.MinimumSensitivity, UserSettingsData.MaximumSensitivity);
         ConfigureSlider(_sfxVolumeSlider, 0f, 1f);
         ConfigureSlider(_musicVolumeSlider, 0f, 1f);
+        ConfigureSlider(_gameplayFrameLimitSlider, 0f, FrameLimits.Length - 1);
+        if (_gameplayFrameLimitSlider != null)
+            _gameplayFrameLimitSlider.wholeNumbers = true;
     }
 
     private static void ConfigureSlider(Slider slider, float minimum, float maximum)

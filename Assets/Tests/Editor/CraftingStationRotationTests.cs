@@ -46,6 +46,58 @@ public sealed class CraftingStationRotationTests
         Assert.That(random.RollCount, Is.Zero);
     }
 
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void AdvancementControlsBenchAvailabilityAndBreakage(int level)
+    {
+        Scene scene = NewScene();
+        var managerObject = new GameObject("Run tier");
+        managerObject.SetActive(false);
+        SceneManager.MoveGameObjectToScene(managerObject, scene);
+        var manager = managerObject.AddComponent<GameManager>();
+        Set(manager, "<RunTier>k__BackingField", new VictoryTier(level));
+        var instance = typeof(GameManager).GetField("<Instance>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic);
+        object previous = instance.GetValue(null);
+        instance.SetValue(null, manager);
+
+        try
+        {
+            var first = Station(scene, 100f);
+            var second = Station(scene, 100f);
+            var intact = new GameObject("Intact model");
+            var broken = new GameObject("Broken model");
+            SceneManager.MoveGameObjectToScene(intact, scene);
+            SceneManager.MoveGameObjectToScene(broken, scene);
+            intact.transform.SetParent(second.transform);
+            broken.transform.SetParent(second.transform);
+            Set(second, "_activeVisual", intact);
+            Set(second, "_brokenVisual", broken);
+
+            var random = new SequenceRandom();
+            CraftingStationRotation.SetRandomSource(scene, random);
+            CraftingStationRotation.InitializeScene(scene);
+            var late = Station(scene, 100f);
+
+            bool rotates = level >= 3;
+            Assert.That(first.IsAvailable, Is.True);
+            Assert.That(second.IsAvailable, Is.EqualTo(!rotates));
+            Assert.That(late.IsAvailable, Is.EqualTo(!rotates));
+            Assert.That(intact.activeSelf, Is.EqualTo(!rotates));
+            Assert.That(broken.activeSelf, Is.EqualTo(rotates));
+            Assert.That(second.CompleteTransaction(), Is.False);
+            Assert.That(first.CompleteTransaction(), Is.EqualTo(rotates));
+            Assert.That(random.RollCount, Is.EqualTo(rotates ? 1 : 0));
+            Assert.That(first.IsAvailable, Is.EqualTo(!rotates));
+            Assert.That(second.IsAvailable && intact.activeSelf && !broken.activeSelf, Is.True);
+        }
+        finally
+        {
+            instance.SetValue(null, previous);
+        }
+    }
+
     [Test]
     public void ZeroChanceSurvivesEvenZeroRoll_ThenAddsPercentagePointsExactlyOnce()
     {

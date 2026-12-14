@@ -205,9 +205,9 @@ public sealed class EnemyStatusFeedback : MonoBehaviour
         height = Mathf.Clamp(localHeight, 0.6f, 20f);
     }
 
-    internal static bool IsBodyRenderer(Renderer renderer)
+    internal static bool IsBodyRenderer(Renderer renderer, bool requireEnabled = true)
     {
-        if (renderer == null || !renderer.enabled || renderer is LineRenderer || renderer is ParticleSystemRenderer ||
+        if (renderer == null || (requireEnabled && !renderer.enabled) || renderer is LineRenderer || renderer is ParticleSystemRenderer ||
             renderer.GetComponentInParent<EnemyStatusVisual>() != null || renderer.GetComponent<TMPro.TMP_Text>() != null)
             return false;
         string objectName = renderer.gameObject.name;

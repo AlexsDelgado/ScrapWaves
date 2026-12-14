@@ -26,6 +26,8 @@ public class GuideArrow : MonoBehaviour
     [SerializeField, Min(1f)] private float _beaconHeight = 28f;
     [SerializeField, Min(.05f)] private float _beaconRadius = .68f;
     [SerializeField, ColorUsage(false, true)] private Color _beaconColor = new(.18f, 1.3f, 1.55f);
+    [SerializeField, Min(0f)] private float _beaconFullDistance = GuideObjectiveBeacon.DefaultFullDistance;
+    [SerializeField, Min(0f)] private float _beaconHiddenDistance = GuideObjectiveBeacon.DefaultHiddenDistance;
     private GuideObjectiveBeacon _beacon;
 
 
@@ -111,7 +113,7 @@ public class GuideArrow : MonoBehaviour
         }
 
         _beacon ??= new GuideObjectiveBeacon(gameObject.scene, _beaconShader, _beaconHeight, _beaconRadius, _beaconColor);
-        _beacon.ShowAt(_target.position);
+        _beacon.ShowAt(_target.position, PlayerMovement.PlayerTransform, _beaconFullDistance, _beaconHiddenDistance);
     }
 
     private void OnDisable() => Hide();

@@ -14,6 +14,7 @@ public sealed class UserSettingsData
     public const bool DefaultReducedMotion = false;
     public const bool DefaultScreenShake = true;
     public const bool DefaultScreenFlash = true;
+    public const int DefaultGameplayFrameLimit = 60;
 
     public const float MinimumSensitivity = 0.02f;
     public const float MaximumSensitivity = 0.4f;
@@ -26,6 +27,7 @@ public sealed class UserSettingsData
     public bool ReducedMotion = DefaultReducedMotion;
     public bool ScreenShake = DefaultScreenShake;
     public bool ScreenFlash = DefaultScreenFlash;
+    public int GameplayFrameLimit = DefaultGameplayFrameLimit;
 
     public static UserSettingsData CreateDefault() => new();
 
@@ -40,7 +42,8 @@ public sealed class UserSettingsData
             MusicVolume = MusicVolume,
             ReducedMotion = ReducedMotion,
             ScreenShake = ScreenShake,
-            ScreenFlash = ScreenFlash
+            ScreenFlash = ScreenFlash,
+            GameplayFrameLimit = GameplayFrameLimit
         };
     }
 
@@ -59,8 +62,13 @@ public sealed class UserSettingsData
             DefaultVerticalSensitivity);
         changed |= SanitizeRange(ref SfxVolume, 0f, 1f, DefaultSfxVolume);
         changed |= SanitizeRange(ref MusicVolume, 0f, 1f, DefaultMusicVolume);
+        int frameLimit = SanitizeFrameLimit(GameplayFrameLimit);
+        changed |= GameplayFrameLimit != frameLimit;
+        GameplayFrameLimit = frameLimit;
         return changed;
     }
+
+    public static int SanitizeFrameLimit(int value) => value is 30 or 60 or 120 ? value : DefaultGameplayFrameLimit;
 
     public static float SanitizeSensitivity(float value, float fallback)
     {
@@ -97,7 +105,8 @@ public enum UserSettingsCategory
 {
     Controls,
     Audio,
-    Feedback
+    Feedback,
+    Graphics
 }
 
 [Flags]
@@ -112,9 +121,11 @@ public enum UserSettingsChange
     ReducedMotion = 1 << 5,
     ScreenShake = 1 << 6,
     ScreenFlash = 1 << 7,
+    GameplayFrameLimit = 1 << 8,
 
     Controls = HorizontalSensitivity | VerticalSensitivity | InvertY,
     Audio = SfxVolume | MusicVolume,
     Feedback = ReducedMotion | ScreenShake | ScreenFlash,
-    All = Controls | Audio | Feedback
+    Graphics = GameplayFrameLimit,
+    All = Controls | Audio | Feedback | Graphics
 }

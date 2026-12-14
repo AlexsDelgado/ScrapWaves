@@ -6,7 +6,8 @@ public enum ReticleMode
     WideBrackets,
     CircleDot,
     Mortar,
-    RocketLock
+    RocketLock,
+    FlameParentheses
 }
 
 public static class ReticlePresentationLogic
@@ -26,7 +27,7 @@ public static class ReticlePresentationLogic
     {
         return weaponType switch
         {
-            WeaponType.Flamethrower => ReticleMode.WideBrackets,
+            WeaponType.Flamethrower => ReticleMode.FlameParentheses,
             WeaponType.RotatingBlade => ReticleMode.WideBrackets,
             WeaponType.Mortar => ReticleMode.Mortar,
             WeaponType.RocketLauncher when rocketCharging => ReticleMode.RocketLock,

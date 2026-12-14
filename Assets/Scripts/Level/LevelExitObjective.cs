@@ -15,6 +15,7 @@ public class LevelExitObjective : MonoBehaviour
 
     private int _keysCollected;
 
+    public bool DoorDiscovered { get; private set; }
     public int KeysCollected => _keysCollected;
     public int KeysRequired => _keysRequired;
     public bool AllKeysCollected => _keysCollected >= _keysRequired;
@@ -32,6 +33,8 @@ public class LevelExitObjective : MonoBehaviour
         if (Instance == this)
             Instance = null;
     }
+
+    internal void DiscoverDoor() => DoorDiscovered = true;
 
     public bool RegisterKey()
     {

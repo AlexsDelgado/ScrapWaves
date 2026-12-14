@@ -24,8 +24,16 @@ public class MaterialDrop : MonoBehaviour
     private Transform _visualRoot;
     private readonly System.Collections.Generic.Dictionary<MaterialType, GameObject> _visuals = new();
 
+    private bool _isMagnetized;
     private bool _isFalling;
     private float _fallVelocity;
+    private GroundPickupReadability _readability;
+
+#if UNITY_EDITOR
+    public void PreviewReadabilityStyle(int style) => _readability?.SetStyle(style);
+#endif
+
+    private void OnDisable() => _readability?.ResetGround();
 
     private void Awake()
     {
@@ -45,6 +53,7 @@ public class MaterialDrop : MonoBehaviour
 
         // El enemigo puede haber muerto en el aire (p. ej. voladores): cae por gravedad simple
         // hasta tocar el suelo en vez de quedar flotando en el punto exacto de la muerte.
+        _isMagnetized = false;
         _isFalling = true;
         _fallVelocity = 0f;
 
@@ -68,6 +77,7 @@ public class MaterialDrop : MonoBehaviour
         if (prefab == null)
         {
             // Sin visual: no reactivar la esfera vacía; el pickup por distancia sigue funcionando.
+            _readability?.Bind(null, GroundPickupReadability.MaterialAccent, false);
             Debug.LogWarning($"MaterialDrop: no hay VisualPrefab para {material}. Asignalo en MaterialDropVisualCatalog.", this);
             return;
         }
@@ -83,6 +93,8 @@ public class MaterialDrop : MonoBehaviour
         }
 
         instance.SetActive(true);
+        _readability ??= new GroundPickupReadability(transform);
+        _readability.Bind(instance.transform, GroundPickupReadability.MaterialAccent, false);
     }
 
     private static void StripGameplayComponents(GameObject root)
@@ -118,26 +130,41 @@ public class MaterialDrop : MonoBehaviour
         _visualRoot.localScale = Vector3.one * _visualScale;
     }
 
-    private void Update()
+    private void Update() => Tick(Time.deltaTime);
+
+    private void Tick(float deltaTime)
     {
         if (_spinDegreesPerSecond > 0f && _visualRoot != null)
-            _visualRoot.Rotate(Vector3.up, _spinDegreesPerSecond * Time.deltaTime);
+            _visualRoot.Rotate(Vector3.up, _spinDegreesPerSecond * deltaTime);
 
         if (_isFalling)
         {
             Vector3 fallPos = transform.position;
-            if (PickupGroundFall.Tick(ref fallPos, ref _fallVelocity, Time.deltaTime, _spawnHeightOffset, _groundMask))
+            if (PickupGroundFall.Tick(ref fallPos, ref _fallVelocity, deltaTime, _spawnHeightOffset,
+                _groundMask, out var ground))
+            {
                 _isFalling = false;
+                transform.position = fallPos;
+                _readability?.SetGround(fallPos, ground);
+                return;
+            }
             transform.position = fallPos;
             return;
         }
 
         MaterialPickupReceiver receiver = MaterialPickupReceiver.Instance;
         if (receiver == null)
+        {
+            _readability?.UpdateAura(transform.position, _isMagnetized, _groundMask);
             return;
+        }
 
         Vector3 target = receiver.PickupPoint;
         float dist = Vector3.Distance(transform.position, target);
+        if (!_isMagnetized && _magnetRadius > 0f && _magnetSpeed > 0f && dist <= _magnetRadius)
+            _isMagnetized = true;
+
+        _readability?.UpdateAura(transform.position, _isMagnetized || dist <= _pickupRadius, _groundMask);
         if (dist <= _pickupRadius)
         {
             receiver.GrantMaterial(_material, _amount);
@@ -148,7 +175,7 @@ public class MaterialDrop : MonoBehaviour
             return;
         }
 
-        if (_magnetRadius > 0f && _magnetSpeed > 0f && dist <= _magnetRadius)
-            transform.position = Vector3.MoveTowards(transform.position, target, _magnetSpeed * Time.deltaTime);
+        if (_isMagnetized)
+            transform.position = Vector3.MoveTowards(transform.position, target, _magnetSpeed * deltaTime);
     }
 }

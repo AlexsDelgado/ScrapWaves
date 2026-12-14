@@ -13,11 +13,10 @@ public sealed class EnemyHitFeedback : MonoBehaviour
         public Vector3 Scale;
     }
 
-    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
-    private static readonly int EmissionIntensityId = Shader.PropertyToID("_EmissionIntensity");
-    private static readonly int LuminescenceId = Shader.PropertyToID("_Luminescence");
-    private static readonly int PulseId = Shader.PropertyToID("_Pulse");
+    private static readonly int EffectColorId = Shader.PropertyToID("_EffectColor");
+    private static readonly int ColorAmountId = Shader.PropertyToID("_ColorAmount");
+    private static readonly Color DamageColor = new(1f, 0.075f, 0.045f);
+    private static readonly Color StunColor = new(1f, 0.8f, 0.075f);
     private static Material s_flashMaterial;
 
     [Header("Authoring")]
@@ -28,10 +27,11 @@ public sealed class EnemyHitFeedback : MonoBehaviour
     [SerializeField] private AnimationCurve _responseCurve = AnimationCurve.EaseInOut(0f, 1f, 1f, 0f);
 
     private readonly List<VisualState> _visuals = new();
-    private readonly List<Renderer> _flashShells = new();
+    private readonly List<(Renderer Source, Renderer Shell)> _flashShells = new();
+    private bool _shellsInitialized;
+    private bool _stunned;
     private MaterialPropertyBlock _block;
     private Vector3 _hitDirection;
-    private Color _activeColor;
     private float _activeDuration;
     private float _remaining;
     private float _intensity;
@@ -49,28 +49,38 @@ public sealed class EnemyHitFeedback : MonoBehaviour
     {
         CacheVisuals();
         RestoreVisuals();
+        if (TryGetComponent(out ChargerEnemyBehavior chaser) && chaser.IsRecoveringFromCrash)
+            SetStunned(true);
     }
 
     private void Update()
     {
         if (_remaining <= 0f)
+        {
+            if (_stunned)
+                ApplyRim(0f);
             return;
+        }
         _remaining = Mathf.Max(0f, _remaining - Time.unscaledDeltaTime);
         float normalized = 1f - _remaining / Mathf.Max(0.01f, _activeDuration);
         float response = Mathf.Clamp01(_responseCurve.Evaluate(normalized)) * _intensity;
-        ApplyFlash(response);
+        ApplyRim(response);
         ApplyTransformResponse(EnemyReactionRuntime.ReducedMotion ? 0f : response);
         if (_remaining <= 0f)
             RestoreVisuals();
     }
 
-    private void OnDisable() => RestoreVisuals();
+    private void OnDisable()
+    {
+        _stunned = false;
+        RestoreVisuals();
+    }
 
     private void OnDestroy()
     {
         for (int i = 0; i < _flashShells.Count; i++)
-            if (_flashShells[i] != null)
-                DestroySafely(_flashShells[i].gameObject);
+            if (_flashShells[i].Shell != null)
+                DestroySafely(_flashShells[i].Shell.gameObject);
         _flashShells.Clear();
     }
 
@@ -96,15 +106,25 @@ public sealed class EnemyHitFeedback : MonoBehaviour
             motionDurationScale;
         _remaining = Mathf.Max(_remaining, _activeDuration);
         _hitDirection = ResolveDirection(in context);
-        _activeColor = _profile.GetHitColor(CurrentTier);
         float displacementScale = reducedMotion ? _profile.ReducedMotionDisplacementScale : 1f;
         float squashScale = reducedMotion ? _profile.ReducedMotionSquashScale : 1f;
         _displacement = _profile.GetDisplacement(CurrentTier) * signature * displacementScale;
         _squash = _profile.GetSquash(CurrentTier) * signature * squashScale;
         _reducedFlash = reducedFlash || EnemyReactionRuntime.ReducedFlash;
-        ApplyFlash(_intensity);
+        ApplyRim(_intensity);
         ApplyTransformResponse(EnemyReactionRuntime.ReducedMotion ? 0f : _intensity);
         EnemyDeathFeedback.RecordHit(in context);
+    }
+
+    public void SetStunned(bool value)
+    {
+        if (_stunned == value)
+            return;
+
+        _stunned = value;
+        float normalized = 1f - _remaining / Mathf.Max(0.01f, _activeDuration);
+        float response = _remaining > 0f ? Mathf.Clamp01(_responseCurve.Evaluate(normalized)) * _intensity : 0f;
+        ApplyRim(response);
     }
 
     public static bool TryPlay(in WeaponFeedbackContext context, bool reducedFlash)
@@ -157,8 +177,6 @@ public sealed class EnemyHitFeedback : MonoBehaviour
                 }
             }
         }
-        if (_flashShells.Count == 0)
-            CreateFlashShells();
     }
 
     private void AddVisual(Transform candidate)
@@ -171,17 +189,19 @@ public sealed class EnemyHitFeedback : MonoBehaviour
 
     private void CreateFlashShells()
     {
+        _shellsInitialized = true;
+        CacheVisuals();
         Material material = GetFlashMaterial();
         if (material == null)
             return;
         for (int i = 0; i < _renderers.Length; i++)
         {
             Renderer source = _renderers[i];
-            if (source == null || source is LineRenderer || source.gameObject.name.StartsWith("[Enemy Hit Flash]"))
+            if (!EnemyStatusFeedback.IsBodyRenderer(source, requireEnabled: false))
                 continue;
             Renderer shell = CreateFlashShell(source, material);
             if (shell != null)
-                _flashShells.Add(shell);
+                _flashShells.Add((source, shell));
         }
     }
 
@@ -190,7 +210,7 @@ public sealed class EnemyHitFeedback : MonoBehaviour
         GameObject go = new("[Enemy Hit Flash] " + source.gameObject.name);
         go.hideFlags = HideFlags.DontSave;
         go.transform.SetParent(source.transform, false);
-        go.transform.localScale = Vector3.one * 1.012f;
+        go.layer = source.gameObject.layer;
         Renderer shell = null;
         if (source is SkinnedMeshRenderer skinned && skinned.sharedMesh != null)
         {
@@ -199,6 +219,8 @@ public sealed class EnemyHitFeedback : MonoBehaviour
             copy.rootBone = skinned.rootBone;
             copy.bones = skinned.bones;
             copy.localBounds = skinned.localBounds;
+            copy.quality = skinned.quality;
+            copy.updateWhenOffscreen = skinned.updateWhenOffscreen;
             shell = copy;
         }
         else if (source is MeshRenderer && source.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null)
@@ -217,30 +239,48 @@ public sealed class EnemyHitFeedback : MonoBehaviour
             materials[i] = material;
         shell.sharedMaterials = materials;
         shell.shadowCastingMode = ShadowCastingMode.Off;
+        shell.lightProbeUsage = LightProbeUsage.Off;
+        shell.reflectionProbeUsage = ReflectionProbeUsage.Off;
         shell.receiveShadows = false;
         shell.enabled = false;
         return shell;
     }
 
-    private void ApplyFlash(float amount)
+    private void ApplyRim(float amount)
     {
-        float visibility = EnemyReactionRuntime.ScreenFlashEnabled
-            ? (_reducedFlash ? 0.35f : 1f) * Mathf.Clamp01(amount)
-            : 0f;
-        Color color = _activeColor;
-        color.a *= visibility * 0.62f;
+        bool damage = EnemyReactionRuntime.ScreenFlashEnabled && amount > 0f;
+        bool reduced = _reducedFlash || EnemyReactionRuntime.ReducedFlash || !EnemyReactionRuntime.ScreenFlashEnabled;
+        bool showDamage = damage && (!_stunned || !reduced);
+        float visibility = showDamage ? Mathf.Clamp01(amount) * 0.86f : _stunned ? 0.76f : 0f;
+        if (reduced)
+            visibility *= 0.4f;
+        bool visible = isActiveAndEnabled && EnemyReactionRuntime.Enabled && visibility > 0.001f;
+        if (visible && !_shellsInitialized)
+            CreateFlashShells();
+
+        if (visible && _flashShells.Count > 0)
+        {
+            _block.Clear();
+            _block.SetColor(EffectColorId, showDamage ? DamageColor : StunColor);
+            _block.SetFloat(ColorAmountId, visibility);
+        }
+
         for (int i = 0; i < _flashShells.Count; i++)
         {
-            Renderer shell = _flashShells[i];
+            (Renderer source, Renderer shell) = _flashShells[i];
             if (shell == null)
                 continue;
-            shell.enabled = visibility > 0.001f;
-            _block.Clear();
-            _block.SetColor(BaseColorId, color);
-            _block.SetColor(EmissionColorId, color);
-            _block.SetFloat(EmissionIntensityId, 1.25f);
-            _block.SetFloat(LuminescenceId, 0.4f);
-            _block.SetFloat(PulseId, visibility);
+            bool show = visible && source != null && source.enabled && !source.forceRenderingOff &&
+                source.gameObject.activeInHierarchy;
+            shell.enabled = show;
+            if (!show)
+                continue;
+
+            if (source is SkinnedMeshRenderer skinned && skinned.sharedMesh != null && shell is SkinnedMeshRenderer copy)
+            {
+                for (int shape = 0; shape < skinned.sharedMesh.blendShapeCount; shape++)
+                    copy.SetBlendShapeWeight(shape, skinned.GetBlendShapeWeight(shape));
+            }
             shell.SetPropertyBlock(_block);
         }
     }
@@ -264,8 +304,8 @@ public sealed class EnemyHitFeedback : MonoBehaviour
     private void RestoreVisuals()
     {
         for (int i = 0; i < _flashShells.Count; i++)
-            if (_flashShells[i] != null)
-                _flashShells[i].enabled = false;
+            if (_flashShells[i].Shell != null)
+                _flashShells[i].Shell.enabled = false;
         for (int i = 0; i < _visuals.Count; i++)
         {
             VisualState visual = _visuals[i];
@@ -276,6 +316,8 @@ public sealed class EnemyHitFeedback : MonoBehaviour
         }
         _remaining = 0f;
         _intensity = 0f;
+        if (_stunned)
+            ApplyRim(0f);
     }
 
     private int ResolveMaximumHealth()
@@ -319,7 +361,7 @@ public sealed class EnemyHitFeedback : MonoBehaviour
     {
         if (s_flashMaterial != null)
             return s_flashMaterial;
-        Shader shader = Shader.Find("ScrapWaves/GameFeel/Scrap VFX");
+        Shader shader = Shader.Find("ScrapWaves/GameFeel/Enemy Status Rim");
         if (shader == null)
             return null;
         s_flashMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };

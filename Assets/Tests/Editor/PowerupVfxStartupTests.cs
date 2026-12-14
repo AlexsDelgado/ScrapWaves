@@ -25,7 +25,7 @@ public sealed class PowerupVfxStartupTests
         var root = new GameObject("Powerup VFX fixture");
         try
         {
-            var asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>("Assets/Visual_Effects/Vfx_Damage.vfx");
+            var asset = AssetDatabase.LoadAssetAtPath<VisualEffectAsset>("Assets/Art/Visual_Effects/Vfx_Damage.vfx");
             Assert.That(asset, Is.Not.Null);
             var child = new GameObject("Vfx_Damage");
             child.transform.SetParent(root.transform, false);
@@ -91,6 +91,100 @@ public sealed class PowerupVfxStartupTests
         yield return null;
         yield return new ExitPlayMode();
     }
+
+    [UnityTest]
+    public IEnumerator InvulnerabilityPowerup_ConfiguresAndReusesParticlesWithoutStartupWarning()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        var root = new GameObject("Buff particle fixture");
+        try
+        {
+            var powerups = root.AddComponent<TemporaryPowerupController>();
+            powerups.Apply(TemporaryPowerupType.Invulnerability);
+
+            var particles = root.GetComponentInChildren<ParticleSystem>();
+            Assert.That(particles, Is.Not.Null);
+            Assert.That(particles.main.duration, Is.EqualTo(1f));
+            Assert.That(particles.main.playOnAwake, Is.False);
+            Assert.That(particles.isPlaying, Is.True);
+            LogAssert.NoUnexpectedReceived();
+
+            powerups.Apply(TemporaryPowerupType.Invulnerability);
+            Assert.That(root.GetComponentsInChildren<ParticleSystem>(true), Has.Length.EqualTo(1));
+            Assert.That(particles.isPlaying, Is.True);
+            LogAssert.NoUnexpectedReceived();
+        }
+        finally
+        {
+            Object.Destroy(root);
+        }
+
+        yield return null;
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator TestBalance_SpawnsSharedSpeedEffectAndFollowsAnimatedBodyThroughDash()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        LogAssert.ignoreFailingMessages = true;
+        try
+        {
+            Time.timeScale = 1f;
+            yield return EditorSceneManager.LoadSceneInPlayMode("Assets/Scenes/Testing/test_balance.unity", new LoadSceneParameters(LoadSceneMode.Single));
+            var sceneTester = Object.FindAnyObjectByType<BalanceTestingController>();
+            var player = Object.FindAnyObjectByType<PlayerMovement>();
+            Assert.That(sceneTester, Is.Not.Null);
+            Assert.That(player, Is.Not.Null);
+
+            var animation = player.GetComponent<PlayerAnimationDriver>();
+            Assert.That(animation.BodyVfxAnchor, Is.Not.Null);
+            var effects = player.GetComponentsInChildren<VisualEffect>(true)
+                .Where(effect => effect.visualEffectAsset != null && effect.visualEffectAsset.name == "Vfx_Speed").ToArray();
+            Assert.That(effects, Has.Length.EqualTo(2));
+            Assert.That(effects.All(effect => !effect.gameObject.activeSelf), Is.True);
+            var offsets = effects.Select(effect => effect.transform.localPosition).ToArray();
+            Assert.That(PowerupBalanceProfile.Current, Is.EqualTo(
+                AssetDatabase.LoadAssetAtPath<PowerupBalanceProfile>("Assets/Data/Balance/PowerupBalanceProfile.asset")));
+
+            sceneTester.SpawnPowerup(TemporaryPowerupType.ExtraSpeed);
+            var pickup = Object.FindObjectsByType<TemporaryPowerupPickup>(FindObjectsSortMode.None)
+                .Single(item => item.Type == TemporaryPowerupType.ExtraSpeed);
+            Assert.That(pickup.UsesAuthoredVisual, Is.True);
+            var body = player.GetComponent<Rigidbody>();
+            body.position = pickup.transform.position;
+            body.linearVelocity = Vector3.zero;
+            Physics.SyncTransforms();
+
+            float timeout = Time.realtimeSinceStartup + 5f;
+            while (TemporaryPowerupController.Instance.ActiveBuff != TemporaryPowerupType.ExtraSpeed && Time.realtimeSinceStartup < timeout)
+                yield return null;
+
+            Assert.That(TemporaryPowerupController.Instance.ActiveBuff, Is.EqualTo(TemporaryPowerupType.ExtraSpeed));
+            Assert.That(effects.All(effect => effect.gameObject.activeSelf), Is.True);
+            player.ApplyWeaponDash(Vector3.forward, 20f, .4f);
+            yield return null;
+            yield return null;
+            Assert.That(player.IsDashing, Is.True);
+
+            for (int i = 0; i < effects.Length; i++)
+            {
+                Transform emitter = effects[i].transform;
+                Vector3 expected = animation.BodyVfxAnchor.position + emitter.parent.TransformVector(offsets[i]);
+                Assert.That(Vector3.Distance(emitter.position, expected), Is.LessThan(.08f));
+            }
+        }
+        finally
+        {
+            LogAssert.ignoreFailingMessages = false;
+            Time.timeScale = 1f;
+            GameplayPause.Reset();
+        }
+        yield return new ExitPlayMode();
+    }
+
 
     [UnityTearDown]
     public IEnumerator RestoreMode()

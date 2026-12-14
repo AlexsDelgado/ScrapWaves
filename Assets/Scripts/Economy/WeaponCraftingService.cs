@@ -98,31 +98,31 @@ public class WeaponCraftingService : MonoBehaviour
     public CraftingActionResult TryUpgradeWeapon(WeaponData weapon, int targetLevel, CraftingStation station = null)
     {
         if (HasPendingTinkeringChoice || HasPendingAdvancedChoice || IsBusy)
-            return new CraftingActionResult(false, "Resuelve la oferta pendiente primero.");
+            return new CraftingActionResult(false, "Resolve the pending offer first.");
         if ((station != null && !station.IsAvailable) || !TutorialDirector.AllowsCrafting(CraftingActionKind.UpgradeLevel, weapon, targetLevel) || weapon == null || _weaponManager == null || _inventory == null)
-            return new CraftingActionResult(false, "Sistema de crafting no configurado.");
+            return new CraftingActionResult(false, "Crafting is not configured.");
 
         if (!_weaponManager.TryGetEquippedWeapon(weapon, out WeaponInstance instance))
-            return new CraftingActionResult(false, "Arma no equipada.");
+            return new CraftingActionResult(false, "Weapon not equipped.");
 
         if (targetLevel <= instance.Level || targetLevel > 10)
-            return new CraftingActionResult(false, "Nivel inválido.");
+            return new CraftingActionResult(false, "Invalid level.");
 
         if (targetLevel == 6 && instance.Level == 5 && instance.SelectedPath == WeaponUpgradePath.None)
-            return new CraftingActionResult(false, "Requiere Advanced Tinkering.");
+            return new CraftingActionResult(false, "Requires Advanced Tinkering.");
 
         _upgrading = true;
         try
         {
             List<MaterialCost> costs = new(GetUpgradeCost(weapon, instance.SelectedPath, targetLevel));
             if (!_inventory.TrySpend(costs))
-                return new CraftingActionResult(false, "Materiales insuficientes.");
+                return new CraftingActionResult(false, "Not enough materials.");
 
             while (instance.Level < targetLevel)
                 _weaponManager.UpgradeWeapon(instance);
         }
         finally { _upgrading = false; }
-        return CompleteTransaction(station, $"{weapon.DisplayName} nivel {instance.Level}.");
+        return CompleteTransaction(station, $"{weapon.DisplayName} reached level {instance.Level}.");
     }
 
     // Availability queries never roll or cache offers, spend materials, or mutate progression.
@@ -186,11 +186,11 @@ public class WeaponCraftingService : MonoBehaviour
     public CraftingActionResult TryBeginTinkering(CraftingStation station = null)
     {
         if (HasPendingAdvancedChoice || IsBusy)
-            return new CraftingActionResult(false, "Resuelve la oferta pendiente primero.");
-        if (HasPendingTinkeringChoice) return new CraftingActionResult(true, "Elegí una de las dos armas.");
-        if (station != null && !station.IsAvailable) return new CraftingActionResult(false, "Estación no disponible.");
-        if (!CanTinkerNewWeapon()) return new CraftingActionResult(false, "Tinkering no disponible.");
-        if (GetTinkeringOffer().Count != 2) return new CraftingActionResult(false, "No hay dos armas disponibles.");
+            return new CraftingActionResult(false, "Resolve the pending offer first.");
+        if (HasPendingTinkeringChoice) return new CraftingActionResult(true, "Choose one of the two weapons.");
+        if (station != null && !station.IsAvailable) return new CraftingActionResult(false, "Bench unavailable.");
+        if (!CanTinkerNewWeapon()) return new CraftingActionResult(false, "Tinkering unavailable.");
+        if (GetTinkeringOffer().Count != 2) return new CraftingActionResult(false, "Two weapons are not available.");
         _tinkering = true;
         try
         {
@@ -204,9 +204,9 @@ public class WeaponCraftingService : MonoBehaviour
                 _reservedTinkerCost = null;
                 _reservedTinkerStation = null;
                 _reservedTinkerHasStation = false;
-                return new CraftingActionResult(false, "Materiales insuficientes.");
+                return new CraftingActionResult(false, "Not enough materials.");
             }
-            return new CraftingActionResult(true, "Elegí una de las dos armas.");
+            return new CraftingActionResult(true, "Choose one of the two weapons.");
         }
         finally { _tinkering = false; }
     }
@@ -214,20 +214,20 @@ public class WeaponCraftingService : MonoBehaviour
     public CraftingActionResult TryTinkerWeapon(WeaponData chosen, CraftingStation station = null)
     {
         if (IsBusy || HasPendingAdvancedChoice || _weaponManager == null || _inventory == null)
-            return new CraftingActionResult(false, "Sistema de crafting no configurado.");
+            return new CraftingActionResult(false, "Crafting is not configured.");
 
         if (!_weaponManager.CanAddWeapon() && !HasPendingTinkeringChoice)
-            return new CraftingActionResult(false, "Slots de arma llenos.");
+            return new CraftingActionResult(false, "All weapon slots are full.");
 
         List<WeaponData> candidates = BuildUnequippedWeapons();
         if (chosen == null || _tinkerOffer.Count != 2 || !_tinkerOffer.Contains(chosen))
-            return new CraftingActionResult(false, "El arma no coincide con la oferta disponible.");
+            return new CraftingActionResult(false, "That weapon is not part of the current offer.");
 
         // Keep the atomic entry point for non-UI callers, with the same cached-offer validation.
         if (!HasPendingTinkeringChoice)
         {
             if (!candidates.Contains(_tinkerOffer[0]) || !candidates.Contains(_tinkerOffer[1]))
-                return new CraftingActionResult(false, "La oferta ya no está disponible.");
+                return new CraftingActionResult(false, "The offer is no longer available.");
             CraftingActionResult begin = TryBeginTinkering(station);
             if (!begin.Success) return begin;
             candidates = BuildUnequippedWeapons();
@@ -248,7 +248,7 @@ public class WeaponCraftingService : MonoBehaviour
                 _reservedTinkerStation = null;
                 _reservedTinkerHasStation = false;
                 foreach (MaterialCost cost in costs) _inventory.Add(cost.Material, cost.Amount);
-                return new CraftingActionResult(false, "No se pudo equipar el arma.");
+                return new CraftingActionResult(false, "Could not equip the weapon.");
             }
             _reservedTinkerCost = null;
             _reservedTinkerStation = null;
@@ -257,26 +257,26 @@ public class WeaponCraftingService : MonoBehaviour
             _tinkerOffer.Clear();
         }
         finally { _tinkering = false; }
-        return CompleteTransaction(source, $"Nueva arma: {chosen.DisplayName}.");
+        return CompleteTransaction(source, $"New weapon: {chosen.DisplayName}.");
     }
 
     public CraftingActionResult TryBeginAdvancedTinkering(WeaponData weapon, CraftingStation station = null)
     {
         if (IsBusy || HasPendingTinkeringChoice)
-            return new CraftingActionResult(false, "Resuelve la oferta pendiente primero.");
+            return new CraftingActionResult(false, "Resolve the pending offer first.");
         // Reopening or repeated clicks resume the paid offer; they never charge or roll again.
         if (HasPendingAdvancedChoice)
             return new CraftingActionResult(weapon != null && weapon == _pendingAdvancedWeapon,
-                "Resuelve la oferta pendiente primero.");
+                "Resolve the pending offer first.");
         if ((station != null && !station.IsAvailable) || !TutorialDirector.AllowsCrafting(CraftingActionKind.AdvancedTinkering, weapon)
             || weapon == null || _weaponManager == null || _inventory == null
             || !_weaponManager.TryGetEquippedWeapon(weapon, out WeaponInstance instance)
             || instance.Level != 5 || instance.SelectedPath != WeaponUpgradePath.None)
-            return new CraftingActionResult(false, "Advanced Tinkering no disponible.");
+            return new CraftingActionResult(false, "Advanced Tinkering unavailable.");
 
         bool guaranteed = TryGetGuaranteedPath(weapon, out WeaponUpgradePath path);
         if (guaranteed && !IsAdvancedPathUnlocked(weapon, path))
-            return new CraftingActionResult(false, "La ruta ya no esta disponible.");
+            return new CraftingActionResult(false, "The path is no longer available.");
 
         _advancedTinkering = true;
         bool hasStation = station != null;
@@ -284,7 +284,7 @@ public class WeaponCraftingService : MonoBehaviour
         {
             var cost = new List<MaterialCost>(GetAdvancedTinkeringCost(weapon));
             if (!_inventory.TrySpend(cost))
-                return new CraftingActionResult(false, "Materiales insuficientes para Advanced Tinkering.");
+                return new CraftingActionResult(false, "Not enough materials for Advanced Tinkering.");
 
             // The first random draw and public offer happen only after payment succeeds.
             if (!guaranteed)
@@ -295,7 +295,7 @@ public class WeaponCraftingService : MonoBehaviour
             _reservedAdvancedCost = cost;
             _reservedAdvancedStation = station;
             _reservedAdvancedHasStation = hasStation;
-            return new CraftingActionResult(true, "Oferta comprada. Acepta o rechaza la mejora.");
+            return new CraftingActionResult(true, "Offer purchased. Accept or reject the upgrade.");
         }
         finally { _advancedTinkering = false; }
     }
@@ -327,22 +327,22 @@ public class WeaponCraftingService : MonoBehaviour
     public CraftingActionResult TryAdvancedTinkering(WeaponData weapon, WeaponUpgradePath path, bool accept)
     {
         if (IsBusy || HasPendingTinkeringChoice)
-            return new CraftingActionResult(false, "Resuelve la oferta pendiente primero.");
+            return new CraftingActionResult(false, "Resolve the pending offer first.");
         if (!TutorialDirector.AllowsCrafting(CraftingActionKind.AdvancedTinkering, weapon) || weapon == null || _weaponManager == null || _inventory == null)
-            return new CraftingActionResult(false, "Sistema de crafting no configurado.");
+            return new CraftingActionResult(false, "Crafting is not configured.");
 
         if (!_weaponManager.TryGetEquippedWeapon(weapon, out WeaponInstance instance))
-            return new CraftingActionResult(false, "Arma no equipada.");
+            return new CraftingActionResult(false, "Weapon not equipped.");
 
         if (instance.Level != 5 || instance.SelectedPath != WeaponUpgradePath.None)
-            return new CraftingActionResult(false, "Solo disponible en nivel 5.");
+            return new CraftingActionResult(false, "Only available at level 5.");
 
         if (!TryGetAdvancedOffer(weapon, out WeaponUpgradePath offered) || offered != path
             || !IsAdvancedPathUnlocked(weapon, path))
-            return new CraftingActionResult(false, "La ruta no coincide con la oferta disponible.");
+            return new CraftingActionResult(false, "That path is not part of the current offer.");
 
         if (!accept && !CanRejectAdvancedOffer(weapon))
-            return new CraftingActionResult(false, "No hay otra ruta disponible para este intento.");
+            return new CraftingActionResult(false, "There is no other path available for this attempt.");
 
         CraftingStation source = _reservedAdvancedStation;
         _advancedTinkering = true;
@@ -369,8 +369,8 @@ public class WeaponCraftingService : MonoBehaviour
         }
         finally { _advancedTinkering = false; }
         return CompleteTransaction(source, accept
-            ? $"Path {path} aplicado. Nivel {instance.Level}."
-            : "Oferta rechazada. El siguiente intento usa el costo configurado para una oferta rechazada.");
+            ? $"Path {path} applied. Level {instance.Level}."
+            : "Offer rejected. The next attempt uses the retry cost.");
     }
 
     private CraftingActionResult CompleteTransaction(CraftingStation station, string message)

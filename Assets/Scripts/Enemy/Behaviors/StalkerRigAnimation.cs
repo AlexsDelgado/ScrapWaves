@@ -24,6 +24,7 @@ public sealed class StalkerRigAnimation : MonoBehaviour
     [SerializeField, Range(15f, 60f)] private float _maximumJointBend = 45f;
 
     private EnemyHealth _health;
+    private GigaWormBehavior _boss;
     private Matrix4x4 _bindVisualToRoot;
     private Quaternion _bindVisualRotation;
     private Vector3[] _restPositions;
@@ -50,6 +51,7 @@ public sealed class StalkerRigAnimation : MonoBehaviour
     private void Awake()
     {
         _health = GetComponent<EnemyHealth>();
+        _boss = GetComponent<GigaWormBehavior>();
         CaptureBindings();
     }
 
@@ -238,7 +240,8 @@ public sealed class StalkerRigAnimation : MonoBehaviour
         else _animator.CrossFadeInFixedTime(state, CrossFadeDuration, 0, 0f);
     }
 
-    private float PlaybackSpeed() => CurrentPhase == Phase.Reburrow ? 1f : DebugSpeedTool.EnemyScale;
+    private float PlaybackSpeed() => (CurrentPhase == Phase.Reburrow ? 1f : DebugSpeedTool.EnemyScale)
+        * (_boss != null ? _boss.EnrageSpeed : 1f);
     private bool CanAnimate() => _configured && !_detachedForDeath && !_deathHandled && _animator != null;
 
     private void CaptureBindings()

@@ -41,6 +41,9 @@ public partial class BasicProjectileWeapon
             .Add("Heat", (Heat != null ? Heat.NormalizedHeat : 0f) * 100f, "%");
         sections.Add(state);
         CollectDiagnostics(sections);
+        foreach (WeaponDiagnosticSection section in sections)
+            if (section.Name == "Manual")
+                section.Add("Aim convergence distance", ReticleAimProvider.ResolveConvergenceDistance(Runtime, this), " m");
         return new WeaponDiagnosticsSnapshot(sections);
     }
 
@@ -81,7 +84,7 @@ public partial class BasicProjectileWeapon
                 section.Add("Critical damage source", criticalFactor.Provenance);
                 if (Stats.GetDefinition(StatType.CriticalChance) != null)
                 {
-                    WeaponResolvedStat chance = WeaponStatAuthoringResolver.ResolveCriticalChance(Runtime, Stats.GetStat(StatType.CriticalChance));
+                    WeaponResolvedStat chance = WeaponDamageResolver.ResolveFinalCriticalChance(Stats, Runtime);
                     section.Add("Critical chance", chance.Value * 100f, "%");
                     section.Add("Critical chance source", chance.Provenance);
                 }

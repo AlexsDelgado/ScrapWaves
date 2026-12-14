@@ -233,7 +233,7 @@ public class PassiveItemManager : MonoBehaviour
             if (Mathf.Approximately(value, 0f))
                 continue;
 
-            if (SaveManager.Instance != null && IsMetaUpgradeable(instance.Data))
+            if (SaveManager.Instance != null && instance.Data.CanMetaUpgrade)
                 value *= SaveManager.Instance.GetMetaItemPowerMultiplier(instance.Data.UnlockId);
 
             _playerStats.AddModifier(new StatModifier(
@@ -246,22 +246,6 @@ public class PassiveItemManager : MonoBehaviour
         }
     }
 
-    private static bool IsMetaUpgradeable(PassiveItemData data)
-    {
-        if (data == null)
-            return false;
-
-        // Spec: charge items (shields, air jumps, dashes) cannot be meta-upgraded.
-        IReadOnlyList<PassiveStatBonus> bonuses = data.BonusesPerLevel;
-        for (int i = 0; i < bonuses.Count; i++)
-        {
-            StatType t = bonuses[i].StatType;
-            if (t == StatType.ShieldCharges || t == StatType.AirJumps || t == StatType.DashCharges)
-                return false;
-        }
-
-        return true;
-    }
 
     private int GetEffectiveMaxHealth()
     {

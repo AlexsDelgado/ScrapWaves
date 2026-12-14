@@ -7,6 +7,10 @@ using UnityEngine;
 [RequireComponent(typeof(EnemyHealth))]
 public class GigaWormBehavior : EnemyBehaviorBase
 {
+    private enum AttackState { Burrow, Jump, Chase }
+    private enum ChasePhase { Warning, Emerge, Pursue, Dive }
+
+    // These phases still drive the original, authored jump sequence.
     private enum State
     {
         SpawnUnderground,
@@ -65,7 +69,38 @@ public class GigaWormBehavior : EnemyBehaviorBase
     [SerializeField, Min(2f)] private float _spitLandingRadius = 6f;
     [SerializeField] private GameObject _corrosiveSlimeAreaPrefab;
 
+    [Header("Surface Chase Prototype")]
+    [SerializeField] private bool _surfaceChaseEnabled;
+    [SerializeField, Min(.1f)] private float _chaseWarning = .85f;
+    [SerializeField, Min(.1f)] private float _chaseDuration = 4f;
+    [SerializeField, Min(.1f)] private float _chaseSpeed = 9f;
+    [SerializeField, Min(1f)] private float _chaseTurnRate = 85f;
+    [SerializeField, Min(.5f)] private float _chaseHeight = 1.6f;
+    [SerializeField, Min(1f)] private float _chaseStartOffset = 9f;
+    [SerializeField, Min(.1f)] private float _chaseGroundTolerance = .8f;
+    [SerializeField, Min(.1f)] private float _chaseHitRadius = 2f;
+    [SerializeField, Min(1)] private int _chaseDamage = 20;
+    [SerializeField, Min(.1f)] private float _chaseHitCooldown = .8f;
+
+    private AttackState _attackState;
+    private ChasePhase _chasePhase;
     private State _state;
+    private int _jumpsRemaining = -1;
+    private bool _countCurrentJump;
+    private bool _forceChase;
+#if UNITY_EDITOR
+    private bool _testChaseRotation;
+#endif
+    private Vector3 _chaseOrigin;
+    private Vector3 _chaseFloor;
+    private Vector3 _chaseHeading;
+    private Vector3 _chaseDiveStart;
+    private float _chaseEntryHeight;
+    private float _chaseClock;
+    private float _chaseDiveTravel;
+    private float _chaseLostGround;
+    private float _chaseHitTimer;
+    private CapsuleCollider _playerCapsule;
     private float _stateTimer;
     private float _huntTimer;
     private float _distanceSinceLastBurst;
@@ -86,7 +121,24 @@ public class GigaWormBehavior : EnemyBehaviorBase
 
     private StalkerRigAnimation _rigAnimation;
     private StalkerUndergroundTrail _undergroundTrail;
+    [SerializeField, Min(0f)] private float _enrageStartingBonus = .10f;
+    [SerializeField, Min(0f)] private float _enrageMaximumBonus = .50f;
     private EnemyHealth _health;
+    private VictoryTier StalkerProgressionTier
+    {
+        get
+        {
+#if UNITY_EDITOR
+            if (_testChaseRotation) return new VictoryTier(VictoryTier.StalkerEnrageTier);
+#endif
+            return VictoryTier.Current;
+        }
+    }
+    public float EnrageSpeed => _health == null || _health.MaxHealth <= 0 ? 1f :
+        VictoryBossTempo.Resolve(StalkerProgressionTier, true, (float)_health.CurrentHealth / _health.MaxHealth,
+            _enrageStartingBonus, _enrageMaximumBonus);
+    private float BossDelta => Time.deltaTime * EnrageSpeed;
+    private float TravelDelta => BossDelta * SpawnMovementScale;
     private EnemyRegistryMember _registryMember;
     private CharacterController _characterController;
     private Collider[] _colliders;
@@ -114,6 +166,13 @@ public class GigaWormBehavior : EnemyBehaviorBase
         base.OnEnable();
         CachePlayerComponents();
         SetGenericMovement(false);
+        _attackState = AttackState.Burrow;
+        _jumpsRemaining = -1;
+        _countCurrentJump = false;
+        _forceChase = false;
+#if UNITY_EDITOR
+        _testChaseRotation = false;
+#endif
         _state = State.SpawnUnderground;
         _stateTimer = 0f;
         _huntTimer = 0f;
@@ -141,6 +200,12 @@ public class GigaWormBehavior : EnemyBehaviorBase
     {
         if (Player == null)
             return;
+
+        if (_attackState == AttackState.Chase)
+        {
+            TickChase();
+            return;
+        }
 
         switch (_state)
         {
@@ -173,6 +238,7 @@ public class GigaWormBehavior : EnemyBehaviorBase
 
         _playerMovement = player.GetComponentInParent<PlayerMovement>();
         _playerHealth = player.GetComponentInParent<PlayerHealth>();
+        _playerCapsule = player.GetComponentInParent<CapsuleCollider>();
     }
 
     private void TickSpawnUnderground()
@@ -186,18 +252,34 @@ public class GigaWormBehavior : EnemyBehaviorBase
     private void TickHuntUnderground()
     {
         MoveUndergroundTowardPlayer();
-        _huntTimer += Time.deltaTime;
+        _huntTimer += BossDelta;
+
+        bool unlocked = _surfaceChaseEnabled && ChaseTierUnlocked() && _health != null
+            && _health.CurrentHealth > 0 && _health.CurrentHealth <= _health.MaxHealth / 2;
+        if (!unlocked)
+            _jumpsRemaining = -1;
+        else if (_jumpsRemaining < 0)
+            RollNextChase();
+
+        if (_huntTimer < _huntDurationBeforeTelegraph && !_forceChase)
+            return;
+
+        if (_forceChase || (unlocked && _jumpsRemaining == 0))
+        {
+            if (TryBeginChase()) _forceChase = false;
+            return; // A due chase waits for a valid surface, rather than adding a fourth Jump.
+        }
 
         if (!CanSensePlayerOnSameGround())
             return;
 
-        if (_huntTimer >= _huntDurationBeforeTelegraph)
-            BeginTelegraph();
+        _countCurrentJump = unlocked;
+        BeginTelegraph();
     }
 
     private void TickTelegraph()
     {
-        _stateTimer -= Time.deltaTime;
+        _stateTimer -= BossDelta;
         _undergroundTrail?.AdvanceBridge(1f - _stateTimer / Mathf.Max(.01f, _telegraphDuration));
         if (_stateTimer > 0f)
             return;
@@ -244,7 +326,7 @@ public class GigaWormBehavior : EnemyBehaviorBase
         bool bodyAboveGround = _rigAnimation != null
             ? _rigAnimation.GetHighestBodyPoint() > _landingPoint.y - 0.05f
             : transform.position.y > _landingPoint.y - _buryDepth;
-        _stateTimer -= Time.deltaTime;
+        _stateTimer -= BossDelta;
         // Keep feeding the entire body through the entry point; reaching the head is only
         // the start of burrowing. The impact clip finishes and holds while the tail follows.
         AdvanceAlongFlight(_fallSpeed, float.PositiveInfinity);
@@ -252,18 +334,261 @@ public class GigaWormBehavior : EnemyBehaviorBase
         if (_stateTimer > 0f || bodyAboveGround)
             return;
 
+        if (_countCurrentJump && _jumpsRemaining > 0)
+            _jumpsRemaining--;
+        _countCurrentJump = false;
+        ReturnToHunt(_landingPoint);
+    }
+
+    private void ReturnToHunt(Vector3 ground)
+    {
         EnterBurrow();
-        // Once hidden, return to normal hunt depth. A deeply submerged head is beyond
-        // the downward ground probe's range, so use the already resolved landing surface.
-        PlaceUndergroundAt(_landingPoint);
-        _undergroundTrail?.BeginTrack(_landingPoint, _groundMask, _debrisGroundSupport);
+        // Use the resolved floor, not a probe above a deeply submerged head.
+        PlaceUndergroundAt(ground);
+        _undergroundTrail?.BeginTrack(ground, _groundMask, _debrisGroundSupport);
+        _attackState = AttackState.Burrow;
         _state = State.HuntUnderground;
         _huntTimer = 0f;
         _distanceSinceLastBurst = _groundBurstIntervalMeters;
     }
 
+    private void RollNextChase() => _jumpsRemaining = Random.Range(1, 4);
+
+    private bool ChaseTierUnlocked() => StalkerProgressionTier.BossEnrages(stalker: true);
+
+#if UNITY_EDITOR
+    public void EnableChaseRotationForTesting() => _testChaseRotation = true;
+
+    public string TestChaseStatus => _attackState == AttackState.Chase ? $"Chase: {_chasePhase}"
+        : _forceChase ? $"{_attackState} (forced chase queued)"
+        : _jumpsRemaining >= 0 ? $"{_attackState} ({_jumpsRemaining} jumps until chase)"
+        : _attackState.ToString();
+
+    [ContextMenu("Force Next Surface Chase (Play Mode)")]
+    public void ForceNextChaseForTesting()
+    {
+        if (Application.isPlaying && isActiveAndEnabled && _health != null && _health.CurrentHealth > 0)
+            _forceChase = true; // Test override: never interrupts a live attack.
+    }
+#endif
+
+    private bool TryBeginChase()
+    {
+        if (_attackState != AttackState.Burrow || !TryGetChasePlayerFloor(out Vector3 targetFloor))
+            return false;
+
+        Vector3 radial = _surfacePosition - targetFloor;
+        radial.y = 0f;
+        if (radial.sqrMagnitude < 1f)
+        {
+            radial = -Player.forward;
+            radial.y = 0f;
+        }
+        if (radial.sqrMagnitude < .01f) radial = Vector3.back;
+        radial.Normalize();
+        for (int i = 0; i < 8; i++)
+        {
+            float angle = ((i + 1) / 2) * 45f * (i % 2 == 0 ? -1f : 1f);
+            Vector3 offset = Quaternion.AngleAxis(angle, Vector3.up) * radial;
+            if (!TrySampleChaseFloor(targetFloor + offset * _chaseStartOffset, targetFloor.y, out Vector3 origin))
+                continue;
+
+            Vector3 heading = -offset;
+            if (!TryChaseStep(origin, heading, _chaseHeight, out Vector3 entry))
+                continue;
+            if (Vector3.Distance(origin, transform.position + Vector3.up * _buryDepth) > _sameGroundRadius)
+                continue;
+
+            Vector3 previousSurface = targetFloor;
+            if (TrySampleChaseFloor(_surfacePosition, targetFloor.y, out Vector3 actualSurface))
+                previousSurface = actualSurface;
+            _attackState = AttackState.Chase;
+            _chasePhase = ChasePhase.Warning;
+            _chaseOrigin = _chaseFloor = origin;
+            _chaseHeading = heading;
+            _chaseEntryHeight = entry.y;
+            _chaseClock = 0f;
+            _chaseLostGround = 0f;
+            _chaseHitTimer = 0f;
+            PlaceUndergroundAt(origin);
+            ClearTelegraph();
+            _activeTelegraph = AttackTelegraphVfx.Spawn(origin, 3.5f, _chaseWarning, new Color(1f, .45f, .05f));
+            SpawnUndergroundDebris(origin);
+            _undergroundTrail?.BeginBridge(previousSurface, origin, _groundMask, _debrisGroundSupport);
+            return true;
+        }
+        return false;
+    }
+
+    private void TickChase()
+    {
+        float travelDelta = TravelDelta * DebugSpeedTool.EnemyScale;
+        switch (_chasePhase)
+        {
+            case ChasePhase.Warning:
+                _chaseClock += Time.deltaTime;
+                _undergroundTrail?.AdvanceBridge(Mathf.Clamp01(_chaseClock / _chaseWarning));
+                if (_chaseClock < _chaseWarning) return;
+                ClearTelegraph();
+                _undergroundTrail?.EndTravel(finishBridge: true);
+                ExitBurrow();
+                SetChasePose(_chaseOrigin, Vector3.up);
+                _rigAnimation?.BeginJump();
+                GigaWormGroundBurstVfx.SpawnEntry(_chaseOrigin);
+                _chaseClock = 0f;
+                _chasePhase = ChasePhase.Emerge;
+                break;
+            case ChasePhase.Emerge:
+                _chaseClock = Mathf.Min(1f, _chaseClock + travelDelta * _jumpRiseSpeed / (_chaseHeight * Mathf.PI * .5f));
+                float rise = _chaseClock * Mathf.PI * .5f;
+                // Quarter-turn out of the ground, ending low and tangent to the chase.
+                float advance = 1f - Mathf.Cos(rise);
+                Vector3 emerge = _chaseOrigin + _chaseHeading * (_chaseHeight * advance);
+                emerge.y = Mathf.Lerp(_chaseOrigin.y, _chaseEntryHeight, advance);
+                if (!Mathf.Approximately(_chaseClock, 1f))
+                    SetChasePose(emerge + Vector3.up * (_chaseHeight * Mathf.Sin(rise)),
+                        Vector3.up * Mathf.Cos(rise) + _chaseHeading * Mathf.Sin(rise));
+                else
+                {
+                    _chaseFloor = emerge;
+                    SetChasePose(emerge + Vector3.up * _chaseHeight, _chaseHeading);
+                    _chaseClock = 0f;
+                    _chasePhase = ChasePhase.Pursue;
+                }
+                break;
+            case ChasePhase.Pursue:
+                TickSurfacePursuit(travelDelta);
+                break;
+            case ChasePhase.Dive:
+                TickChaseDive(travelDelta);
+                break;
+        }
+    }
+
+    private void TickSurfacePursuit(float travelDelta)
+    {
+        _chaseClock += Time.deltaTime;
+        _chaseHitTimer -= Time.deltaTime;
+        bool sameFloor = TryGetChasePlayerFloor(out Vector3 playerFloor)
+            && Mathf.Abs(playerFloor.y - _chaseFloor.y) <= _chaseGroundTolerance;
+        _chaseLostGround = sameFloor ? 0f : _chaseLostGround + Time.deltaTime;
+        if (_chaseClock >= _chaseDuration || _chaseLostGround >= .4f)
+        {
+            BeginChaseDive();
+            return;
+        }
+
+        if (sameFloor)
+        {
+            Vector3 desired = playerFloor - _chaseFloor;
+            desired.y = 0f;
+            if (desired.sqrMagnitude > .04f)
+                _chaseHeading = Vector3.RotateTowards(_chaseHeading, desired.normalized,
+                    _chaseTurnRate * Mathf.Deg2Rad * travelDelta, 0f).normalized;
+        }
+
+        // Subdivide long frames so the head cannot skip a gap or climb onto a platform.
+        float distance = _chaseSpeed * travelDelta;
+        while (distance > .001f)
+        {
+            float step = Mathf.Min(.35f, distance);
+            if (!TryChaseStep(_chaseFloor, _chaseHeading, step, out Vector3 next))
+            {
+                SetChasePose(_chaseFloor + Vector3.up * _chaseHeight, _chaseHeading);
+                BeginChaseDive();
+                return;
+            }
+            _chaseFloor = next;
+            distance -= step;
+        }
+
+        SetChasePose(_chaseFloor + Vector3.up * _chaseHeight, _chaseHeading);
+        if (_chaseHitTimer <= 0f && _playerHealth != null)
+        {
+            Vector3 head = GetHeadWorldPosition();
+            Vector3 nearest = _playerCapsule != null && _playerCapsule.enabled
+                ? _playerCapsule.ClosestPoint(head) : Player.position + Vector3.up;
+            Vector3 contact = nearest - head;
+            if (contact.sqrMagnitude <= _chaseHitRadius * _chaseHitRadius &&
+                !Physics.Linecast(head, nearest, _groundMask, QueryTriggerInteraction.Ignore))
+            {
+                _playerHealth.TakeDamage(EnemyOutgoingDamageScale.ScaleFrom(this, _chaseDamage));
+                PlayerCombatHooks.TryPush(head, _emergePushForce);
+                _chaseHitTimer = _chaseHitCooldown;
+            }
+        }
+    }
+
+    private void BeginChaseDive()
+    {
+        _chasePhase = ChasePhase.Dive;
+        _chaseDiveStart = transform.position;
+        _chaseDiveTravel = 0f;
+        _chaseClock = 0f;
+        _rigAnimation?.BeginReburrow();
+        GigaWormGroundBurstVfx.SpawnEntry(_chaseFloor);
+    }
+
+    private void TickChaseDive(float travelDelta)
+    {
+        // Use the last rendered pose so it never hides with visible segments above the entry.
+        bool cleared = _rigAnimation != null
+            ? _rigAnimation.GetHighestBodyPoint() <= _chaseFloor.y - .05f
+            : transform.position.y <= _chaseFloor.y - _buryDepth;
+        _chaseClock += Time.deltaTime;
+        if (cleared && _chaseClock >= .35f)
+        {
+            if (_playerMovement != null && _playerMovement.TryGetGroundSupport(out Collider support)
+                && TryGetChasePlayerFloor(out Vector3 floor)
+                && Mathf.Abs(floor.y - _chaseFloor.y) <= _chaseGroundTolerance)
+                _debrisGroundSupport = support;
+            RollNextChase();
+            ReturnToHunt(_chaseFloor);
+            return;
+        }
+        _chaseDiveTravel += _fallSpeed * travelDelta;
+        float curve = Mathf.Clamp01(_chaseDiveTravel / _chaseHeight);
+        Vector3 tangent = Vector3.Slerp(_chaseHeading, Vector3.down, curve);
+        SetChasePose(_chaseDiveStart - Vector3.up * _chaseDiveTravel, tangent);
+    }
+
+    private void SetChasePose(Vector3 position, Vector3 tangent) =>
+        transform.SetPositionAndRotation(position,
+            Quaternion.LookRotation(Vector3.Cross(tangent, Vector3.Cross(_chaseHeading, Vector3.up)), tangent));
+
+    private bool TryGetChasePlayerFloor(out Vector3 floor)
+    {
+        floor = default;
+        if (_playerMovement == null) CachePlayerComponents();
+        // Sample the player's support at foot level, not the platform overhead.
+        if (_playerMovement == null || !_playerMovement.TryGetGroundSupport(out Collider support)
+            || !support.Raycast(new Ray(Player.position + Vector3.up * 2f, Vector3.down), out RaycastHit hit, 4f))
+            return false;
+        floor = hit.point;
+        return true;
+    }
+
+    private bool TrySampleChaseFloor(Vector3 point, float referenceY, out Vector3 floor) =>
+        SpawnGroundUtility.TrySampleGround(point, referenceY, _chaseGroundTolerance, _groundMask, 0,
+            _chaseGroundTolerance + .05f, 2f * _chaseGroundTolerance + .1f, 0f,
+            out _, out floor, out Vector3 normal) && normal.y >= .65f
+        && Mathf.Abs(floor.y - referenceY) <= _chaseGroundTolerance;
+
+    private bool TryChaseStep(Vector3 floor, Vector3 heading, float step, out Vector3 next)
+    {
+        if (!TrySampleChaseFloor(floor + heading * step, floor.y, out next)
+            || (_attackState == AttackState.Chase && Mathf.Abs(next.y - _chaseOrigin.y) > _maxGroundHeightDelta))
+            return false;
+
+        Vector3 from = floor + Vector3.up * _chaseHeight;
+        Vector3 delta = next + Vector3.up * _chaseHeight - from;
+        return !Physics.SphereCast(from, .6f, delta.normalized, out _, delta.magnitude + .3f,
+            _groundMask, QueryTriggerInteraction.Ignore);
+    }
+
     private void BeginTelegraph()
     {
+        _attackState = AttackState.Jump;
         Vector3 previousSurface = _surfacePosition;
         _state = State.Telegraph;
         _stateTimer = _telegraphDuration;
@@ -277,12 +602,14 @@ public class GigaWormBehavior : EnemyBehaviorBase
 
         ClearTelegraph();
         _activeTelegraph = AttackTelegraphVfx.Spawn(_emergeOriginGround, _attackRadius, _telegraphDuration, _telegraphColor);
+        if (_activeTelegraph != null) _activeTelegraph.Tempo = () => this != null ? EnrageSpeed : 1f;
         SpawnUndergroundDebris(_emergeOriginGround);
         _undergroundTrail?.BeginBridge(previousSurface, _emergeOriginGround, _groundMask, _debrisGroundSupport);
     }
 
     private void BeginJump()
     {
+        _attackState = AttackState.Jump;
         _undergroundTrail?.EndTravel(finishBridge: true);
         SnapshotPlayerGroundAtJump(out _playerSnapshotGround);
         _landingPoint = _playerSnapshotGround;
@@ -363,7 +690,7 @@ public class GigaWormBehavior : EnemyBehaviorBase
         if (_corrosiveSlimeAreaPrefab == null)
             return;
 
-        _spitTimer -= Time.deltaTime;
+        _spitTimer -= BossDelta;
         if (_spitTimer > 0f)
             return;
 
@@ -400,9 +727,10 @@ public class GigaWormBehavior : EnemyBehaviorBase
                 _corrosiveSlimeAreaPrefab,
                 origin,
                 landing,
-                _spitTravelTime,
+                _spitTravelTime / EnrageSpeed,
                 _spitArcHeight,
-                _spitCollisionRadius);
+                _spitCollisionRadius,
+                EnemyOutgoingDamageScale.ResolveMultiplier(this));
         }
     }
 
@@ -410,7 +738,7 @@ public class GigaWormBehavior : EnemyBehaviorBase
     {
         if (_airborneHitTimer > 0f)
         {
-            _airborneHitTimer -= Time.deltaTime;
+            _airborneHitTimer -= BossDelta;
             return;
         }
 
@@ -425,7 +753,7 @@ public class GigaWormBehavior : EnemyBehaviorBase
         if (toPlayer.sqrMagnitude > _airborneHitRadius * _airborneHitRadius)
             return;
 
-        _playerHealth.TakeDamage(_emergeDamage);
+        _playerHealth.TakeDamage(EnemyOutgoingDamageScale.ScaleFrom(this, _emergeDamage));
         PlayerCombatHooks.TryPush(transform.position, _emergePushForce);
         _airborneHitTimer = _airborneHitCooldown;
     }
@@ -449,7 +777,7 @@ public class GigaWormBehavior : EnemyBehaviorBase
         offset.y = 0f;
         if (offset.sqrMagnitude <= _attackRadius * _attackRadius)
         {
-            _playerHealth.TakeDamage(_emergeDamage);
+            _playerHealth.TakeDamage(EnemyOutgoingDamageScale.ScaleFrom(this, _emergeDamage));
             PlayerCombatHooks.TryPush(_landingPoint, _emergePushForce);
         }
     }
@@ -457,9 +785,9 @@ public class GigaWormBehavior : EnemyBehaviorBase
     /// <summary>Moves the head along one continuous arch; the rig samples the same path behind it.</summary>
     private void AdvanceAlongFlight(float speed, float phaseEnd)
     {
-        float next = Mathf.Min(phaseEnd, _flightDistance + speed * DebugSpeedTool.EnemyScale * Time.deltaTime);
+        float next = Mathf.Min(phaseEnd, _flightDistance + speed * DebugSpeedTool.EnemyScale * TravelDelta);
         float angle = Quaternion.Angle(transform.rotation, _flightPath.GetRotation(next));
-        float allowedAngle = _airTiltSpeed * DebugSpeedTool.EnemyScale * Time.deltaTime;
+        float allowedAngle = _airTiltSpeed * DebugSpeedTool.EnemyScale * TravelDelta;
         if (angle > allowedAngle && angle > 0.0001f)
             next = Mathf.Lerp(_flightDistance, next, allowedAngle / angle);
         _flightDistance = next;
@@ -477,6 +805,8 @@ public class GigaWormBehavior : EnemyBehaviorBase
     {
         // The diving head can be far below the ground while the tail is still visible.
         // Its resolved entry point remains the accessible reward surface for this jump.
+        if (_attackState == AttackState.Chase)
+            return _chaseFloor;
         if (_state == State.ReturnUnderground)
             return _landingPoint;
         if (_state == State.Jump || _state == State.Fall)
@@ -500,7 +830,7 @@ public class GigaWormBehavior : EnemyBehaviorBase
         Vector3 target = Player.position;
         Vector3 pos = transform.position;
         Vector3 planarDelta = new Vector3(target.x - pos.x, 0f, target.z - pos.z);
-        float step = _undergroundMoveSpeed * DebugSpeedTool.EnemyScale * Time.deltaTime;
+        float step = _undergroundMoveSpeed * DebugSpeedTool.EnemyScale * TravelDelta;
 
         if (planarDelta.sqrMagnitude > step * step)
             pos += planarDelta.normalized * step;

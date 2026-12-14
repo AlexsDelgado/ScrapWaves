@@ -283,7 +283,7 @@ public sealed class AchievementUnlockToast : MonoBehaviour
         TextMeshProUGUI header = HudUiFactory.CreateLabel(
             panel.transform,
             "Header",
-            "Objetivo completado",
+            "Objective complete",
             16f,
             TextAlignmentOptions.TopLeft);
         header.color = HudUiFactory.MutedTextColor;

@@ -53,6 +53,17 @@ public sealed class ZoneSpawnerPresentationTests
         Assert.That(lamps.Distinct().Count(), Is.EqualTo(4), "Each corner needs its own lens renderer.");
         Transform platform = root.transform.Find("FabricationPlatform");
         Assert.That(platform, Is.Not.Null);
+        Transform chassis = platform.Find("ChamferedSteelChassis");
+        Assert.That(chassis, Is.Not.Null);
+        var collider = chassis.GetComponent<MeshCollider>();
+        Assert.That(collider, Is.Not.Null);
+        Assert.That(collider.enabled && !collider.isTrigger, Is.True);
+        Assert.That(collider.sharedMesh, Is.Not.Null);
+        Assert.That(collider.sharedMesh, Is.SameAs(chassis.GetComponent<MeshFilter>().sharedMesh));
+        Physics.SyncTransforms();
+        Assert.That(collider.Raycast(new Ray(chassis.position + Vector3.up * 2f, Vector3.down),
+            out var hit, 4f), Is.True, "The visible chassis must be solid.");
+        Assert.That(hit.collider, Is.SameAs(collider));
         var corners = new HashSet<Vector2Int>();
         foreach (Renderer lamp in lamps)
         {
@@ -203,7 +214,8 @@ public sealed class ZoneSpawnerPresentationTests
     private static void AssertTrigger(GameObject root)
     {
         Collider[] colliders = root.GetComponentsInChildren<Collider>(true);
-        Assert.That(colliders.Length, Is.EqualTo(1), "The replacement platform and preview must not add physics obstacles.");
+        Assert.That(colliders.Count(c => c.isTrigger), Is.EqualTo(1), "Keep exactly one encounter trigger.");
+        Assert.That(colliders.Count(c => !c.isTrigger), Is.EqualTo(1), "The chassis alone should block movement.");
         SphereCollider trigger = root.GetComponent<SphereCollider>();
         Assert.That(trigger, Is.Not.Null);
         Assert.That(trigger.enabled && trigger.isTrigger, Is.True);

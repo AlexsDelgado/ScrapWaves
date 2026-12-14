@@ -16,6 +16,9 @@ public class CorrosiveSlimeArea : MonoBehaviour
     private float _slowRefreshTimer;
     private bool _playerInside;
     private PlayerHealth _player;
+    private float? _spawnDamageScale;
+
+    public void SetDamageScale(float? multiplier) => _spawnDamageScale = multiplier;
 
     private void Awake()
     {
@@ -29,6 +32,7 @@ public class CorrosiveSlimeArea : MonoBehaviour
         _slowRefreshTimer = 0f;
         _playerInside = false;
         _player = null;
+        _spawnDamageScale = null;
         Invoke(nameof(SelfDestroy), _lifetime);
     }
 
@@ -57,11 +61,8 @@ public class CorrosiveSlimeArea : MonoBehaviour
             return;
 
         _tickTimer = _tickInterval;
-        int damage = _damagePerTick;
-        DifficultyManager difficulty = DifficultyManager.Instance;
-        if (difficulty != null)
-            damage = Mathf.Max(1, Mathf.RoundToInt(_damagePerTick * difficulty.GetEnemyDamageMultiplier()));
-        _player.TakeDamage(damage);
+        float scale = _spawnDamageScale ?? EnemyOutgoingDamageScale.ResolveMultiplier(this);
+        _player.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(_damagePerTick * scale)));
     }
 
     private void OnTriggerEnter(Collider other)

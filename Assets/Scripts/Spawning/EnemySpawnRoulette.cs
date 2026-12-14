@@ -71,24 +71,24 @@ public class EnemySpawnRoulette
         _config = config;
     }
 
-    public int GetVariantWeightBonus(float runTimeSeconds)
+    public int GetVariantWeightBonus(float? secondsSinceFirstBossDefeat)
     {
-        if (_config == null) return 0;
+        if (_config == null || !secondsSinceFirstBossDefeat.HasValue) return 0;
 
         float interval = Mathf.Max(1f, _config.VariantWeightBonusEverySeconds);
-        int steps = Mathf.FloorToInt(runTimeSeconds / interval);
+        int steps = Mathf.FloorToInt(Mathf.Max(0f, secondsSinceFirstBossDefeat.Value) / interval);
         return steps * Mathf.Max(0, _config.VariantWeightBonusPerStep);
     }
 
-    public Dictionary<EnemySpawnKind, int> GetEffectiveWeights(float runTimeSeconds)
+    public Dictionary<EnemySpawnKind, int> GetEffectiveWeights(float? secondsSinceFirstBossDefeat)
     {
-        return GetEffectiveWeights(runTimeSeconds, null);
+        return GetEffectiveWeights(secondsSinceFirstBossDefeat, null);
     }
 
-    public Dictionary<EnemySpawnKind, int> GetEffectiveWeights(float runTimeSeconds, PlayerStats stats)
+    public Dictionary<EnemySpawnKind, int> GetEffectiveWeights(float? secondsSinceFirstBossDefeat, PlayerStats stats)
     {
         var weights = new Dictionary<EnemySpawnKind, int>();
-        BuildEffectiveEntries(runTimeSeconds, stats);
+        BuildEffectiveEntries(secondsSinceFirstBossDefeat, stats);
 
         for (int i = 0; i < _effectiveEntries.Count; i++)
             weights[_effectiveEntries[i].Entry.Kind] = _effectiveEntries[i].Weight;
@@ -96,15 +96,15 @@ public class EnemySpawnRoulette
         return weights;
     }
 
-    public EnemySpawnRollResult Roll(float runTimeSeconds)
+    public EnemySpawnRollResult Roll(float? secondsSinceFirstBossDefeat)
     {
-        return Roll(runTimeSeconds, null);
+        return Roll(secondsSinceFirstBossDefeat, null);
     }
 
-    public EnemySpawnRollResult Roll(float runTimeSeconds, PlayerStats stats)
+    public EnemySpawnRollResult Roll(float? secondsSinceFirstBossDefeat, PlayerStats stats)
     {
         _snapshotBuffer.Clear();
-        BuildEffectiveEntries(runTimeSeconds, stats);
+        BuildEffectiveEntries(secondsSinceFirstBossDefeat, stats);
         if (_effectiveEntries.Count == 0)
         {
             return new EnemySpawnRollResult(
@@ -117,7 +117,7 @@ public class EnemySpawnRoulette
                 _snapshotBuffer);
         }
 
-        int variantBonus = GetVariantWeightBonus(runTimeSeconds);
+        int variantBonus = GetVariantWeightBonus(secondsSinceFirstBossDefeat);
         int totalWeight = 0;
 
         for (int i = 0; i < _effectiveEntries.Count; i++)
@@ -186,16 +186,16 @@ public class EnemySpawnRoulette
             new List<EnemySpawnWeightSnapshot>(_snapshotBuffer));
     }
 
-    private void BuildEffectiveEntries(float runTimeSeconds, PlayerStats stats)
+    private void BuildEffectiveEntries(float? secondsSinceFirstBossDefeat, PlayerStats stats)
     {
         _effectiveEntries.Clear();
         if (_config?.Entries == null)
             return;
 
-        int variantBonus = GetVariantWeightBonus(runTimeSeconds);
+        int variantBonus = GetVariantWeightBonus(secondsSinceFirstBossDefeat);
         foreach (EnemySpawnRouletteConfig.Entry entry in _config.Entries)
         {
-            if (entry == null || entry.BaseWeight <= 0)
+            if (entry == null || entry.BaseWeight <= 0 || (entry.IsVariant && !secondsSinceFirstBossDefeat.HasValue))
                 continue;
 
             int weight = entry.BaseWeight;

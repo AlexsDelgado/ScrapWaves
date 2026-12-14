@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9df98c1d61ab4a17942d44ecdf8d0f77, type: 3}
+  m_Name: MetaProgressionBalanceProfile
+  m_EditorClassIdentifier: Assembly-CSharp::MetaProgressionBalanceProfile
+  _stats:
+  - Stat: 5
+    PercentPerRank: 5
+  - Stat: 8
+    PercentPerRank: 5
+  - Stat: 9
+    PercentPerRank: 5
+  - Stat: 10
+    PercentPerRank: 5
+  - Stat: 11
+    PercentPerRank: 5
+  - Stat: 14
+    PercentPerRank: 5
+  - Stat: 15
+    PercentPerRank: 5
+  - Stat: 18
+    PercentPerRank: 5
+  _items:
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff6600770003, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff6600770004, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff6600770005, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff6600770006, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff6600770009, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff660077000b, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff660077000c, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff660077000d, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff660077000e, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff660077000f, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff6600770001, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff6600770002, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff6600770007, type: 2}
+    PercentPerRank: 10
+  - Item: {fileID: 11400000, guid: aa11bb22cc33dd44ee55ff660077000a, type: 2}
+    PercentPerRank: 10

@@ -15,6 +15,7 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
     // Read-only presentation: the animation follows these phases; it never advances combat.
     public enum PresentationPhase { Chase, Charging, Dashing, Recover, Overheat }
     public PresentationPhase CurrentPresentationPhase => (PresentationPhase)_state;
+    internal bool IsRecoveringFromCrash => isActiveAndEnabled && _state == State.Recover && _stateTimer > 0f;
     public float PresentationElapsedSeconds => _state switch
     {
         State.Charging => Mathf.Max(0f, _chargeSeconds - _stateTimer),
@@ -72,6 +73,7 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
     private float _committedDashSpeed;
     private ChargerChargeLaneVfx _chargeLane;
     private EnemyHealth _health;
+    private EnemyHitFeedback _hitFeedback;
     private bool _engaged;
     private float _engageStartTime;
     private PlayerHealth _playerHealth;
@@ -88,21 +90,28 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
         _stateTimer = 0f;
         CachePlayerHealth();
         _health = GetComponent<EnemyHealth>();
-        if (_health != null) _health.OnDied += HideChargeLane;
+        if (_health != null) _health.OnDied += ClearCombatPresentation;
         HideChargeLane();
     }
 
     private void OnDisable()
     {
-        if (_health != null) _health.OnDied -= HideChargeLane;
-        HideChargeLane();
+        if (_health != null) _health.OnDied -= ClearCombatPresentation;
+        ClearCombatPresentation();
         SetGenericMovement(true);
     }
 
     public override void OnPoolDespawn()
     {
-        HideChargeLane();
+        ClearCombatPresentation();
         base.OnPoolDespawn();
+    }
+
+    private void ClearCombatPresentation()
+    {
+        HideChargeLane();
+        if (_hitFeedback != null)
+            _hitFeedback.SetStunned(false);
     }
 
     private void HideChargeLane()
@@ -186,7 +195,7 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
             if (_dashDir.sqrMagnitude < 0.0001f)
                 _dashDir = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
             if (_dashDir.sqrMagnitude < 0.0001f) _dashDir = Vector3.forward;
-            _committedDashSpeed = Mathf.Max(0f, _dashSpeed * DebugSpeedTool.EnemyScale);
+            _committedDashSpeed = Mathf.Max(0f, _dashSpeed * DebugSpeedTool.EnemyScale * SpawnMovementScale);
             ShowChargeLane(0f);
         }
     }
@@ -251,7 +260,13 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
         _engaged = false;
         SetGenericMovement(false);
         _state = State.Recover;
-        _stateTimer = _overcharged ? _postCrashCooldown : Mathf.Min(0.6f, _postCrashCooldown);
+        _stateTimer = RecoverySeconds;
+        if (_stateTimer > 0f && EnemyReactionRuntime.Enabled)
+        {
+            if (_hitFeedback == null && !TryGetComponent(out _hitFeedback))
+                _hitFeedback = gameObject.AddComponent<EnemyHitFeedback>();
+            _hitFeedback.SetStunned(true);
+        }
     }
 
     private void TickRecover()
@@ -260,6 +275,8 @@ public class ChargerEnemyBehavior : EnemyBehaviorBase
         _stateTimer -= Time.deltaTime;
         if (_stateTimer <= 0f)
         {
+            if (_hitFeedback != null)
+                _hitFeedback.SetStunned(false);
             SetGenericMovement(true);
             _state = State.Chase;
         }

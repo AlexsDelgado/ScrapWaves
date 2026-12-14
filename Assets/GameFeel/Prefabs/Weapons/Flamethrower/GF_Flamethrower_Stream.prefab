@@ -5186,7 +5186,7 @@ MonoBehaviour:
   _noiseScale: 6.5
   _noiseSpeed: 3.8
   _erosionSpeed: 1.7
-  _baseEmission: 2.6
+  _baseEmission: 1.82
   _heatEmissionMultiplier: 1.25
   _embers: {fileID: 4929037113667921303}
   _smoke: {fileID: 876132301025408065}
@@ -5205,7 +5205,7 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 1, g: 0.34, b: 0.04, a: 1}
-  m_Intensity: 0.55
+  m_Intensity: 0.3
   m_Range: 1.8
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208

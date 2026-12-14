@@ -119,6 +119,8 @@ public static class TitleScreenAuthoringValidator
                 result.Error("ObjectivesMenuUI has missing authored shell, scroll viewport, detail, or row/card prefab references.");
             RequireSerializedReference(objectivesScreens[0], "_objectivesScrollRect", result);
             RequireSerializedReference(objectivesScreens[0], "_unlocksScrollRect", result);
+            RequireSerializedReference(objectivesScreens[0], "_itemsTabButton", result);
+            RequireSerializedReference(objectivesScreens[0], "_unlockDescriptionText", result);
         }
         if (settingsScreens.Length == 1 && !settingsScreens[0].HasRequiredReferences)
             result.Error("SettingsScreenUI has missing authored category or setting-row references.");
@@ -152,11 +154,7 @@ public static class TitleScreenAuthoringValidator
         if (screenPunches.Length == 1)
             RequireSerializedReference(screenPunches[0], "_profile", result);
         if (backgrounds.Length == 1)
-        {
-            RequireSerializedReference(backgrounds[0], "_proceduralBackground", result);
-            RequireSerializedReference(backgrounds[0], "_proceduralBackgroundMaterial", result);
-            ValidateBackgroundMaterial(backgrounds[0], result);
-        }
+            ValidateScrapyardBackdrop(backgrounds[0], result);
         if (audioFeedback.Length == 1)
         {
             RequireSerializedReference(audioFeedback[0], "_source", result);
@@ -180,12 +178,12 @@ public static class TitleScreenAuthoringValidator
         RequireNamedObject(roots, "SafeArea", result);
         RequireNamedObject(roots, "TitleRoot", result);
         RequireNamedObject(roots, "MenuRoot", result);
-        RequireNamedObject(roots, "ProceduralScrapyardBackground", result);
+        RequireNamedObject(roots, "Scrapyard Backdrop", result);
         RequireNamedObject(roots, "FeedbackCanvas", result);
         RequireNamedObject(roots, "PersistentSystemsRoot", result);
 
         Transform[] transforms = roots.SelectMany(root => root.GetComponentsInChildren<Transform>(true)).ToArray();
-        ValidateMainMenuComposition(transforms, backgrounds, result);
+        ValidateMainMenuComposition(transforms, result);
         if (transforms.Any(transform => transform.name.IndexOf("Version", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                         transform.name.IndexOf("BuildLabel", StringComparison.OrdinalIgnoreCase) >= 0))
         {
@@ -193,8 +191,8 @@ public static class TitleScreenAuthoringValidator
         }
 
         MainMenuItemView[] items = FindInScene<MainMenuItemView>(roots);
-        if (items.Length < 7)
-            result.Error("Expected five production and two developer MainMenuItemView instances.");
+        if (items.Length < 6)
+            result.Error("Expected four production and two developer MainMenuItemView instances.");
         for (int i = 0; i < items.Length; i++)
         {
             if (!items[i].HasRequiredReferences)
@@ -228,7 +226,6 @@ public static class TitleScreenAuthoringValidator
 
     private static void ValidateMainMenuComposition(
         Transform[] transforms,
-        ScrapMenuBackgroundController[] backgrounds,
         Result result)
     {
         string[] forbiddenNames =
@@ -260,7 +257,7 @@ public static class TitleScreenAuthoringValidator
             if (mainMenuScreen.GetComponentsInChildren<TMP_Text>(true)
                 .Any(text => string.Equals(text.text?.Trim(), "CREDITS", StringComparison.OrdinalIgnoreCase)))
             {
-                result.Error("MainMenuScreen still contains player-facing CREDITS text; the production destination is OBJECTIVES.");
+                result.Error("MainMenuScreen still contains player-facing CREDITS text; the production destination is UNLOCKS.");
             }
         }
 
@@ -279,49 +276,37 @@ public static class TitleScreenAuthoringValidator
             float menuCenterX = CenterXRelativeTo(safeArea, menuRoot);
             if (titleCenterX >= safeCenterX)
                 result.Error("TitleRoot must occupy the left side of SafeArea.");
-            if (menuCenterX <= safeCenterX)
-                result.Error("MenuRoot must occupy the right side of SafeArea.");
+            if (menuCenterX >= safeCenterX)
+                result.Error("MenuRoot must occupy the left side of SafeArea.");
         }
 
-        if (backgrounds.Length != 1)
-            return;
-
-        SerializedProperty graphicProperty = new SerializedObject(backgrounds[0])
-            .FindProperty("_proceduralBackground");
-        Graphic graphic = graphicProperty?.objectReferenceValue as Graphic;
-        if (graphic == null)
-            return;
-
-        RectTransform rect = graphic.rectTransform;
-        const float tolerance = 0.01f;
-        if (Vector2.Distance(rect.anchorMin, Vector2.zero) > tolerance ||
-            Vector2.Distance(rect.anchorMax, Vector2.one) > tolerance ||
-            rect.offsetMin.sqrMagnitude > tolerance * tolerance ||
-            rect.offsetMax.sqrMagnitude > tolerance * tolerance)
-        {
-            result.Error("The authored procedural background must stretch edge-to-edge with zero offsets.");
-        }
     }
 
-    private static void ValidateBackgroundMaterial(ScrapMenuBackgroundController background, Result result)
+    private static void ValidateScrapyardBackdrop(ScrapMenuBackgroundController background, Result result)
     {
-        SerializedProperty materialProperty = new SerializedObject(background)
-            .FindProperty("_proceduralBackgroundMaterial");
-        Material material = materialProperty?.objectReferenceValue as Material;
-        if (material == null)
-            return;
+        RequireSerializedReference(background, "_terrain", result);
+        if (background.GetComponentsInChildren<MeshRenderer>(true).Length == 0)
+            result.Error("The scrapyard backdrop is missing its prop meshes.");
+        if (background.GetComponentsInChildren<Collider>(true).Length != 0 ||
+            background.GetComponentsInChildren<MonoBehaviour>(true).Any(behaviour => behaviour != background))
+            result.Error("The menu backdrop must not contain gameplay scripts or colliders.");
 
-        Shader shader = material.shader;
-        if (shader == null)
+        SerializedProperty patrols = new SerializedObject(background).FindProperty("_patrols");
+        if (patrols.arraySize == 0)
+            result.Error("The scrapyard backdrop has no patrols.");
+        for (int i = 0; i < patrols.arraySize; i++)
         {
-            result.Error("The authored procedural background material has no shader.");
-            return;
+            SerializedProperty patrol = patrols.GetArrayElementAtIndex(i);
+            foreach (string reference in new[] { "actor", "entry", "exit" })
+                if (patrol.FindPropertyRelative(reference).objectReferenceValue == null)
+                    result.Error($"Backdrop patrol {i + 1} is missing {reference}.");
         }
 
-        if (!shader.isSupported || ShaderUtil.ShaderHasError(shader))
-            result.Error($"The authored procedural background shader '{shader.name}' is unsupported or has compiler errors.");
-        if (!material.HasProperty("_MainTex"))
-            result.Error("The authored procedural background material is missing the UI _MainTex property.");
+        foreach (Transform screen in background.gameObject.scene.GetRootGameObjects()
+                     .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                     .Where(candidate => candidate.name is "PlayScreen" or "ObjectivesScreen" or "SettingsScreen"))
+            if (screen.TryGetComponent<Image>(out var tint) && tint.enabled && tint.color.a >= 1f)
+                result.Error($"{screen.name} fully obscures the shared scrapyard backdrop.");
     }
 
     private static void ValidateControllerReferences(TitleScreenController controller, Result result)
@@ -329,7 +314,7 @@ public static class TitleScreenAuthoringValidator
         SerializedObject serialized = new(controller);
         string[] requiredFields =
         {
-            "_playButton", "_tutorialButton", "_objectivesButton", "_settingsButton", "_quitButton", "_quitConfirmButton",
+            "_playButton", "_startRunButton", "_tutorialButton", "_objectivesButton", "_settingsButton", "_quitButton", "_quitConfirmButton",
             "_developerRoot", "_weaponSandboxButton", "_enemiesTestingButton", "_eventSystem", "_screenStack",
             "_presentation", "_objectivesScreen", "_settingsScreen", "_sceneTransition", "_settingsService",
             "_playItem", "_objectivesItem", "_settingsItem", "_quitItem", "_weaponSandboxItem", "_enemiesTestingItem"
@@ -347,25 +332,23 @@ public static class TitleScreenAuthoringValidator
         MainMenuItemView[] allItems,
         Result result)
     {
-        string[] expected = { "PLAY", "SETTINGS", "OBJECTIVES", "QUIT", "PLAY TUTORIAL" };
+        string[] expected = { "PLAY", "UNLOCKS", "SETTINGS", "QUIT" };
         Button[] controllerButtons =
         {
             controller.PlayButton,
-            controller.SettingsButton,
             controller.ObjectivesButton,
-            controller.QuitButton,
-            controller.TutorialButton
+            controller.SettingsButton,
+            controller.QuitButton
         };
         string[] labels =
         {
             ReadButtonLabel(controller.PlayButton),
-            ReadButtonLabel(controller.SettingsButton),
             ReadButtonLabel(controller.ObjectivesButton),
-            ReadButtonLabel(controller.QuitButton),
-            ReadButtonLabel(controller.TutorialButton)
+            ReadButtonLabel(controller.SettingsButton),
+            ReadButtonLabel(controller.QuitButton)
         };
         if (!labels.SequenceEqual(expected))
-            result.Error($"Production menu controller labels are '{string.Join(", ", labels)}'; expected PLAY, SETTINGS, OBJECTIVES, QUIT, PLAY TUTORIAL.");
+            result.Error($"Production menu controller labels are '{string.Join(", ", labels)}'; expected PLAY, UNLOCKS, SETTINGS, QUIT.");
 
         MainMenuItemView[] productionItems = allItems
             .Where(item => item != null && !item.IsDeveloperEntry)
@@ -373,7 +356,7 @@ public static class TitleScreenAuthoringValidator
             .ToArray();
         if (productionItems.Length != expected.Length)
         {
-            result.Error($"Expected exactly five non-developer production items; found {productionItems.Length}.");
+            result.Error($"Expected exactly four non-developer production items; found {productionItems.Length}.");
         }
         else
         {
@@ -381,13 +364,21 @@ public static class TitleScreenAuthoringValidator
                 .Select(item => ReadButtonLabel(item.Button))
                 .ToArray();
             if (!authoredLabels.SequenceEqual(expected))
-                result.Error($"Authored production item order/labels are '{string.Join(", ", authoredLabels)}'; expected PLAY, SETTINGS, OBJECTIVES, QUIT, PLAY TUTORIAL.");
+                result.Error($"Authored production item order/labels are '{string.Join(", ", authoredLabels)}'; expected PLAY, UNLOCKS, SETTINGS, QUIT.");
 
             MainMenuItemView[] controllerItems = controllerButtons
                 .Select(button => button != null ? button.GetComponent<MainMenuItemView>() : null)
                 .ToArray();
             if (!controllerItems.SequenceEqual(productionItems))
-                result.Error("The five production controller references must match the authored MenuRoot item order.");
+                result.Error("The four production controller references must match the authored MenuRoot item order.");
+        }
+
+        for (int i = 1; i < productionItems.Length; i++)
+        {
+            RectTransform previous = (RectTransform)productionItems[i - 1].transform;
+            RectTransform current = (RectTransform)productionItems[i].transform;
+            if (previous.rect.width < current.rect.width || previous.anchoredPosition.y <= current.anchoredPosition.y)
+                result.Error("Production buttons must descend in position and width from Play to Quit.");
         }
 
         if (productionItems.Any(item => !IsUnderNamedParent(item.transform, "MenuRoot")))

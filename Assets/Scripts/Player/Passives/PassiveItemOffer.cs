@@ -28,6 +28,6 @@ public readonly struct PassiveItemOffer
     }
 
     public string Description => IsUpgrade
-        ? $"Mejora el objeto equipado (nivel {TargetInstance?.Level ?? 0} → {(TargetInstance?.Level ?? 0) + 1})."
+        ? $"Upgrade the equipped item (level {TargetInstance?.Level ?? 0} → {(TargetInstance?.Level ?? 0) + 1})."
         : $"Equipa en slot {Data?.Slot}.";
 }

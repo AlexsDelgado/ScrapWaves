@@ -78,7 +78,7 @@ public sealed class MainMenuPresentationController : MonoBehaviour
             TickMenuTransition();
     }
 
-    public void NotifySelected(MainMenuItemView item, bool pointer)
+    public void NotifySelected(MainMenuItemView item, bool pointer, bool silent = false)
     {
         if (item == null || item.Button == null || !item.Button.IsActive() || !item.Button.IsInteractable())
             return;
@@ -97,10 +97,10 @@ public sealed class MainMenuPresentationController : MonoBehaviour
         {
             MainMenuItemView current = _orderedItems[i];
             if (current != null)
-                current.SetSelected(current == item, false);
+                current.SetSelected(current == item, silent, pointer);
         }
 
-        if (!_introPlaying)
+        if (!_introPlaying && !silent)
         {
             _screenPunch?.Play(direction, pointer);
             _audioFeedback?.PlayNavigation();
@@ -114,9 +114,7 @@ public sealed class MainMenuPresentationController : MonoBehaviour
 
     public void PlayConfirm(MainMenuItemView item)
     {
-        if (item == null)
-            return;
-        item.PlayPressed();
+        item?.PlayPressed();
         _audioFeedback?.PlayConfirm();
     }
 

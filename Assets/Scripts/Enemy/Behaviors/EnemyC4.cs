@@ -34,6 +34,12 @@ public class EnemyC4 : MonoBehaviour
     private int _runtimeDamage;
     private bool _damageConfigured;
 
+    private void Awake()
+    {
+        if (EnemyProjectileArt.TryAttachBomb(transform) && TryGetComponent(out MeshRenderer fallback))
+            fallback.enabled = false;
+    }
+
     private void OnEnable()
     {
         _exploded = false;
@@ -45,6 +51,8 @@ public class EnemyC4 : MonoBehaviour
     }
 
     /// <summary>Opcional: daño ya escalado por dificultad del enemigo que la soltó.</summary>
+    public void ConfigureSourceScale(float multiplier) => ConfigureDamage(Mathf.RoundToInt(_damage * multiplier));
+
     public void ConfigureDamage(int damage)
     {
         _runtimeDamage = Mathf.Max(1, damage);

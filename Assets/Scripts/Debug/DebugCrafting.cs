@@ -16,6 +16,7 @@ public class DebugCrafting : MonoBehaviour
     [SerializeField, Min(1), Tooltip("Cantidad a la que se setea cada material al activar el cheat.")]
     private int _amountPerMaterial = 999;
 
+#if UNITY_EDITOR
     private void Awake() => ResolveInventory();
 
     private void Update()
@@ -26,7 +27,7 @@ public class DebugCrafting : MonoBehaviour
         ResolveInventory();
         if (_inventory == null)
         {
-            Debug.LogWarning("[DebugCrafting] No hay MaterialInventory en la escena.", this);
+            Debug.LogWarning("[DebugCrafting] No MaterialInventory found in the scene.", this);
             return;
         }
 
@@ -43,7 +44,7 @@ public class DebugCrafting : MonoBehaviour
                 _inventory.Add(type, delta);
         }
 
-        Debug.Log($"[DebugCrafting] Materiales seteados a {targetAmount} (Ctrl+Numpad9).", this);
+        Debug.Log($"[DebugCrafting] Each material is now at least {targetAmount} (Ctrl+Numpad 9).", this);
     }
 
     private void ResolveInventory()
@@ -65,4 +66,5 @@ public class DebugCrafting : MonoBehaviour
         bool ctrl = keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed;
         return ctrl && keyboard.numpad9Key.wasPressedThisFrame;
     }
+#endif
 }

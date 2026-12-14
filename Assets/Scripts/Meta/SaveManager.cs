@@ -19,6 +19,7 @@ public class SaveManager : MonoBehaviour
     [SerializeField, Tooltip("Todos los logros del juego. Se evalúan automáticamente contra los contadores acumulados.")]
     private List<AchievementDefinition> _achievementCatalog = new();
 
+    private MetaProgressionBalanceProfile _metaProgressionBalance;
     private SaveData _data = new();
     private string _path;
 
@@ -73,6 +74,8 @@ public class SaveManager : MonoBehaviour
         string testDirectory = Environment.GetEnvironmentVariable("SCRAPWAVES_TEST_SAVE_DIRECTORY");
         if (!string.IsNullOrWhiteSpace(testDirectory)) { Directory.CreateDirectory(testDirectory); _path = Path.Combine(testDirectory, SaveFileName); }
 #endif
+        var catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
+        _metaProgressionBalance = catalog != null ? catalog.MetaProgressionBalance : null;
         EnsureAchievementCatalog();
         bool newProfile = !File.Exists(_path);
         Load();
@@ -122,6 +125,13 @@ public class SaveManager : MonoBehaviour
     public void ReportRunEnded(bool victory, int bossKillsThisRun, int enemiesKilledThisRun, float survivalSeconds, int scrapEarned)
     {
         if (TutorialDirector.IsActive) return;
+#if UNITY_EDITOR
+        if (_devEscapes.HasValue)
+        {
+            if (victory) _devEscapes = new VictoryTier(_devEscapes.Value + 1).Level;
+            return;
+        }
+#endif
         if (victory)
             _data.TotalRunsCompleted++;
 
@@ -204,6 +214,21 @@ public class SaveManager : MonoBehaviour
     public bool IsAchievementUnlocked(AchievementDefinition achievement) =>
         achievement != null && _data.UnlockedAchievementIds.Contains(achievement.AchievementId);
 
+    public AchievementDefinition GetItemUnlockAchievement(string unlockId)
+    {
+        if (string.IsNullOrEmpty(unlockId))
+            return null;
+        foreach (AchievementDefinition achievement in _achievementCatalog)
+        {
+            var rewards = achievement != null ? achievement.RewardUnlockIds : null;
+            if (rewards == null) continue;
+            foreach (string reward in rewards)
+                if (reward == unlockId) return achievement;
+        }
+        return null;
+    }
+
+
     /// <summary>Intenta comprar/desbloquear un ítem. Devuelve false si ya estaba desbloqueado, si falta el logro
     /// requerido, si no hay Requirement configurado, o si no alcanza el Scrap.</summary>
     public bool TryPurchase(IUnlockable item)
@@ -212,7 +237,9 @@ public class SaveManager : MonoBehaviour
             return false;
 
         UnlockRequirement requirement = item.Requirement;
-        if (requirement == null)
+        if (requirement == null || (item is PassiveItemData &&
+            (GetItemUnlockAchievement(item.UnlockId) != null ||
+             (requirement.RequiredAchievement == null && requirement.ScrapPrice <= 0))))
             return false;
 
         if (requirement.RequiredAchievement != null && !IsAchievementUnlocked(requirement.RequiredAchievement))
@@ -383,32 +410,41 @@ public class SaveManager : MonoBehaviour
         Save();
     }
 
+#if UNITY_EDITOR
+    private int? _devEscapes;
+    public bool IsTestingAdvancement => _devEscapes.HasValue;
+
+    public void DevSetAdvancement(int? advancement) =>
+        _devEscapes = advancement.HasValue ? new VictoryTier(advancement.Value).Level : null;
+#endif
+
+    public int TotalEscapes =>
+#if UNITY_EDITOR
+        _devEscapes ??
+#endif
+        _data.TotalRunsCompleted;
+
     public int GetMetaStatLevel(StatType statType) => _data.GetMetaStatLevel(statType);
 
     public int GetMetaItemUpgradeLevel(string unlockId) => _data.GetMetaItemUpgradeLevel(unlockId);
 
-    public float GetMetaStatBaseMultiplier(StatType statType)
-    {
-        int level = GetMetaStatLevel(statType);
-        return 1f + 0.05f * level;
-    }
+    public float GetMetaStatPercentPerRank(StatType statType) => _metaProgressionBalance != null
+        ? _metaProgressionBalance.GetStatPercentPerRank(statType)
+        : MetaProgressionBalanceProfile.DefaultStatPercentPerRank;
 
-    public float GetMetaStatGrowthMultiplier(StatType statType)
-    {
-        int level = GetMetaStatLevel(statType);
-        float growth = 1f;
-        if (level >= 5)
-            growth *= 1.15f;
-        if (level >= 10)
-            growth *= 1.15f;
-        return growth;
-    }
+    public float GetMetaStatBonusPercent(StatType statType, int rank) =>
+        MetaProgressionBalanceProfile.StatBonusPercent(GetMetaStatPercentPerRank(statType), rank);
 
-    public float GetMetaItemPowerMultiplier(string unlockId)
-    {
-        int level = GetMetaItemUpgradeLevel(unlockId);
-        return Mathf.Pow(1.1f, level);
-    }
+    public float GetMetaStatFinalMultiplier(StatType statType) =>
+        1f + GetMetaStatBonusPercent(statType, GetMetaStatLevel(statType)) / 100f;
+
+    public float GetMetaItemPowerMultiplier(string unlockId, int rank) =>
+        MetaProgressionBalanceProfile.ItemMultiplier(_metaProgressionBalance != null
+            ? _metaProgressionBalance.GetItemPercentPerRank(unlockId)
+            : MetaProgressionBalanceProfile.DefaultItemPercentPerRank, rank);
+
+    public float GetMetaItemPowerMultiplier(string unlockId) =>
+        GetMetaItemPowerMultiplier(unlockId, GetMetaItemUpgradeLevel(unlockId));
 
     public bool TryPurchaseMetaStatUpgrade(StatType statType, MetaStatUpgradeCosts costs)
     {
@@ -431,6 +467,14 @@ public class SaveManager : MonoBehaviour
     public bool TryPurchaseMetaItemUpgrade(string unlockId, MetaStatUpgradeCosts costs)
     {
         if (string.IsNullOrEmpty(unlockId) || costs == null)
+            return false;
+
+        UnlockCatalog catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
+        PassiveItemData item = null;
+        if (catalog != null)
+            foreach (PassiveItemData candidate in catalog.PassiveItems)
+                if (candidate != null && candidate.UnlockId == unlockId) { item = candidate; break; }
+        if (!IsUnlocked(item) || !item.CanMetaUpgrade)
             return false;
 
         int current = GetMetaItemUpgradeLevel(unlockId);

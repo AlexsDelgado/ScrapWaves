@@ -48,6 +48,22 @@ public sealed class CraftingGuideArrowTests
         var h=Create();Fund(h);Call(h.Controller,"Update");Assert.That(h.Guide.Target,Is.Not.Null);h.Inventory.TrySpend(new[]{new MaterialCost(h.Costs[0].Material,1)});Call(h.Controller,"Update");Assert.That(h.Guide.Target,Is.Null);
         h.Inventory.Add(h.Costs[0].Material,1);Call(h.Controller,"Update");Assert.That(h.Guide.Target,Is.SameAs(h.Station.transform));
     }
+    [Test] public void Overheat_HidesBenchHintAndRearmsItAfterCooling()
+    {
+        var h=Create(); Fund(h); Call(h.Controller,"Update");
+        Assert.That(h.Guide.Target,Is.SameAs(h.Station.transform));
+        var root=Track(new GameObject("Overheat fixture"));
+        SceneManager.MoveGameObjectToScene(root,_fixtureScene); root.SetActive(false);
+        var heat=root.AddComponent<OverheatManager>();
+        Set(h.Controller,"_overheatManager",heat);
+        Set(heat,"_isOverheating",true); Call(h.Controller,"Update");
+        Assert.That(h.Guide.Target,Is.Null);
+        var entry=Track(ScriptableObject.CreateInstance<DialogueEntry>());
+        Set(entry,"_showsCraftingGuide",true); Call(h.Controller,"HandleDialogueStarted",entry);
+        Assert.That(h.Guide.Target,Is.Null,"Dialogue cannot bypass the Overheat gate.");
+        Set(heat,"_isOverheating",false); Call(h.Controller,"Update");
+        Assert.That(h.Guide.Target,Is.SameAs(h.Station.transform));
+    }
     [Test] public void GuideTimeout_DoesNotRestartEveryFrameWhileStillAffordable()
     {
         var h=Create();Fund(h);Call(h.Controller,"Update");Set(h.Controller,"_hideAtTime",0f);Call(h.Controller,"Update");Assert.That(h.Guide.Target,Is.Null);Call(h.Controller,"Update");Assert.That(h.Guide.Target,Is.Null);

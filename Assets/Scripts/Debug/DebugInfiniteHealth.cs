@@ -1,33 +1,51 @@
 using UnityEngine;
+#if UNITY_EDITOR
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+#endif
 
-/// <summary>
-/// Utilidad TEMPORAL de QA: alterna "vida infinita" del jugador con Numpad 0.
-/// Mientras está activa, mantiene al jugador con la vida al máximo (y lo revive si
-/// muriera), útil para probar edge cases de spawners sin morir.
-///
-/// No persiste nada; solo actúa en runtime. Pensado para un GameObject temporal en
-/// <c>SampleScene</c> que se puede borrar antes de release.
-/// </summary>
+/// <summary>Editor-only gameplay QA protection. Numpad 0 toggles it for the current run.</summary>
 [DisallowMultipleComponent]
 public class DebugInfiniteHealth : MonoBehaviour
 {
-    [SerializeField, Tooltip("Vacío = FindAnyObjectByType<PlayerHealth>().")]
+    [SerializeField, Tooltip("Leave empty to find the player in this scene.")]
     private PlayerHealth _playerHealth;
 
-    [SerializeField, Tooltip("Empezar con vida infinita activada.")]
+    [SerializeField, Tooltip("Start with QA damage immunity enabled.")]
     private bool _startEnabled;
 
-    [SerializeField, Tooltip("Mostrar un cartel en pantalla cuando está activo.")]
+    [SerializeField, Tooltip("Show an overlay while QA damage immunity is enabled.")]
     private bool _showOverlay = true;
 
+#if UNITY_EDITOR
     private bool _active;
 
-    private void Awake()
+    // Release checklist: remove this bootstrap after Advancement 9 QA.
+    // Keep the scene objects inactive in the asset, so no scene change enables the tools for players.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void RegisterGameplayTools()
+    {
+        SceneManager.sceneLoaded -= EnableGameplayTools;
+        SceneManager.sceneLoaded += EnableGameplayTools;
+    }
+
+    private static void EnableGameplayTools(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.path != "Assets/Scenes/GameplayScene.unity")
+            return;
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if ((root.name == "DEBUG_InfiniteHealth" && root.TryGetComponent<DebugInfiniteHealth>(out _)) ||
+                (root.name == "DEBUGTESTINVENTORY" && root.TryGetComponent<DebugCrafting>(out _)))
+                root.SetActive(true);
+        }
+    }
+
+    private void OnEnable()
     {
         _active = _startEnabled;
-        if (_playerHealth == null)
-            _playerHealth = FindAnyObjectByType<PlayerHealth>(FindObjectsInactive.Include);
+        SyncPlayer();
     }
 
     private void Update()
@@ -35,24 +53,36 @@ public class DebugInfiniteHealth : MonoBehaviour
         if (Keyboard.current != null && Keyboard.current.numpad0Key.wasPressedThisFrame)
         {
             _active = !_active;
-            Debug.Log($"[DebugInfiniteHealth] Vida infinita: {(_active ? "ON" : "OFF")}");
+            SyncPlayer();
+            Debug.Log($"[DebugInfiniteHealth] Damage immunity: {(_active ? "ON" : "OFF")}", this);
+        }
+        else if (_active && _playerHealth == null)
+        {
+            SyncPlayer();
         }
     }
 
-    private void LateUpdate()
+    private void OnDisable()
     {
-        if (!_active)
-            return;
+        if (_playerHealth != null)
+            _playerHealth.SetDebugDamageImmunity(false);
+    }
 
-        if (_playerHealth == null)
+    private void SyncPlayer()
+    {
+        if (_playerHealth == null || _playerHealth.gameObject.scene != gameObject.scene)
         {
-            _playerHealth = FindAnyObjectByType<PlayerHealth>(FindObjectsInactive.Include);
-            if (_playerHealth == null)
-                return;
+            _playerHealth = null;
+            foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            {
+                _playerHealth = root.GetComponentInChildren<PlayerHealth>(true);
+                if (_playerHealth != null)
+                    break;
+            }
         }
 
-        if (!_playerHealth.IsAlive || _playerHealth.CurrentHealth < _playerHealth.MaxHealth)
-            _playerHealth.FullHeal();
+        if (_playerHealth != null)
+            _playerHealth.SetDebugDamageImmunity(_active);
     }
 
     private void OnGUI()
@@ -68,9 +98,10 @@ public class DebugInfiniteHealth : MonoBehaviour
             normal = { textColor = Color.cyan }
         };
 
-        const float w = 260f;
-        const float h = 34f;
-        GUI.Box(new Rect((Screen.width - w) * 0.5f, Screen.height - h - 12f, w, h),
-            "VIDA INFINITA: ON  (Numpad 0)", style);
+        const float width = 280f;
+        const float height = 34f;
+        GUI.Box(new Rect((Screen.width - width) * 0.5f, Screen.height - height - 12f, width, height),
+            "QA DAMAGE IMMUNITY (Numpad 0)", style);
     }
+#endif
 }

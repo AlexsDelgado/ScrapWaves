@@ -14,6 +14,37 @@ public sealed class UserSettingsApplier : MonoBehaviour
     private readonly List<PlayerCombatFeedback> _combatFeedbackViews = new();
     private bool _missingServiceReported;
 
+    public const int TitleFrameLimit = 60;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void RegisterFrameLimit()
+    {
+        SceneManager.activeSceneChanged -= ApplyFrameLimitOnSceneChange;
+        SceneManager.activeSceneChanged += ApplyFrameLimitOnSceneChange;
+        ApplyFrameLimit(SceneManager.GetActiveScene().name);
+    }
+
+    private static void ApplyFrameLimitOnSceneChange(Scene _, Scene current)
+    {
+        ApplyFrameLimit(current.name);
+    }
+
+    public static int? GetSceneFrameLimit(string sceneName, int gameplayFrameLimit) => sceneName switch
+    {
+        SceneNavigation.TitleSceneName => TitleFrameLimit,
+        SceneNavigation.PlaySceneName => UserSettingsData.SanitizeFrameLimit(gameplayFrameLimit),
+        _ => null
+    };
+
+    private static void ApplyFrameLimit(string sceneName)
+    {
+        int gameplayLimit = UserSettingsService.Instance?.GameplayFrameLimit ?? UserSettingsData.DefaultGameplayFrameLimit;
+        if (GetSceneFrameLimit(sceneName, gameplayLimit) is not int limit)
+            return;
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = limit;
+    }
+
     private void OnEnable()
     {
         UserSettingsService.InstanceChanged += HandleServiceInstanceChanged;
@@ -79,6 +110,9 @@ public sealed class UserSettingsApplier : MonoBehaviour
 
     private void HandleSettingsChanged(UserSettingsChange changed)
     {
+        if (Application.isPlaying && (changed & UserSettingsChange.Graphics) != 0)
+            ApplyFrameLimit(SceneManager.GetActiveScene().name);
+
         if ((changed & UserSettingsChange.Controls) != 0 ||
             (changed & (UserSettingsChange.ReducedMotion | UserSettingsChange.ScreenShake)) != 0)
         {
