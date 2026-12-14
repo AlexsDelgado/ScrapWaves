@@ -12,7 +12,7 @@ using Object = UnityEngine.Object;
 public static class StalkerRigAuthoring
 {
     public const string PrefabPath = "Assets/Prefabs/Stalker.prefab";
-    public const string ModelPath = "Assets/Arte/Gusano.fbx";
+    public const string ModelPath = "Assets/Art/Enemies/Gusano.fbx";
     public const string AssetFolder = "Assets/Art/Enemies/Stalker/Rigged";
     public const string SourceFolder = "Assets/Art/Enemies/Stalker/ProceduralMeshes";
     public const string VisualName = "RigVisual";
@@ -308,7 +308,11 @@ public static class StalkerRigAuthoring
         Require(animator != null && animator.avatar != null && animator.avatar.isValid && !animator.avatar.isHuman && !animator.applyRootMotion &&
                 animator.cullingMode == AnimatorCullingMode.AlwaysAnimate, "Expected a valid Generic Animator with root motion disabled.");
         SkinnedMeshRenderer[] skins = visual.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-        Require(skins.Length == 1 && visual.GetComponentsInChildren<MeshRenderer>(true).Length == 0, "Expected exactly one skinned renderer.");
+        Transform mouthVisual = visual.Find("Rig/Skeleton/Head/Mouth Weak Point Visual");
+        MeshRenderer[] rigidRenderers = visual.GetComponentsInChildren<MeshRenderer>(true);
+        Require(skins.Length == 1 && (mouthVisual == null ? rigidRenderers.Length == 0 :
+            rigidRenderers.Length == 1 && rigidRenderers[0].transform == mouthVisual &&
+            mouthVisual.GetComponent<Collider>() == null), "Expected one skin and at most one visual-only mouth core.");
         SkinnedMeshRenderer skin = skins[0];
         Require(skin.bones.Length == 8 && skin.sharedMaterials.Length == 4 && skin.sharedMesh != null, "Invalid skin bone/material layout.");
         GameObject originalModel = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);

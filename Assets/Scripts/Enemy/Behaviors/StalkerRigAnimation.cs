@@ -19,6 +19,7 @@ public sealed class StalkerRigAnimation : MonoBehaviour
     [SerializeField] private Animator _animator;
     [SerializeField] private Transform _visualRoot;
     [SerializeField] private SkinnedMeshRenderer _bodyRenderer;
+    [SerializeField] private GameObject _mouthWeakPointVisual;
     [SerializeField] private Transform[] _bones = Array.Empty<Transform>();
     [SerializeField] private Transform[] _collisionSegments = Array.Empty<Transform>();
     [SerializeField, Range(15f, 60f)] private float _maximumJointBend = 45f;
@@ -298,6 +299,7 @@ public sealed class StalkerRigAnimation : MonoBehaviour
         CurrentPhase = Phase.Dead;
         // Buried DoT death resolves normally without revealing the hidden body.
         if (!_configured || _bodyRenderer == null || !_bodyRenderer.enabled || !_bodyRenderer.gameObject.activeInHierarchy) return;
+        if (_mouthWeakPointVisual != null) _mouthWeakPointVisual.SetActive(false);
         Transform rig = _animator.transform;
         _detachedForDeath = true;
         rig.SetParent(null, true);
