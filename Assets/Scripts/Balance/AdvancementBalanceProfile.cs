@@ -12,15 +12,18 @@ public sealed class AdvancementBalanceProfile : ScriptableObject
         [Min(0f)] public float DamagePercent;
         [Min(0f)] public float SpeedPercent;
 
-        public Bonus(float health, float damage, float speed)
+        [Min(0f)] public float ScrapGainPercent;
+
+        public Bonus(float health, float damage, float speed, float scrapGain = 0f)
         {
             HealthPercent = health;
             DamagePercent = damage;
             SpeedPercent = speed;
+            ScrapGainPercent = scrapGain;
         }
     }
 
-    [Header("Enemy bonuses added per victory")]
+    [Header("Bonuses added per victory")]
     [SerializeField] private Bonus _victory1 = DefaultBonus(1);
     [SerializeField] private Bonus _victory2 = DefaultBonus(2);
     [SerializeField] private Bonus _victory3 = DefaultBonus(3);
@@ -46,7 +49,7 @@ public sealed class AdvancementBalanceProfile : ScriptableObject
     };
 
     public static Bonus DefaultBonus(int level) => level is > 0 and <= VictoryTier.Max
-        ? new Bonus(10f, level % 3 == 1 ? 10f : 0f, level % 3 == 2 ? 10f : 0f)
+        ? new Bonus(10f, level % 3 == 1 ? 10f : 0f, level % 3 == 2 ? 10f : 0f, 5f)
         : default;
 
     public static string FormatPercent(float value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "%";

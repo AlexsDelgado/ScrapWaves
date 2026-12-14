@@ -125,7 +125,7 @@ public static class UnlocksLayoutAuthoring
         TMP_FontAsset font = detailName.font;
         var row = Rect("Defeat the Scrapyard", stack);
         row.SetAsFirstSibling();
-        row.gameObject.AddComponent<LayoutElement>().preferredHeight = 198f;
+        row.gameObject.AddComponent<LayoutElement>().preferredHeight = 222f;
         var background = Plate(row, new Color(.09f, .12f, .095f, .97f));
         var button = row.gameObject.AddComponent<Button>();
         button.targetGraphic = background;
@@ -173,7 +173,10 @@ public static class UnlocksLayoutAuthoring
         marker.alignment = TextAlignmentOptions.Center;
         marker.color = Lime;
         var tooltip = Label("Tier Tooltip", row, font, string.Empty, 17f);
-        Fit(tooltip.rectTransform, .052f, .015f, .97f, .33f);
+        Fit(tooltip.rectTransform, .052f, .015f, .97f, .38f);
+        tooltip.enableAutoSizing = true;
+        tooltip.fontSizeMin = 13f;
+        tooltip.fontSizeMax = 17f;
         tooltip.alignment = TextAlignmentOptions.MidlineLeft;
         tooltip.gameObject.SetActive(false);
         var summary = Label("Current Advancement Modifiers", detailName.rectTransform.parent, font, string.Empty, 25f);

@@ -9,11 +9,13 @@ using UnityEngine;
 public class UnlockCatalog : ScriptableObject
 {
     [SerializeField] private MetaProgressionBalanceProfile _metaProgressionBalance;
+    [SerializeField] private ScrapBalanceProfile _scrapBalance;
     [SerializeField] private List<WeaponData> _weapons = new();
     [SerializeField] private List<PassiveItemData> _passiveItems = new();
     [SerializeField] private List<WeaponPathUnlockData> _weaponPathUnlocks = new();
 
     public MetaProgressionBalanceProfile MetaProgressionBalance => _metaProgressionBalance;
+    public ScrapBalanceProfile ScrapBalance => _scrapBalance;
     public IReadOnlyList<WeaponData> Weapons => _weapons;
     public IReadOnlyList<PassiveItemData> PassiveItems => _passiveItems;
     public IReadOnlyList<WeaponPathUnlockData> WeaponPathUnlocks => _weaponPathUnlocks;

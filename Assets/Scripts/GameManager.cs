@@ -140,8 +140,6 @@ public class GameManager : MonoBehaviour
 
     /// <summary>
     /// Acredita el progreso de la run terminada a la meta-progresión persistente (SaveManager).
-    /// Fórmula de Scrap placeholder para balancear más adelante: tiempo sobrevivido + bosses +
-    /// materiales sobrantes (los raros valen más, mismo criterio que XP común/rara del diseño).
     /// </summary>
     private static void ReportRunToSaveSystem(bool victory)
     {
@@ -158,20 +156,10 @@ public class GameManager : MonoBehaviour
 
     private static int CalculateScrapEarned()
     {
-        int scrap = Mathf.RoundToInt(RunSessionStats.ElapsedSeconds / 10f) + RunSessionStats.BossKills * 25;
-
         MaterialInventory inventory = FindAnyObjectByType<MaterialInventory>();
-        if (inventory != null)
-        {
-            foreach (MaterialType type in (MaterialType[])System.Enum.GetValues(typeof(MaterialType)))
-                scrap += inventory.GetAmount(type) * (IsRareMaterial(type) ? 5 : 1);
-        }
-
-        return scrap;
+        return SaveManager.Instance.ScrapBalance.RunPayout(
+            RunSessionStats.ElapsedSeconds, RunSessionStats.BossKills, inventory);
     }
-
-    private static bool IsRareMaterial(MaterialType type) =>
-        type == MaterialType.JellifiedFuel || type == MaterialType.PlasticExplosive || type == MaterialType.Wiring;
 
 #if UNITY_EDITOR
     private void OnValidate()

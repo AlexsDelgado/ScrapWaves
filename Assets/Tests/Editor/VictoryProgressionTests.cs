@@ -83,6 +83,7 @@ public sealed class VictoryProgressionTests
             row.FindPropertyRelative("HealthPercent").floatValue = 12.5f;
             row.FindPropertyRelative("DamagePercent").floatValue = 5f;
             row.FindPropertyRelative("SpeedPercent").floatValue = 0f;
+            row.FindPropertyRelative("ScrapGainPercent").floatValue = 12.5f;
             profileData.ApplyModifiedPropertiesWithoutUndo();
 
             var tier = new VictoryTier(3, profile);
@@ -92,8 +93,9 @@ public sealed class VictoryProgressionTests
             Assert.That(VictoryTier.ApplyFinal(30f, tier.Hp), Is.EqualTo(39.75f).Within(.0001f));
             Assert.That(tier.CanRotateBenches && tier.BossEnrages(true) && !tier.Endless, Is.True);
             Assert.That(VictoryTier.Describe(3, profile), Is.EqualTo(
-                "12.5% extra health on all enemies\n5% extra damage on all enemies\nTinkering Benches now have a growing chance to break after each use\nThe Stalker just got harder!"));
+                "12.5% extra health on all enemies\n5% extra damage on all enemies\nTinkering Benches now have a growing chance to break after each use\nThe Stalker just got harder!\n+12.5% Scrap gained"));
             Assert.That(MenuAdvancementTrack.DescribeTotal(tier), Does.Contain("+32.5% enemy health"));
+            Assert.That(MenuAdvancementTrack.DescribeTotal(tier), Does.Contain("+22.5% Scrap gained"));
 
             row.FindPropertyRelative("HealthPercent").floatValue = 0f;
             profileData.ApplyModifiedPropertiesWithoutUndo();
@@ -148,7 +150,7 @@ public sealed class VictoryProgressionTests
     [TestCase(9, "10% extra health on all enemies\nEndless Mode unlocked!\nSomething rumbles underneath the Scrapyard…")]
     public void AdvancementTooltipsMatchTheDesignTable(int tier, string expected)
     {
-        Assert.That(VictoryTier.Describe(tier, LoadBalance()), Is.EqualTo(expected));
+        Assert.That(VictoryTier.Describe(tier, LoadBalance()), Is.EqualTo(expected + "\n+5% Scrap gained"));
     }
 
 

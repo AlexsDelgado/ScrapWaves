@@ -20,10 +20,12 @@ public class SaveManager : MonoBehaviour
     private List<AchievementDefinition> _achievementCatalog = new();
 
     private MetaProgressionBalanceProfile _metaProgressionBalance;
+    private ScrapBalanceProfile _scrapBalance;
     private SaveData _data = new();
     private string _path;
 
     public int Scrap => _data.Scrap;
+    public ScrapBalanceProfile.Tuning ScrapBalance => _scrapBalance != null ? _scrapBalance.Settings : ScrapBalanceProfile.Default;
     public bool ShouldAutoPlayTutorial => _data.FreshSaveTutorialEligible && !_data.GameplayTutorialCompleted;
     public bool MetaTutorialPending => _data.MetaTutorialPending && !_data.MetaTutorialSeen;
     public void CompleteGameplayTutorial()
@@ -76,6 +78,7 @@ public class SaveManager : MonoBehaviour
 #endif
         var catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
         _metaProgressionBalance = catalog != null ? catalog.MetaProgressionBalance : null;
+        _scrapBalance = catalog != null ? catalog.ScrapBalance : null;
         EnsureAchievementCatalog();
         bool newProfile = !File.Exists(_path);
         Load();
@@ -140,7 +143,7 @@ public class SaveManager : MonoBehaviour
         if (survivalSeconds > _data.BestSurvivalTimeSeconds)
             _data.BestSurvivalTimeSeconds = survivalSeconds;
 
-        AddScrap(Mathf.Max(0, scrapEarned));
+        AwardScrap(scrapEarned);
         EvaluateAchievements();
         Save();
     }
@@ -306,6 +309,19 @@ public class SaveManager : MonoBehaviour
     {
         SetPresentationAccessibility(
             settings != null ? settings.ToState() : PresentationAccessibilityState.Default);
+    }
+
+    public void AwardScrap(int amount)
+    {
+        if (amount <= 0) return;
+        int bonusUnits = VictoryTier.Current.ScrapBonusUnits;
+#if UNITY_EDITOR
+        if (IsTestingAdvancement) bonusUnits = 0;
+#endif
+        long credit = (long)amount * bonusUnits + _data.ScrapBonusRemainder;
+        _data.ScrapBonusRemainder = (int)(credit % VictoryTier.ScrapUnitsPerWhole);
+        long earned = amount + credit / VictoryTier.ScrapUnitsPerWhole;
+        AddScrap((int)Math.Min(earned, Math.Min(int.MaxValue, int.MaxValue - (long)_data.Scrap)));
     }
 
     public void AddScrap(int amount)
@@ -583,7 +599,7 @@ public class SaveManager : MonoBehaviour
 
             _data.UnlockedAchievementIds.Add(achievement.AchievementId);
             if (achievement.ScrapReward > 0)
-                AddScrap(achievement.ScrapReward);
+                AwardScrap(achievement.ScrapReward);
 
             IReadOnlyList<string> rewards = achievement.RewardUnlockIds;
             if (rewards != null)
