@@ -106,6 +106,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1933755337650577835}
+  - component: {fileID: 3418096830096116551}
   m_Layer: 0
   m_Name: VegasSign
   m_TagString: Untagged
@@ -223,3 +224,19 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &3418096830096116551
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8095007606384771682}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8a7fbdd5283487fa3f243e77cafbb62, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::CraftingSignLighting
+  _station: {fileID: 0}
+  _marquee: {fileID: 7933626980916518304}
+  _lightsMaterial: {fileID: 2100000, guid: 25f9d001c5bd27c47b71cf1129d18c1c, type: 2}
+  _warmSpill: {fileID: 4581665807990079371}
