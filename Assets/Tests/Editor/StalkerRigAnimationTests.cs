@@ -29,7 +29,7 @@ public sealed class StalkerRigAnimationTests
     public void SavedRig_PreservesSourceGeometryMaterialsAndRigidMetalWeights()
     {
         Assert.That(StalkerRigAuthoring.Validate(), Is.Not.Null.And.Not.Empty);
-        Assert.That(AssetDatabase.AssetPathToGUID("Assets/Arte/Gusano.fbx"),
+        Assert.That(AssetDatabase.AssetPathToGUID("Assets/Art/Enemies/Gusano.fbx"),
             Is.EqualTo("0b07ce85773ccb74ba2ee374ff9f05f2"), "The original imported source must be retained.");
         Fixture rig = CreateFixture();
         Mesh mesh = rig.Skin.sharedMesh;
@@ -39,7 +39,6 @@ public sealed class StalkerRigAnimationTests
         Assert.That(mesh.subMeshCount, Is.EqualTo(rig.Skin.sharedMaterials.Length));
         Assert.That(rig.Skin.sharedMaterials.All(m => m != null), Is.True);
         Assert.That(rig.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length, Is.EqualTo(1));
-        Assert.That(rig.Root.GetComponentsInChildren<MeshRenderer>(true), Is.Empty);
 
         Mesh[] sourcePieces = BoneNames.Select(name => AssetDatabase.LoadAssetAtPath<Mesh>(PiecePath + name + ".asset")).ToArray();
         Assert.That(sourcePieces.All(m => m != null), Is.True, "Keep the verified source islands for reproducible authoring.");
@@ -75,6 +74,29 @@ public sealed class StalkerRigAnimationTests
         Vector3[] actual = baked.vertices;
         for (int vertex = 0; vertex < actual.Length; vertex++)
             AssertVector(actual[vertex], expected[vertex], "Bind vertex " + vertex, 0.001f);
+    }
+
+    [Test]
+    public void MouthOrb_ReusesDestroyerArtAndStaysInsideExistingHeadHurtbox()
+    {
+        Fixture rig = CreateFixture();
+        MeshRenderer mouth = rig.Root.GetComponentsInChildren<MeshRenderer>(true).Single();
+        Assert.That(mouth.name, Is.EqualTo("Mouth Weak Point Visual"));
+        Assert.That(mouth.transform.parent, Is.SameAs(rig.Bones[0]));
+        Assert.That(mouth.GetComponentsInChildren<Collider>(true), Is.Empty);
+        Assert.That(mouth.GetComponent<IDamageable>(), Is.Null);
+        var binding = new SerializedObject(rig.Root.GetComponent<StalkerRigAnimation>());
+        Assert.That(binding.FindProperty("_mouthWeakPointVisual").objectReferenceValue, Is.SameAs(mouth.gameObject));
+        var destroyer = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Destroyer_Boss.prefab");
+        MeshRenderer destroyerCore = destroyer.GetComponentsInChildren<MeshRenderer>(true)
+            .Single(r => r.name == "DestroyerMouthCore");
+        Assert.That(mouth.sharedMaterial, Is.SameAs(destroyerCore.sharedMaterial));
+        Assert.That(mouth.GetComponent<MeshFilter>().sharedMesh,
+            Is.SameAs(destroyerCore.GetComponent<MeshFilter>().sharedMesh));
+        var hurtbox = rig.Root.transform.Find("Head").GetComponent<SphereCollider>();
+        Vector3 centerInHurtbox = hurtbox.transform.InverseTransformPoint(mouth.bounds.center);
+        float orbExtent = mouth.bounds.extents.magnitude / hurtbox.transform.lossyScale.x;
+        Assert.That((centerInHurtbox - hurtbox.center).magnitude + orbExtent, Is.LessThan(hurtbox.radius));
     }
 
     [Test]
