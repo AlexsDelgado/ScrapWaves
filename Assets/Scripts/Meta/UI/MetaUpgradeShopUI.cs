@@ -439,6 +439,8 @@ public class MetaUpgradeShopUI : MonoBehaviour
             UpgradeOffer offer = _offers[i];
             if (i >= _authoredCards.Length) { Debug.LogError("Upgrades: authored card capacity exhausted. Re-author the title scene.", this); break; }
             UnlockCardView card = _authoredCards[i];
+            if (_itemsMode && card.transform.GetSiblingIndex() != i)
+                card.transform.SetSiblingIndex(i);
             card.gameObject.SetActive(true);
             string price = offer.State == UnlockCardState.Purchasable || offer.State == UnlockCardState.InsufficientScrap
                 ? $"{offer.NextCost} SCRAP" : string.Empty;
@@ -488,7 +490,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
                     StatType = type,
                     DisplayName = Pretty(type),
                     Category = "STAT",
-                    Description = $"Permanent +5% per level to the final in-run {Pretty(type)} value.",
+                    Description = $"Permanent +{SaveManager.Instance.GetMetaStatPercentPerRank(type):0.##}% per level to the final in-run {Pretty(type)} value.",
                     Level = level,
                     MaxLevel = max,
                     NextCost = nextCost,
@@ -501,11 +503,8 @@ public class MetaUpgradeShopUI : MonoBehaviour
             return;
 
         SaveManager save = SaveManager.Instance;
-        for (int group = 0; group < 2; group++)
-        foreach (PassiveItemData item in _catalog.PassiveItems)
+        foreach (PassiveItemData item in _catalog.ItemsInMenuOrder(save))
         {
-            if (item == null) continue;
-            if (item.UnlockedFromStart != (group == 0)) continue;
             bool owned = save.IsUnlocked(item);
 
             int max = item.CanMetaUpgrade ? 3 : 0;
@@ -631,8 +630,8 @@ public class MetaUpgradeShopUI : MonoBehaviour
     private static string DescribeCurrentAndNext(UpgradeOffer offer)
     {
         string Bonus(int level) => offer.Kind == OfferKind.Stat
-            ? $"+{5 * level}%"
-            : $"×{Mathf.Pow(1.1f, level):0.##}";
+            ? $"+{SaveManager.Instance.GetMetaStatBonusPercent(offer.StatType, level):0.##}%"
+            : $"×{SaveManager.Instance.GetMetaItemPowerMultiplier(offer.PassiveUnlockId, level):0.####}";
         string current = $"Current: {Bonus(offer.Level)}";
         string next = offer.Level < offer.MaxLevel ? $"  →  Next: {Bonus(offer.Level + 1)}" : "  •  MAXED";
         return $"{current}{next}\n\n{offer.Description}";

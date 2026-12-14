@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -100,6 +101,61 @@ public class ObjectivesMenuUIPresenterTests
         _saveManager.ReportRunChallengeProgress("survival_adept", 120f, false);
         Assert.That(_saveData.UnlockedIds, Does.Contain("Shop_Core_ElectromagneticShield"));
         Assert.That(_saveManager.TryPurchaseMetaItemUpgrade("Shop_Core_ElectromagneticShield", costs), Is.False);
+    }
+
+    [Test]
+    public void ItemsTabGroupsByCurrentLockAndUpgradeTrack()
+    {
+        var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/TitleScreen.unity");
+        try
+        {
+            var shop = scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<MetaUpgradeShopUI>(true))
+                .First(component => component != null);
+            var catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
+            var starterTracks = catalog.PassiveItems.Where(item => item.UnlockedFromStart && item.CanMetaUpgrade)
+                .Select(item => $"item:{item.UnlockId}").ToArray();
+            var starterNoTracks = catalog.PassiveItems.Where(item => item.UnlockedFromStart && !item.CanMetaUpgrade)
+                .Select(item => $"item:{item.UnlockId}").ToArray();
+            var locked = catalog.PassiveItems.Where(item => !item.UnlockedFromStart)
+                .Select(item => $"item:{item.UnlockId}").ToArray();
+            const string earnedTrack = "Shop_Arm_AdvancedTargetingModule";
+            const string earnedNoTrack = "Shop_Core_ElectromagneticShield";
+            const string earnedTrackRow = "item:" + earnedTrack;
+            const string earnedNoTrackRow = "item:" + earnedNoTrack;
+            Assert.That(starterTracks, Is.Not.Empty);
+            Assert.That(starterNoTracks, Is.Not.Empty);
+            Assert.That(locked, Does.Contain(earnedTrackRow).And.Contain(earnedNoTrackRow));
+            var cards = (UnlockCardView[])typeof(MetaUpgradeShopUI)
+                .GetField("_authoredCards", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(shop);
+            Transform content = cards[0].transform.parent;
+
+            string[] VisibleCardIds() => content.Cast<Transform>()
+                .Select(child => child.GetComponent<UnlockCardView>())
+                .Where(card => card != null && card.gameObject.activeSelf && card.CustomPayload != null)
+                .Select(card => (string)card.CustomPayload.GetType().GetField("Id").GetValue(card.CustomPayload))
+                .ToArray();
+
+            cards[0].transform.SetAsLastSibling();
+            shop.SetItemsMode(true);
+            shop.Rebuild();
+            var initialOrder = starterTracks.Concat(starterNoTracks).Concat(locked).ToArray();
+            Assert.That(VisibleCardIds(), Is.EqualTo(initialOrder));
+
+            _saveData.UnlockedIds.Add(earnedTrack);
+            _saveData.UnlockedIds.Add(earnedNoTrack);
+            shop.Rebuild();
+            var remainingLocked = locked.Where(id => id != earnedTrackRow && id != earnedNoTrackRow);
+            var mixed = VisibleCardIds();
+            Assert.That(mixed.Take(starterTracks.Length + 1), Is.EquivalentTo(starterTracks.Append(earnedTrackRow)));
+            Assert.That(mixed.Skip(starterTracks.Length + 1).Take(starterNoTracks.Length + 1),
+                Is.EquivalentTo(starterNoTracks.Append(earnedNoTrackRow)));
+            Assert.That(mixed.Skip(starterTracks.Length + starterNoTracks.Length + 2), Is.EqualTo(remainingLocked));
+
+            _saveData.UnlockedIds.Clear();
+            shop.Rebuild();
+            Assert.That(VisibleCardIds(), Is.EqualTo(initialOrder));
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
     }
 
     [Test]

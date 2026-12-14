@@ -19,6 +19,7 @@ public class SaveManager : MonoBehaviour
     [SerializeField, Tooltip("Todos los logros del juego. Se evalúan automáticamente contra los contadores acumulados.")]
     private List<AchievementDefinition> _achievementCatalog = new();
 
+    private MetaProgressionBalanceProfile _metaProgressionBalance;
     private SaveData _data = new();
     private string _path;
 
@@ -73,6 +74,8 @@ public class SaveManager : MonoBehaviour
         string testDirectory = Environment.GetEnvironmentVariable("SCRAPWAVES_TEST_SAVE_DIRECTORY");
         if (!string.IsNullOrWhiteSpace(testDirectory)) { Directory.CreateDirectory(testDirectory); _path = Path.Combine(testDirectory, SaveFileName); }
 #endif
+        var catalog = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog");
+        _metaProgressionBalance = catalog != null ? catalog.MetaProgressionBalance : null;
         EnsureAchievementCatalog();
         bool newProfile = !File.Exists(_path);
         Load();
@@ -425,17 +428,23 @@ public class SaveManager : MonoBehaviour
 
     public int GetMetaItemUpgradeLevel(string unlockId) => _data.GetMetaItemUpgradeLevel(unlockId);
 
-    public float GetMetaStatFinalMultiplier(StatType statType)
-    {
-        int level = GetMetaStatLevel(statType);
-        return 1f + 0.05f * level;
-    }
+    public float GetMetaStatPercentPerRank(StatType statType) => _metaProgressionBalance != null
+        ? _metaProgressionBalance.GetStatPercentPerRank(statType)
+        : MetaProgressionBalanceProfile.DefaultStatPercentPerRank;
 
-    public float GetMetaItemPowerMultiplier(string unlockId)
-    {
-        int level = GetMetaItemUpgradeLevel(unlockId);
-        return Mathf.Pow(1.1f, level);
-    }
+    public float GetMetaStatBonusPercent(StatType statType, int rank) =>
+        MetaProgressionBalanceProfile.StatBonusPercent(GetMetaStatPercentPerRank(statType), rank);
+
+    public float GetMetaStatFinalMultiplier(StatType statType) =>
+        1f + GetMetaStatBonusPercent(statType, GetMetaStatLevel(statType)) / 100f;
+
+    public float GetMetaItemPowerMultiplier(string unlockId, int rank) =>
+        MetaProgressionBalanceProfile.ItemMultiplier(_metaProgressionBalance != null
+            ? _metaProgressionBalance.GetItemPercentPerRank(unlockId)
+            : MetaProgressionBalanceProfile.DefaultItemPercentPerRank, rank);
+
+    public float GetMetaItemPowerMultiplier(string unlockId) =>
+        GetMetaItemPowerMultiplier(unlockId, GetMetaItemUpgradeLevel(unlockId));
 
     public bool TryPurchaseMetaStatUpgrade(StatType statType, MetaStatUpgradeCosts costs)
     {

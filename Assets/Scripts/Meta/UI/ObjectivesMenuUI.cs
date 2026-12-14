@@ -768,10 +768,9 @@ public class ObjectivesMenuUI : MonoBehaviour
 
         if (_activeTab == ObjectivesMenuTab.Items && _metaUpgradeShop == null)
         {
-            for (int i = 0; i < _catalog.PassiveItems.Count; i++)
+            foreach (PassiveItemData item in _catalog.ItemsInMenuOrder(saveManager))
             {
-                PassiveItemData item = _catalog.PassiveItems[i];
-                if (item != null && (_showStarterItems || !item.UnlockedFromStart))
+                if (_showStarterItems || !item.UnlockedFromStart)
                     CreateUnlockCard(item, item.DisplayName, "PASSIVE", saveManager);
             }
         }
