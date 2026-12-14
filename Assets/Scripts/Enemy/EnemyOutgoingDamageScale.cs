@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// Multiplicador de daño saliente cacheado al spawn (misma curva que velocidad: hasta x1.35).
+/// Multiplicador de daño saliente cacheado al spawn (misma curva que velocidad).
 /// </summary>
 [DisallowMultipleComponent]
 public class EnemyOutgoingDamageScale : MonoBehaviour

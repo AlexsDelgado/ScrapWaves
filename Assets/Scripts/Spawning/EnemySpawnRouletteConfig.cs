@@ -9,14 +9,14 @@ public class EnemySpawnRouletteConfig : ScriptableObject
     {
         public EnemySpawnKind Kind;
         public GameObject Prefab;
-        [Min(0)] public int BaseWeight = 1;
+        [Min(0), Tooltip("Starting weight when eligible. Zero disables this entry.")] public int BaseWeight = 1;
         [Min(1)] public int BatchSize = 1;
         public bool IsVariant;
     }
 
     [SerializeField] private Entry[] _entries = Array.Empty<Entry>();
 
-    [SerializeField, Min(1f)] private float _variantWeightBonusEverySeconds = 120f;
+    [SerializeField, Min(1f), Tooltip("Interval between variant weight increases after the first boss is defeated.")] private float _variantWeightBonusEverySeconds = 120f;
     [SerializeField, Min(0)] private int _variantWeightBonusPerStep = 3;
 
     public Entry[] Entries => _entries;

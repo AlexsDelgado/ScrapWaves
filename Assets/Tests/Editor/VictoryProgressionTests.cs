@@ -49,6 +49,73 @@ public sealed class VictoryProgressionTests
         }
     }
 
+    [TestCase("Assets/Scenes/TitleScreen.unity", typeof(MenuAdvancementTrack))]
+    [TestCase("Assets/Scenes/GameplayScene.unity", typeof(GameManager))]
+    public void ProductionSceneReferencesTheSharedAdvancementBalance(string path, System.Type componentType)
+    {
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenPreviewScene(path);
+        try
+        {
+            Component component = null;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                component = root.GetComponentInChildren(componentType, true);
+                if (component != null) break;
+            }
+            Assert.That(component, Is.Not.Null);
+            var field = new UnityEditor.SerializedObject(component).FindProperty("_advancementProfile");
+            Assert.That(field.objectReferenceValue, Is.EqualTo(LoadBalance()));
+        }
+        finally
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+        }
+    }
+
+    [Test]
+    public void EditedProfileControlsBonusesAndBothTextViewsWithoutChangingUnlocks()
+    {
+        var profile = Object.Instantiate(LoadBalance());
+        try
+        {
+            var profileData = new UnityEditor.SerializedObject(profile);
+            var row = profileData.FindProperty("_victory3");
+            row.FindPropertyRelative("HealthPercent").floatValue = 12.5f;
+            row.FindPropertyRelative("DamagePercent").floatValue = 5f;
+            row.FindPropertyRelative("SpeedPercent").floatValue = 0f;
+            profileData.ApplyModifiedPropertiesWithoutUndo();
+
+            var tier = new VictoryTier(3, profile);
+            Assert.That(tier.Hp, Is.EqualTo(1.325f).Within(.0001f));
+            Assert.That(tier.Damage, Is.EqualTo(1.15f).Within(.0001f));
+            Assert.That(tier.Speed, Is.EqualTo(1.1f).Within(.0001f));
+            Assert.That(VictoryTier.ApplyFinal(30f, tier.Hp), Is.EqualTo(39.75f).Within(.0001f));
+            Assert.That(tier.CanRotateBenches && tier.BossEnrages(true) && !tier.Endless, Is.True);
+            Assert.That(VictoryTier.Describe(3, profile), Is.EqualTo(
+                "12.5% extra health on all enemies\n5% extra damage on all enemies\nTinkering Benches now have a growing chance to break after each use\nThe Stalker just got harder!"));
+            Assert.That(MenuAdvancementTrack.DescribeTotal(tier), Does.Contain("+32.5% enemy health"));
+
+            row.FindPropertyRelative("HealthPercent").floatValue = 0f;
+            profileData.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(tier.Hp, Is.EqualTo(1.325f).Within(.0001f));
+            Assert.That(new VictoryTier(3, profile).Hp, Is.EqualTo(1.2f).Within(.0001f));
+            Assert.That(VictoryTier.Describe(3, profile), Does.Not.Contain("extra health"));
+        }
+        finally
+        {
+            Object.DestroyImmediate(profile);
+        }
+    }
+
+    private static AdvancementBalanceProfile LoadBalance()
+    {
+        var profile = UnityEditor.AssetDatabase.LoadAssetAtPath<AdvancementBalanceProfile>(
+            "Assets/Data/Balance/AdvancementBalanceProfile.asset");
+        Assert.That(profile, Is.Not.Null);
+        return profile;
+    }
+
+
     [TestCase(0, 1f, 1f, 1f)]
     [TestCase(1, 1.1f, 1.1f, 1f)]
     [TestCase(3, 1.3f, 1.1f, 1.1f)]
@@ -57,7 +124,7 @@ public sealed class VictoryProgressionTests
     [TestCase(14, 1.9f, 1.3f, 1.3f)]
     public void EscapeBonusesStackAdditively(int wins, float hp, float damage, float speed)
     {
-        var tier = new VictoryTier(wins);
+        var tier = new VictoryTier(wins, LoadBalance());
         Assert.That(tier.Hp, Is.EqualTo(hp).Within(.0001f));
         Assert.That(tier.Damage, Is.EqualTo(damage).Within(.0001f));
         Assert.That(tier.Speed, Is.EqualTo(speed).Within(.0001f));
@@ -81,7 +148,7 @@ public sealed class VictoryProgressionTests
     [TestCase(9, "10% extra health on all enemies\nEndless Mode unlocked!\nSomething rumbles underneath the Scrapyard…")]
     public void AdvancementTooltipsMatchTheDesignTable(int tier, string expected)
     {
-        Assert.That(VictoryTier.Describe(tier), Is.EqualTo(expected));
+        Assert.That(VictoryTier.Describe(tier, LoadBalance()), Is.EqualTo(expected));
     }
 
 

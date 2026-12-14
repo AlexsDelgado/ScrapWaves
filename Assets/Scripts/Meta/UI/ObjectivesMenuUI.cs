@@ -864,7 +864,7 @@ public class ObjectivesMenuUI : MonoBehaviour
         _selectedAchievementId = null;
         foreach (ObjectiveRowView row in _objectiveRows) row.SetSelected(false);
         _advancementTrack.SetSelected(true);
-        var tier = new VictoryTier(SaveManager.Instance.TotalEscapes);
+        var tier = _advancementTrack.TierForEscapes(SaveManager.Instance.TotalEscapes);
         SetActive(_objectiveDetailRoot, true);
         SetActive(_objectiveDetailEmptyState, false);
         SetText(_objectiveNameText, "Defeat the Scrapyard");

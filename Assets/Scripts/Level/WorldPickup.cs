@@ -40,6 +40,7 @@ public class WorldPickup : MonoBehaviour
     private Vector3 _basePosition;
     private float _bobPhase;
     private bool _pickedUp;
+    private bool _isMagnetized;
     private bool _isFalling;
     private float _fallVelocity;
     private GroundPickupReadability _readability;
@@ -63,6 +64,7 @@ public class WorldPickup : MonoBehaviour
         _basePosition = transform.position;
         _bobPhase = Random.Range(0f, Mathf.PI * 2f);
         _pickedUp = false;
+        _isMagnetized = false;
         _isFalling = _fallToGround;
         _fallVelocity = 0f;
         if (TryGetComponent(out TemporaryPowerupPickup powerup))
@@ -79,6 +81,7 @@ public class WorldPickup : MonoBehaviour
         MagnetRadius = 0f;
         MagnetSpeed = 0f;
         _usePlayerPickupRange = false;
+        _isMagnetized = false;
         _fallToGround = false;
         _isFalling = false;
         _basePosition = transform.position;
@@ -111,7 +114,9 @@ public class WorldPickup : MonoBehaviour
             MagnetRadius = PickupRadius;
     }
 
-    private void Update()
+    private void Update() => Tick(Time.deltaTime);
+
+    private void Tick(float deltaTime)
     {
         if (_pickedUp)
             return;
@@ -119,7 +124,7 @@ public class WorldPickup : MonoBehaviour
         if (_isFalling)
         {
             Vector3 fallPos = transform.position;
-            if (PickupGroundFall.Tick(ref fallPos, ref _fallVelocity, Time.deltaTime, _groundOffset,
+            if (PickupGroundFall.Tick(ref fallPos, ref _fallVelocity, deltaTime, _groundOffset,
                 _groundMask, out var ground))
             {
                 _isFalling = false;
@@ -134,7 +139,7 @@ public class WorldPickup : MonoBehaviour
         Transform player = PlayerMovement.PlayerTransform;
         if (player == null)
         {
-            _readability?.UpdateAura(_basePosition, false, _groundMask);
+            _readability?.UpdateAura(_basePosition, _isMagnetized, _groundMask);
             return;
         }
 
@@ -154,13 +159,15 @@ public class WorldPickup : MonoBehaviour
         }
 
         float magnetRadius = Mathf.Max(MagnetRadius, pickupRadius);
-        bool attracts = magnetRadius > 0f && MagnetSpeed > 0f && dist <= magnetRadius;
-        if (attracts)
-            _basePosition = Vector3.MoveTowards(_basePosition, playerPos, MagnetSpeed * Time.deltaTime);
+        if (!_isMagnetized && MagnetRadius > 0f && MagnetSpeed > 0f && dist <= magnetRadius)
+            _isMagnetized = true;
 
-        _bobPhase += BobSpeed * Time.deltaTime;
+        if (_isMagnetized)
+            _basePosition = Vector3.MoveTowards(_basePosition, playerPos, MagnetSpeed * deltaTime);
+
+        _bobPhase += BobSpeed * deltaTime;
         transform.position = _basePosition + Vector3.up * (Mathf.Sin(_bobPhase) * BobAmplitude);
-        _readability?.UpdateAura(_basePosition, attracts, _groundMask);
+        _readability?.UpdateAura(_basePosition, _isMagnetized, _groundMask);
     }
 
     private bool TryResolvePickable()

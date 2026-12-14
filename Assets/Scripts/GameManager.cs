@@ -26,6 +26,8 @@ public class GameManager : MonoBehaviour
     [SerializeField, Min(1), Tooltip("Obsoleto: la victoria es por puerta de salida. Se conserva solo para referencia.")]
     private int _bossKillsRequiredForVictory = 2;
 
+    [SerializeField] private AdvancementBalanceProfile _advancementProfile;
+
     private GameState _state = GameState.Playing;
     private int _bossKills;
     private bool _holdsUiPause;
@@ -34,6 +36,7 @@ public class GameManager : MonoBehaviour
     public bool IsPlaying => _state == GameState.Playing;
     public int BossKills => _bossKills;
     public VictoryTier RunTier { get; private set; }
+    public AdvancementBalanceProfile AdvancementProfile => _advancementProfile;
 
     private void Awake()
     {
@@ -42,7 +45,7 @@ public class GameManager : MonoBehaviour
         if (_bossManager == null)
             _bossManager = FindAnyObjectByType<BossManager>();
 
-        RunTier = new VictoryTier(SaveManager.Instance != null ? SaveManager.Instance.TotalEscapes : 0);
+        RunTier = new VictoryTier(SaveManager.Instance != null ? SaveManager.Instance.TotalEscapes : 0, _advancementProfile);
         RunSessionStats.Reset();
         DemoLeaderboardSession.BeginGameplay();
     }

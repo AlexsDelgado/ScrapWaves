@@ -77,7 +77,18 @@ public static class CraftingAdvancedTinkeringFlowPreview
             view.Canvas.worldCamera = camera;
             view.Canvas.planeDistance = 1;
             Set(controller, "_view", view);
-            Set(controller, "_content", AssetDatabase.LoadAssetAtPath<RunMenuContent>(RunMenuPrefabBuilder.ContentPath));
+            var content = AssetDatabase.LoadAssetAtPath<RunMenuContent>(RunMenuPrefabBuilder.ContentPath);
+            Set(controller, "_content", content);
+            var description = view.AdvancedDescriptionText;
+            foreach (var copy in content.Weapons)
+            {
+                foreach (string path in new[] { copy.PathADescription, copy.PathBDescription })
+                {
+                    float height = description.GetPreferredValues(path, description.rectTransform.rect.width, Mathf.Infinity).y;
+                    Check(height <= description.rectTransform.rect.height,
+                        $"{copy.Weapon.DisplayName} path description needs {height:0.0}, only {description.rectTransform.rect.height:0.0} available.");
+                }
+            }
             Check(controller.PresentCoroutine(service, inventory, () => { }).MoveNext(), "Crafting did not open.");
             WeaponData weapon = weapons[0];
             manager.TryGetEquippedWeapon(weapon, out WeaponInstance runtime);

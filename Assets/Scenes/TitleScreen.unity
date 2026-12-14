@@ -45571,6 +45571,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f493cc984da54b17b046dacf4288481b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MenuAdvancementTrack
+  _advancementProfile: {fileID: 11400000, guid: 447cffae4a1000b18e5a050d29e9084c, type: 2}
   _rowButton: {fileID: 279386274}
   _nodes:
   - {fileID: 1831949727}

@@ -305,8 +305,6 @@ public class OrbitalSpawner : MonoBehaviour
         return Mathf.Max(0.05f, BaseSpawnInterval * heatScale * cycleScale);
     }
 
-    private float RunTimeSeconds => RunSessionStats.ElapsedSeconds;
-
     public bool SpawnFissureWave(Transform origin, int batch, float scale) =>
         origin != null && _roulette != null && SpawnWaveAt(origin, batch, scale);
 
@@ -314,7 +312,7 @@ public class OrbitalSpawner : MonoBehaviour
 
     private bool SpawnWaveAt(Transform fissure, int desiredBatch, float encounterScale)
     {
-        EnemySpawnRollResult roll = _roulette.Roll(RunTimeSeconds, ResolvePlayerStats());
+        EnemySpawnRollResult roll = _roulette.Roll(RunSessionStats.SecondsSinceFirstBossDefeat, ResolvePlayerStats());
         if (roll.Prefab == null)
             return false;
 

@@ -107,49 +107,63 @@ public class DifficultyManager : MonoBehaviour
         }
     }
 
-    /// <summary>Intensidad actual 0–1 según la curva.</summary>
-    public float CurrentIntensity
+    /// <summary>Intensidad acumulada por tiempo de partida.</summary>
+    public float CurrentIntensity => EvaluateIntensity(RunSessionStats.ElapsedSeconds);
+
+    private float EvaluateIntensity(float elapsedSeconds)
     {
-        get
+        float delay = ScalingStartDelaySeconds;
+        AnimationCurve curve = IntensityCurve;
+        if (elapsedSeconds < delay || curve == null || curve.length == 0)
+            return 0f;
+
+        Keyframe start = curve[0];
+        Keyframe end = curve[curve.length - 1];
+        float cycleMinutes = _profile != null ? _profile.DifficultyCycleMinutes : 0f;
+        if (cycleMinutes <= 0f)
         {
-            if (RunSessionStats.ElapsedSeconds < ScalingStartDelaySeconds)
-                return 0f;
-
-            AnimationCurve curve = IntensityCurve;
-            if (curve == null)
-                return 0f;
-
-            float minutes = MinutesSinceScalingStarted * RampSpeedMultiplier;
-            float lastKey = curve.length > 0
-                ? curve.keys[curve.length - 1].time
-                : 30f;
-            float t = Mathf.Max(0f, minutes);
-            return Mathf.Clamp01(curve.Evaluate(Mathf.Min(t, lastKey)));
+            float minutes = (elapsedSeconds - delay) / 60f * RampSpeedMultiplier;
+            return Mathf.Clamp01(curve.Evaluate(Mathf.Min(minutes, end.time)));
         }
+
+        float cycleSeconds = cycleMinutes * 60f;
+        float firstCycleEnd = Mathf.Max(cycleSeconds, delay + 1f);
+        if (elapsedSeconds < firstCycleEnd)
+        {
+            float firstProgress = (elapsedSeconds - delay) / (firstCycleEnd - delay);
+            return Mathf.Clamp01(curve.Evaluate(Mathf.Lerp(start.time, end.time, firstProgress)));
+        }
+
+        float laterTime = elapsedSeconds - firstCycleEnd;
+        float completedCycles = 1f + Mathf.Floor(laterTime / cycleSeconds);
+        float progress = Mathf.Repeat(laterTime, cycleSeconds) / cycleSeconds;
+        float withinCycle = Mathf.Clamp01(curve.Evaluate(Mathf.Lerp(start.time, end.time, progress)));
+        float cycleGain = Mathf.Clamp01(end.value) - Mathf.Clamp01(start.value);
+        return completedCycles * cycleGain + withinCycle;
     }
 
     public float GetSpawnCountMultiplier()
     {
         float i = CurrentIntensity;
-        return Mathf.Lerp(1f, MaxSpawnCountMultiplier, i);
+        return Mathf.LerpUnclamped(1f, MaxSpawnCountMultiplier, i);
     }
 
     public float GetEnemyHealthMultiplier()
     {
         if (!ScaleEnemyHealth)
             return 1f;
-        return Mathf.Lerp(1f, MaxEnemyHealthMultiplier, CurrentIntensity);
+        return Mathf.LerpUnclamped(1f, MaxEnemyHealthMultiplier, CurrentIntensity);
     }
 
     public float GetEnemyMoveSpeedMultiplier()
     {
-        float run = ScaleEnemyMoveSpeed ? Mathf.Lerp(1f, MaxEnemySpeedMultiplier, CurrentIntensity) : 1f;
+        float run = ScaleEnemyMoveSpeed ? Mathf.LerpUnclamped(1f, MaxEnemySpeedMultiplier, CurrentIntensity) : 1f;
         return VictoryTier.ApplyFinal(run, VictoryTier.Current.Speed);
     }
 
     public float GetEnemyDamageMultiplier()
     {
-        float run = ScaleEnemyDamage ? Mathf.Lerp(1f, MaxEnemyDamageMultiplier, CurrentIntensity) : 1f;
+        float run = ScaleEnemyDamage ? Mathf.LerpUnclamped(1f, MaxEnemyDamageMultiplier, CurrentIntensity) : 1f;
         return VictoryTier.ApplyFinal(run, VictoryTier.Current.Damage);
     }
 

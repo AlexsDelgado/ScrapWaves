@@ -51,7 +51,7 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField, Min(0.01f)] private float _dashDuration = 0.25f;
     [SerializeField, Min(0.01f)] private float _groundedDashRegenTime = 2f;
     [SerializeField, Min(0.01f)] private float _airborneDashRegenTime = 4f;
-    [SerializeField, Min(1f)] private float _slideStartSpeedMultiplier = 1.5f;
+    [SerializeField, Min(1f), Tooltip("Flat and uphill entry speed relative to unupgraded movement speed.")] private float _slideStartSpeedMultiplier = 1.5f;
     [SerializeField, Min(0f)] private float _minSlideSpeed = 2f;
     [SerializeField, Range(0.1f, 45f), Tooltip("Minimum downhill travel angle for a grounded slide below the normal entry speed. Uses actual momentum along the support surface.")]
     private float _minimumDownhillSlideAngle = 5f;
@@ -833,10 +833,10 @@ public class PlayerMovement : MonoBehaviour
         return surfaceTravel.y <= -Mathf.Sin(_minimumDownhillSlideAngle * Mathf.Deg2Rad);
     }
 
-    // Calculate slide entry speed from current movement speed stat.
+    // Speed bonuses help reach this threshold instead of raising it.
     private float GetSlideStartSpeed()
     {
-        return Mathf.Max(0.1f, _stats.GetMoveSpeed() * DebugSpeedTool.LocomotionScale) * _slideStartSpeedMultiplier;
+        return Mathf.Max(0.1f, _stats.GetBaseValue(StatType.MovementSpeed) * DebugSpeedTool.LocomotionScale) * _slideStartSpeedMultiplier;
     }
 
     // DashSpeed remains a boost above the movement stat, but not above arbitrary old momentum.

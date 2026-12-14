@@ -532,14 +532,14 @@ public static class RunMenuPrefabBuilder
         Stretch(overlay);
         ImageGraphic(overlay, new Color(0.018f, 0.026f, 0.022f, 0.88f), true);
         view.AdvancedChoicePanel = overlay.gameObject;
-        RectTransform window = CreateWindow(overlay, new Vector2(1400f, 760f));
+        RectTransform window = CreateWindow(overlay, new Vector2(1400f, 802f));
         TMP_Text title = Label(window, "Title", "ADVANCED TINKERING OFFER", 38f, FontStyles.Bold, TextAlignmentOptions.Center);
-        Top(title.rectTransform, 44f, 1312f, 25f, 45f);
+        Top(title.rectTransform, 44f, 1312f, 25f, 47f);
         view.AdvancedChoiceNameText = Label(window, "WeaponName", "Weapon", 29f, FontStyles.Bold, TextAlignmentOptions.Center);
         Top(view.AdvancedChoiceNameText.rectTransform, 44f, 1312f, 72f, 35f);
         view.AdvancedChoiceLevelText = Label(window, "Level", "LV 5 → 6", 25f,
             FontStyles.Normal, TextAlignmentOptions.Center, MutedSteel);
-        Top(view.AdvancedChoiceLevelText.rectTransform, 44f, 1312f, 109f, 29f);
+        Top(view.AdvancedChoiceLevelText.rectTransform, 44f, 1312f, 109f, 32f);
 
         view.AdvancedPathText.transform.SetParent(window, false);
         view.AdvancedPathText.text = string.Empty;
@@ -548,20 +548,20 @@ public static class RunMenuPrefabBuilder
         view.AdvancedDescriptionText.transform.SetParent(window, false);
         view.AdvancedDescriptionText.text = string.Empty;
         view.AdvancedDescriptionText.alignment = TextAlignmentOptions.TopLeft;
-        Top(view.AdvancedDescriptionText.rectTransform, 44f, 1312f, 183f, 49f);
+        Top(view.AdvancedDescriptionText.rectTransform, 44f, 1312f, 183f, 91f);
         view.AdvancedDescriptionText.fontSize = 22f;
         view.AdvancedDescriptionText.gameObject.SetActive(true);
-        view.AdvancedStatsColumns = CreateStatSnapshot(window, 44f, 1312f, 236f, 306f);
-        Rule(window, "CostRule", 44f, 1312f, 548f);
+        view.AdvancedStatsColumns = CreateStatSnapshot(window, 44f, 1312f, 278f, 306f);
+        Rule(window, "CostRule", 44f, 1312f, 590f);
         view.AdvancedCostText.transform.SetParent(window, false);
         view.AdvancedCostText.gameObject.SetActive(true);
         view.AdvancedCostText.text = "Cost paid";
         view.AdvancedCostText.alignment = TextAlignmentOptions.TopLeft;
-        Top(view.AdvancedCostText.rectTransform, 44f, 1312f, 556f, 33f);
+        Top(view.AdvancedCostText.rectTransform, 44f, 1312f, 598f, 33f);
         view.AdvancedNoticeText.transform.SetParent(window, false);
         view.AdvancedNoticeText.text = "Accept applies the upgrade. Decline keeps the weapon unchanged. Materials already spent are not refunded.";
         view.AdvancedNoticeText.alignment = TextAlignmentOptions.TopLeft;
-        Top(view.AdvancedNoticeText.rectTransform, 44f, 1312f, 594f, 62f);
+        Top(view.AdvancedNoticeText.rectTransform, 44f, 1312f, 636f, 62f);
 
         RectTransform actions = (RectTransform)view.AcceptButton.transform.parent;
         actions.SetParent(window, false);

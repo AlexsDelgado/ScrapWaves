@@ -35,7 +35,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 44, y: -109}
-  m_SizeDelta: {x: 1312, y: 29}
+  m_SizeDelta: {x: 1312, y: 32}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &7811402296177704550
 CanvasRenderer:
@@ -534,7 +534,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 44, y: -25}
-  m_SizeDelta: {x: 1312, y: 45}
+  m_SizeDelta: {x: 1312, y: 47}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &5348767322179617959
 CanvasRenderer:
@@ -2110,7 +2110,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 1400, y: 760}
+  m_SizeDelta: {x: 1400, y: 802}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &782013220236186938
 CanvasRenderer:
@@ -14143,7 +14143,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 44, y: -556}
+  m_AnchoredPosition: {x: 44, y: -598}
   m_SizeDelta: {x: 1312, y: 33}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &8749291360521290316
@@ -16865,7 +16865,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 44, y: -548}
+  m_AnchoredPosition: {x: 44, y: -590}
   m_SizeDelta: {x: 1312, y: 2}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &9002679379730610286
@@ -18865,7 +18865,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 44, y: -594}
+  m_AnchoredPosition: {x: 44, y: -636}
   m_SizeDelta: {x: 1312, y: 62}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &3852433240597730791
@@ -25801,7 +25801,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 44, y: -183}
-  m_SizeDelta: {x: 1312, y: 49}
+  m_SizeDelta: {x: 1312, y: 91}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &3183490059430943367
 CanvasRenderer:
@@ -26753,7 +26753,7 @@ RectTransform:
   m_Father: {fileID: 4662184774136324057}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: -236}
+  m_AnchoredPosition: {x: 0, y: -278}
   m_SizeDelta: {x: -88, y: 306}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!222 &8605000000000000025

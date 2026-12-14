@@ -189,6 +189,7 @@ public static class UnlocksLayoutAuthoring
         Bind(view, "_selection", selection.gameObject);
         Bind(view, "_currentMarker", marker.rectTransform);
         Bind(view, "_tooltip", tooltip);
+        Bind(view, "_advancementProfile", AssetDatabase.LoadAssetAtPath<AdvancementBalanceProfile>("Assets/Data/Balance/AdvancementBalanceProfile.asset"));
         BindArray(view, "_nodes", nodes);
         BindArray(view, "_labels", labels);
         BindArray(view, "_locks", locks);

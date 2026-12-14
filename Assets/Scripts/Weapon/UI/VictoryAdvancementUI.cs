@@ -70,7 +70,7 @@ public sealed class VictoryAdvancementUI : MonoBehaviour
             TextMeshProUGUI number = Label(plate.transform, node < tier ? node.ToString() : "LOCK",
                 node < tier ? 22 : 13, 0, size, size);
             if (node == tier) { unlocked = plate; unlockedLabel = number; }
-            string detail = node <= tier ? VictoryTier.Describe(node)
+            string detail = node <= tier ? VictoryTier.Describe(node, GameManager.Instance != null ? GameManager.Instance.AdvancementProfile : null)
                 : $"Win {node - tier} more runs to unlock!";
             EventTrigger events = plate.gameObject.AddComponent<EventTrigger>();
             AddEvent(events, EventTriggerType.PointerEnter, () =>

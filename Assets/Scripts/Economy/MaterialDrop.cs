@@ -24,6 +24,7 @@ public class MaterialDrop : MonoBehaviour
     private Transform _visualRoot;
     private readonly System.Collections.Generic.Dictionary<MaterialType, GameObject> _visuals = new();
 
+    private bool _isMagnetized;
     private bool _isFalling;
     private float _fallVelocity;
     private GroundPickupReadability _readability;
@@ -52,6 +53,7 @@ public class MaterialDrop : MonoBehaviour
 
         // El enemigo puede haber muerto en el aire (p. ej. voladores): cae por gravedad simple
         // hasta tocar el suelo en vez de quedar flotando en el punto exacto de la muerte.
+        _isMagnetized = false;
         _isFalling = true;
         _fallVelocity = 0f;
 
@@ -128,15 +130,17 @@ public class MaterialDrop : MonoBehaviour
         _visualRoot.localScale = Vector3.one * _visualScale;
     }
 
-    private void Update()
+    private void Update() => Tick(Time.deltaTime);
+
+    private void Tick(float deltaTime)
     {
         if (_spinDegreesPerSecond > 0f && _visualRoot != null)
-            _visualRoot.Rotate(Vector3.up, _spinDegreesPerSecond * Time.deltaTime);
+            _visualRoot.Rotate(Vector3.up, _spinDegreesPerSecond * deltaTime);
 
         if (_isFalling)
         {
             Vector3 fallPos = transform.position;
-            if (PickupGroundFall.Tick(ref fallPos, ref _fallVelocity, Time.deltaTime, _spawnHeightOffset,
+            if (PickupGroundFall.Tick(ref fallPos, ref _fallVelocity, deltaTime, _spawnHeightOffset,
                 _groundMask, out var ground))
             {
                 _isFalling = false;
@@ -151,14 +155,16 @@ public class MaterialDrop : MonoBehaviour
         MaterialPickupReceiver receiver = MaterialPickupReceiver.Instance;
         if (receiver == null)
         {
-            _readability?.UpdateAura(transform.position, false, _groundMask);
+            _readability?.UpdateAura(transform.position, _isMagnetized, _groundMask);
             return;
         }
 
         Vector3 target = receiver.PickupPoint;
         float dist = Vector3.Distance(transform.position, target);
-        bool attracts = _magnetRadius > 0f && _magnetSpeed > 0f && dist <= _magnetRadius;
-        _readability?.UpdateAura(transform.position, attracts || dist <= _pickupRadius, _groundMask);
+        if (!_isMagnetized && _magnetRadius > 0f && _magnetSpeed > 0f && dist <= _magnetRadius)
+            _isMagnetized = true;
+
+        _readability?.UpdateAura(transform.position, _isMagnetized || dist <= _pickupRadius, _groundMask);
         if (dist <= _pickupRadius)
         {
             receiver.GrantMaterial(_material, _amount);
@@ -169,7 +175,7 @@ public class MaterialDrop : MonoBehaviour
             return;
         }
 
-        if (attracts)
-            transform.position = Vector3.MoveTowards(transform.position, target, _magnetSpeed * Time.deltaTime);
+        if (_isMagnetized)
+            transform.position = Vector3.MoveTowards(transform.position, target, _magnetSpeed * deltaTime);
     }
 }

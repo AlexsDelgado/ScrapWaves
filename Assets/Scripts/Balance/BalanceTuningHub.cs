@@ -59,7 +59,7 @@ public class BalanceTuningHub : MonoBehaviour
 
     // ---- Readout en vivo (lo consume BalanceTuningHubEditor) ----
 
-    /// <summary>Intensidad 0–1 del escalado por tiempo.</summary>
+    /// <summary>Intensidad acumulada del escalado por tiempo.</summary>
     public float TimeIntensity => _difficultyManager != null ? _difficultyManager.CurrentIntensity : 0f;
 
     public float MinutesSinceScalingStarted =>

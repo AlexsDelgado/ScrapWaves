@@ -14,6 +14,7 @@ public sealed class MenuAdvancementTrack : MonoBehaviour
     [SerializeField] private GameObject _selection;
     [SerializeField] private RectTransform _currentMarker;
     [SerializeField] private TMP_Text _tooltip;
+    [SerializeField] private AdvancementBalanceProfile _advancementProfile;
     [SerializeField] private Color _earned = new(.72f, .75f, .69f);
     [SerializeField] private Color _milestone = new(1f, .51f, .14f);
     [SerializeField] private Color _locked = new(.26f, .29f, .25f);
@@ -25,7 +26,7 @@ public sealed class MenuAdvancementTrack : MonoBehaviour
     public void Bind(int escapes, Action select)
     {
         _select = select;
-        _tier = new VictoryTier(escapes).Level;
+        _tier = TierForEscapes(escapes).Level;
         if (!_wired)
         {
             _wired = true;
@@ -58,6 +59,8 @@ public sealed class MenuAdvancementTrack : MonoBehaviour
         }
     }
 
+    public VictoryTier TierForEscapes(int escapes) => new VictoryTier(escapes, _advancementProfile);
+
     public void LinkNext(Button next)
     {
         for (int i = 0; i < _nodes.Length; i++)
@@ -83,7 +86,7 @@ public sealed class MenuAdvancementTrack : MonoBehaviour
     internal void ShowTier(int level)
     {
         if (_tooltip == null) return;
-        _tooltip.text = level == 0 ? string.Empty : level <= _tier ? VictoryTier.Describe(level) :
+        _tooltip.text = level == 0 ? string.Empty : level <= _tier ? VictoryTier.Describe(level, _advancementProfile) :
             $"Win {level - _tier} more {(level - _tier == 1 ? "run" : "runs")} to unlock!";
         _tooltip.gameObject.SetActive(level > 0);
     }
@@ -94,14 +97,16 @@ public sealed class MenuAdvancementTrack : MonoBehaviour
     public static string DescribeTotal(VictoryTier tier)
     {
         var summary = new StringBuilder("CURRENT MODIFIERS");
-        if (tier.Level == 0) return summary.Append("\nNone yet.").ToString();
-        summary.Append($"\n+{Mathf.RoundToInt((tier.Hp - 1f) * 100f)}% enemy health");
-        if (tier.Damage > 1f) summary.Append($"\n+{Mathf.RoundToInt((tier.Damage - 1f) * 100f)}% enemy damage");
-        if (tier.Speed > 1f) summary.Append($"\n+{Mathf.RoundToInt((tier.Speed - 1f) * 100f)}% enemy speed");
+        int headerLength = summary.Length;
+        var bonuses = tier.Bonuses;
+        if (bonuses.HealthPercent > 0f) summary.Append($"\n+{AdvancementBalanceProfile.FormatPercent(bonuses.HealthPercent)} enemy health");
+        if (bonuses.DamagePercent > 0f) summary.Append($"\n+{AdvancementBalanceProfile.FormatPercent(bonuses.DamagePercent)} enemy damage");
+        if (bonuses.SpeedPercent > 0f) summary.Append($"\n+{AdvancementBalanceProfile.FormatPercent(bonuses.SpeedPercent)} enemy speed");
         if (tier.CanRotateBenches) summary.Append("\nTinkering benches can break");
         if (tier.BossEnrages(true)) summary.Append("\nThe Stalker is harder");
         if (tier.BossEnrages(false)) summary.Append("\nThe Destroyer is harder");
         if (tier.Endless) summary.Append("\nEndless Mode unlocked");
+        if (summary.Length == headerLength) summary.Append("\nNone yet.");
         return summary.ToString();
     }
 }

@@ -33,6 +33,7 @@ public static class BalanceTestingSceneBuilder
         CreateLighting();
         CreateGround();
         HeatManager heat = CreateHeatManager();
+        CreatePowerupBalance();
         CreateProjectilePool();
         Transform player = CreatePlayer();
         CreateMainCamera(player);
@@ -83,6 +84,15 @@ public static class BalanceTestingSceneBuilder
     {
         GameObject go = new("HeatManager");
         return go.AddComponent<HeatManager>();
+    }
+
+    private static void CreatePowerupBalance()
+    {
+        var go = new GameObject("PowerupBalance");
+        var hub = go.AddComponent<PowerupBalanceHub>();
+        var settings = new SerializedObject(hub);
+        settings.FindProperty("_profile").objectReferenceValue = AssetDatabase.LoadAssetAtPath<PowerupBalanceProfile>("Assets/Data/Balance/PowerupBalanceProfile.asset");
+        settings.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static void CreateProjectilePool()

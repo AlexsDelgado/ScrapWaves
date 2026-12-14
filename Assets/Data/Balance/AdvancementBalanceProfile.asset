@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb8da95449f3fb08dd9c1a9c4299adb6, type: 3}
+  m_Name: AdvancementBalanceProfile
+  m_EditorClassIdentifier: Assembly-CSharp::AdvancementBalanceProfile
+  _victory1:
+    HealthPercent: 10
+    DamagePercent: 10
+    SpeedPercent: 0
+  _victory2:
+    HealthPercent: 10
+    DamagePercent: 0
+    SpeedPercent: 10
+  _victory3:
+    HealthPercent: 10
+    DamagePercent: 0
+    SpeedPercent: 0
+  _victory4:
+    HealthPercent: 10
+    DamagePercent: 10
+    SpeedPercent: 0
+  _victory5:
+    HealthPercent: 10
+    DamagePercent: 0
+    SpeedPercent: 10
+  _victory6:
+    HealthPercent: 10
+    DamagePercent: 0
+    SpeedPercent: 0
+  _victory7:
+    HealthPercent: 10
+    DamagePercent: 10
+    SpeedPercent: 0
+  _victory8:
+    HealthPercent: 10
+    DamagePercent: 0
+    SpeedPercent: 10
+  _victory9:
+    HealthPercent: 10
+    DamagePercent: 0
+    SpeedPercent: 0
