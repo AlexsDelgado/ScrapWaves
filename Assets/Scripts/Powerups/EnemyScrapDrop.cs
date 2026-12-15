@@ -1,12 +1,9 @@
 using UnityEngine;
 
-/// <summary>Drop de Scrap mid-run (0.1% base, escala con Scavenging) + scrap de boss.</summary>
+/// <summary>Drop de Scrap mid-run y recompensa inmediata de boss.</summary>
 [RequireComponent(typeof(EnemyHealth))]
 public class EnemyScrapDrop : MonoBehaviour
 {
-    private const float BaseChance = 0.001f;
-    private const float BaseScavenging = 50f;
-
     private EnemyHealth _health;
     private PlayerStats _playerStats;
 
@@ -21,13 +18,15 @@ public class EnemyScrapDrop : MonoBehaviour
 
     private void OnEnemyDied()
     {
+        var save = SaveManager.Instance;
+        var balance = save != null ? save.ScrapBalance : ScrapBalanceProfile.Default;
         if (WeaponEnemyClassifier.GetKind(transform) == WeaponEnemyKind.Boss)
         {
-            int amount = Random.Range(5, 11);
-            if (SaveManager.Instance != null)
+            int amount = balance.RollBossReward();
+            if (save != null && amount > 0)
             {
-                SaveManager.Instance.AddScrap(amount);
-                SaveManager.Instance.SaveNow();
+                save.AwardScrap(amount);
+                save.SaveNow();
             }
 
             return;
@@ -35,9 +34,9 @@ public class EnemyScrapDrop : MonoBehaviour
 
         float scavenging = _playerStats != null && _playerStats.GetDefinition(StatType.Scavenging) != null
             ? _playerStats.GetStat(StatType.Scavenging)
-            : BaseScavenging;
-        float chance = BaseChance * (scavenging / BaseScavenging);
-        if (Random.value > Mathf.Clamp01(chance))
+            : balance.ScavengingReference;
+        float chance = balance.DropChance(scavenging);
+        if (balance.PickupValue <= 0 || chance <= 0f || Random.value > chance)
             return;
 
         ScrapPickupPool.GetInstance()?.TrySpawn(transform.position);

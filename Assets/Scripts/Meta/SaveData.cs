@@ -40,7 +40,7 @@ public class MetaItemUpgradeRecord
 [Serializable]
 public class SaveData
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     // Eligibility is set only when no save file exists (or an explicit progress reset).
     // Missing fields on old or damaged saves must never force existing players into training.
@@ -51,6 +51,7 @@ public class SaveData
 
     public int Version = CurrentVersion;
     public int Scrap;
+    public int ScrapBonusRemainder;
     public List<string> UnlockedIds = new();
     public List<string> UnlockedAchievementIds = new();
 
@@ -74,6 +75,7 @@ public class SaveData
     {
         if (Version < CurrentVersion)
             Version = CurrentVersion;
+        ScrapBonusRemainder = Mathf.Clamp(ScrapBonusRemainder, 0, VictoryTier.ScrapUnitsPerWhole - 1);
         UnlockedIds ??= new List<string>();
         UnlockedAchievementIds ??= new List<string>();
         WeaponLevels ??= new List<WeaponLevelRecord>();

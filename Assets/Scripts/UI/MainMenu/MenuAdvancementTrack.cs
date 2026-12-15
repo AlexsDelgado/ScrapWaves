@@ -102,6 +102,7 @@ public sealed class MenuAdvancementTrack : MonoBehaviour
         if (bonuses.HealthPercent > 0f) summary.Append($"\n+{AdvancementBalanceProfile.FormatPercent(bonuses.HealthPercent)} enemy health");
         if (bonuses.DamagePercent > 0f) summary.Append($"\n+{AdvancementBalanceProfile.FormatPercent(bonuses.DamagePercent)} enemy damage");
         if (bonuses.SpeedPercent > 0f) summary.Append($"\n+{AdvancementBalanceProfile.FormatPercent(bonuses.SpeedPercent)} enemy speed");
+        if (bonuses.ScrapGainPercent > 0f) summary.Append($"\n+{AdvancementBalanceProfile.FormatPercent(bonuses.ScrapGainPercent)} Scrap gained");
         if (tier.CanRotateBenches) summary.Append("\nTinkering benches can break");
         if (tier.BossEnrages(true)) summary.Append("\nThe Stalker is harder");
         if (tier.BossEnrages(false)) summary.Append("\nThe Destroyer is harder");

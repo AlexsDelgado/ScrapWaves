@@ -38,7 +38,10 @@ public sealed class VictoryAdvancementUI : MonoBehaviour
         Image line = HudUiFactory.CreatePanel(panel, "Track", new Vector2(800f, 4f));
         line.color = Locked;
         line.rectTransform.anchoredPosition = new Vector2(0f, 14f);
-        TextMeshProUGUI details = Label(panel, "", 21, -84, 860, 80);
+        TextMeshProUGUI details = Label(panel, "", 21, -81, 860, 110);
+        details.enableAutoSizing = true;
+        details.fontSizeMin = 15f;
+        details.fontSizeMax = 21f;
         details.name = "Advancement tooltip";
         details.gameObject.SetActive(false);
         int hoveredNode = 0;
@@ -88,7 +91,7 @@ public sealed class VictoryAdvancementUI : MonoBehaviour
         }
 
         Image buttonPlate = HudUiFactory.CreatePanel(panel, "Continue", new Vector2(260, 48));
-        buttonPlate.rectTransform.anchoredPosition = new Vector2(0, -151);
+        buttonPlate.rectTransform.anchoredPosition = new Vector2(0, -165);
         buttonPlate.color = new Color(.30f, .41f, .26f);
         buttonPlate.raycastTarget = true;
         Label(buttonPlate.transform, "CONTINUE", 22, 0, 260, 42);

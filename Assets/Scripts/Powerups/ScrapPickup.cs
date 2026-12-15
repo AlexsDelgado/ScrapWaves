@@ -1,6 +1,6 @@
 using UnityEngine;
 
-/// <summary>Pickup de 1 Scrap meta (Spec mid-run drop).</summary>
+/// <summary>Pickup de Scrap.</summary>
 [RequireComponent(typeof(WorldPickup))]
 public class ScrapPickup : MonoBehaviour, IPickable
 {
@@ -19,10 +19,11 @@ public class ScrapPickup : MonoBehaviour, IPickable
             return;
         _consumed = true;
 
-        if (SaveManager.Instance != null)
+        var save = SaveManager.Instance;
+        if (save != null && save.ScrapBalance.PickupValue > 0)
         {
-            SaveManager.Instance.AddScrap(1);
-            SaveManager.Instance.SaveNow();
+            save.AwardScrap(save.ScrapBalance.PickupValue);
+            save.SaveNow();
         }
 
         if (_pool != null)
