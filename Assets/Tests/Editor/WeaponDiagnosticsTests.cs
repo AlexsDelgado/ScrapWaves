@@ -314,11 +314,14 @@ public class WeaponDiagnosticsTests
     }
 
     [Test]
-    public void PlayerPrefabAlreadyHasMonitor_AndOverlayIsDisabled()
+    public void PlayerPrefabDisablesTheDiagnosticMonitorByDefault()
     {
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/player.prefab");
         Assert.That(prefab.GetComponents<DebugMonitor>().Length, Is.EqualTo(1));
-        using var serialized = new SerializedObject(prefab.GetComponent<DebugMonitor>());
+        var monitor = prefab.GetComponent<DebugMonitor>();
+        Assert.That(monitor.enabled, Is.False);
+        using var serialized = new SerializedObject(monitor);
+        Assert.That(serialized.FindProperty("_logStateChanges").boolValue, Is.False);
         Assert.That(serialized.FindProperty("_showOverlay").boolValue, Is.False);
     }
 

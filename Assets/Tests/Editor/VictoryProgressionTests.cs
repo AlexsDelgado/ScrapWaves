@@ -1,18 +1,46 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
 public sealed class VictoryProgressionTests
 {
     [Test]
-    public void TitleScreenContainsEditorOnlyAdvancementTool()
+    public void TitleScreenHasNoAdvancementOrUnlockCheats()
     {
         var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenPreviewScene("Assets/Scenes/TitleScreen.unity");
         try
         {
-            var tool = System.Array.Find(scene.GetRootGameObjects(), root => root.name == "DEV - Advancement");
-            Assert.That(tool, Is.Not.Null);
-            Assert.That(tool.CompareTag("EditorOnly"), Is.True);
-            Assert.That(tool.GetComponent<DebugAdvancementTool>(), Is.Not.Null);
+            var roots = scene.GetRootGameObjects();
+            Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<DebugAdvancementTool>(true)), Is.Empty);
+            var objectives = roots.SelectMany(root => root.GetComponentsInChildren<ObjectivesMenuUI>(true)).Single();
+            using var data = new UnityEditor.SerializedObject(objectives);
+            Assert.That(data.FindProperty("_enableDevButtons").boolValue, Is.False);
+            Assert.That(data.FindProperty("_devResetProgressButton").objectReferenceValue, Is.Null);
+            Assert.That(data.FindProperty("_devMaxUpgradesButton").objectReferenceValue, Is.Null);
+        }
+        finally
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+        }
+    }
+
+    [Test]
+    public void ReleaseScenesExcludeGameplayCheatsButKeepBalanceTuning()
+    {
+        string[] releaseScenes = UnityEditor.EditorBuildSettings.scenes.Where(scene => scene.enabled)
+            .Select(scene => scene.path).ToArray();
+        Assert.That(releaseScenes, Is.EqualTo(new[] { "Assets/Scenes/TitleScreen.unity", "Assets/Scenes/GameplayScene.unity" }));
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenPreviewScene(releaseScenes[1]);
+        try
+        {
+            var roots = scene.GetRootGameObjects();
+            Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<DebugSpeedTool>(true)), Is.Empty);
+            Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<DebugInfiniteHealth>(true)), Is.Empty);
+            Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<DebugCrafting>(true)), Is.Empty);
+            Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<DebugUI>(true)), Is.Empty);
+            Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<DebugMonitor>(true))
+                .Any(monitor => monitor.enabled), Is.False);
+            Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<BalanceTuningHub>(false)).Any(), Is.True);
         }
         finally
         {
