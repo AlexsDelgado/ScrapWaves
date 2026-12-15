@@ -1,7 +1,6 @@
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 #endif
 
 /// <summary>Editor-only gameplay QA protection. Numpad 0 toggles it for the current run.</summary>
@@ -19,28 +18,6 @@ public class DebugInfiniteHealth : MonoBehaviour
 
 #if UNITY_EDITOR
     private bool _active;
-
-    // Release checklist: remove this bootstrap after Advancement 9 QA.
-    // Keep the scene objects inactive in the asset, so no scene change enables the tools for players.
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    private static void RegisterGameplayTools()
-    {
-        SceneManager.sceneLoaded -= EnableGameplayTools;
-        SceneManager.sceneLoaded += EnableGameplayTools;
-    }
-
-    private static void EnableGameplayTools(Scene scene, LoadSceneMode mode)
-    {
-        if (scene.path != "Assets/Scenes/GameplayScene.unity")
-            return;
-
-        foreach (GameObject root in scene.GetRootGameObjects())
-        {
-            if ((root.name == "DEBUG_InfiniteHealth" && root.TryGetComponent<DebugInfiniteHealth>(out _)) ||
-                (root.name == "DEBUGTESTINVENTORY" && root.TryGetComponent<DebugCrafting>(out _)))
-                root.SetActive(true);
-        }
-    }
 
     private void OnEnable()
     {

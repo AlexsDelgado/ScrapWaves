@@ -160,7 +160,8 @@ public class TitleScreenControllerTests
         Assert.That(weaponSandbox, Is.Not.Null);
         Assert.That(enemiesTesting, Is.Not.Null);
         Assert.That(controller.IncludeTestingButtons, Is.False);
-        Assert.That(developerRoot.activeSelf, Is.False, "Developer destinations must be opt-in for normal builds.");
+        Assert.That(developerRoot.activeSelf, Is.False, "Developer destinations must stay off in the title scene.");
+        Assert.That(developerRoot.CompareTag("EditorOnly"), Is.True, "Dry-run destinations must be stripped from player builds.");
         Assert.That(weaponSandbox.transform.IsChildOf(developerRoot.transform), Is.True);
         Assert.That(enemiesTesting.transform.IsChildOf(developerRoot.transform), Is.True);
         Assert.That(controller.PlayButton.transform.IsChildOf(developerRoot.transform), Is.False);
