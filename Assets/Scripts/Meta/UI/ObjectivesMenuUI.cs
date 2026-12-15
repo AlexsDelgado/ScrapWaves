@@ -821,7 +821,8 @@ public class ObjectivesMenuUI : MonoBehaviour
         }
 
         UnlockCardView selection = FindUnlockCard(selectionToRestore);
-        SelectUnlock(selection ?? (_keepPurchaseSelection ? null : _unlockCards[0]));
+        bool autoSelect = _activeTab == ObjectivesMenuTab.Items && !_keepPurchaseSelection;
+        SelectUnlock(selection ?? (autoSelect ? _unlockCards[0] : null));
 
     }
 
@@ -878,7 +879,7 @@ public class ObjectivesMenuUI : MonoBehaviour
             save.IsUnlocked(weapon) && save.IsPathUnlocked(weapon, path) ? UnlockCardState.Owned :
             path == WeaponUpgradePath.PathA && ResolveUnlockState(weapon, save) == UnlockCardState.AchievementLocked
                 ? UnlockCardState.AchievementLocked : UnlockCardState.Unavailable;
-        PlaceArsenalCard(card, position, new Vector2(.15f, .105f));
+        PlaceArsenalCard(card, position, new Vector2(.15f, .114f));
         BindArsenalCard(card, item, branch.PathName, "PATH", state);
     }
 
@@ -912,8 +913,6 @@ public class ObjectivesMenuUI : MonoBehaviour
         UnlockCardView card = slots[_unlockCards.Count];
         card.gameObject.SetActive(true);
         card.Bind(item, displayName, itemType, state, HandleUnlockFocused);
-        if (_activeTab == ObjectivesMenuTab.Weapons)
-            card.EnableFocusPreview();
         _unlockCards.Add(card);
     }
 

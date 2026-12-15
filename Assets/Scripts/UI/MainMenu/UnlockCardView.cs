@@ -15,7 +15,7 @@ public enum UnlockCardState
 
 /// <summary>Presentation and focus behavior for one authored unlock-card prefab.</summary>
 [DisallowMultipleComponent]
-public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, ISelectHandler
+public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler
 {
     [SerializeField] private Button _button;
     [SerializeField] private TextMeshProUGUI _nameText;
@@ -32,7 +32,6 @@ public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler, IPoint
     private Action<UnlockCardView> _selected;
     private Action<string> _openAchievement;
     private string _achievementId;
-    private bool _previewOnFocus;
 
     public IUnlockable Item { get; private set; }
     public object CustomPayload { get; private set; }
@@ -70,45 +69,43 @@ public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler, IPoint
         BindInternal(item, null, name, kind, state, string.Empty, string.Empty,
             state == UnlockCardState.Owned ? "OWNED" : kind != "PATH" && state == UnlockCardState.Purchasable ? "AVAILABLE" : "LOCKED",
             selected);
-        EnableFocusPreview();
+        bool owned = state == UnlockCardState.Owned;
+        SetActive(_ownedState, false);
+        SetActive(_lockedState, false);
+        SetActive(_purchasableState, false);
         if (_button != null && _button.image != null)
-            _button.image.color = state == UnlockCardState.Owned ? ownedColor : new Color(.09f, .105f, .11f);
-        if (_nameText != null && kind == "PATH")
         {
+            ownedColor.a *= owned ? 1f : .55f;
+            _button.image.color = ownedColor;
+        }
+        if (_nameText != null)
+        {
+            _nameText.alignment = TextAlignmentOptions.Center;
             _nameText.enableAutoSizing = true;
             _nameText.fontSizeMin = 15f;
-            _nameText.fontSizeMax = 23f;
-            _nameText.rectTransform.anchorMin = new Vector2(.06f, .34f);
+            _nameText.fontSizeMax = kind == "PATH" ? 23f : 26f;
+            var rect = _nameText.rectTransform;
+            rect.anchorMin = new Vector2(.06f, 0f);
+            rect.anchorMax = new Vector2(.94f, 1f);
+            rect.offsetMin = new Vector2(0f, 32f);
+            rect.offsetMax = new Vector2(0f, -5f);
         }
-        if (_statusText != null && kind == "PATH")
+        if (_statusText != null)
         {
             _statusText.gameObject.SetActive(true);
             _statusText.transform.SetAsLastSibling();
             _statusText.alignment = TextAlignmentOptions.Center;
             _statusText.fontStyle = FontStyles.Bold;
-            _statusText.color = state == UnlockCardState.Owned ? new Color(.83f, .92f, .76f) : new Color(.90f, .88f, .83f);
-            _statusText.enableAutoSizing = true;
-            _statusText.fontSizeMin = 14f;
-            _statusText.fontSizeMax = 19f;
-            _statusText.rectTransform.anchorMin = new Vector2(.06f, .05f);
-            _statusText.rectTransform.anchorMax = new Vector2(.94f, .34f);
+            _statusText.color = owned ? new Color(.83f, .92f, .76f) : new Color(.90f, .88f, .83f);
+            _statusText.enableAutoSizing = false;
+            _statusText.fontSize = 17f;
+            var rect = _statusText.rectTransform;
+            rect.anchorMin = new Vector2(.06f, 0f);
+            rect.anchorMax = new Vector2(.94f, 0f);
+            rect.offsetMin = new Vector2(0f, 5f);
+            rect.offsetMax = new Vector2(0f, 29f);
         }
     }
-
-    public void EnableFocusPreview() => _previewOnFocus = true;
-
-    public void OnPointerEnter(PointerEventData eventData)
-    {
-        if (_previewOnFocus)
-            HandleActivated();
-    }
-
-    public void OnSelect(BaseEventData eventData)
-    {
-        if (_previewOnFocus)
-            HandleActivated();
-    }
-
 
     public void BindCustom(
         object payload,
@@ -208,7 +205,6 @@ public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler, IPoint
         if (_button != null)
             _button.onClick.RemoveListener(HandleActivated);
         _selected = null;
-        _previewOnFocus = false;
         if (_openAchievement != null && _requirementText != null)
             _requirementText.raycastTarget = false;
         _openAchievement = null;

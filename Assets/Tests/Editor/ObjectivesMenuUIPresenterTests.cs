@@ -246,14 +246,30 @@ public class ObjectivesMenuUIPresenterTests
             var panel = Field<WeaponPathsPanel>("_weaponPathsPanel");
             Assert.That(count.text, Is.EqualTo("10 / 15 unlocked"));
             Assert.That(cards.Count, Is.EqualTo(15));
+            Assert.That(menu.SelectedUnlockId, Is.Null);
+            Assert.That(overview.text, Is.Empty);
+            var cardClick = new UnityEngine.EventSystems.PointerEventData(null)
+            {
+                button = UnityEngine.EventSystems.PointerEventData.InputButton.Left
+            };
+            void Click(UnlockCardView card) => UnityEngine.EventSystems.ExecuteEvents.Execute(
+                card.gameObject, cardClick, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
             TMP_Text Badge(UnlockCardView card) =>
                 (TMP_Text)typeof(UnlockCardView).GetField("_statusText", privateFields).GetValue(card);
-            foreach (var path in cards.Where(card => card.ItemType == "PATH"))
+            foreach (var path in cards)
             {
                 TMP_Text badge = Badge(path);
                 Assert.That(badge.gameObject.activeInHierarchy, Is.True, path.DisplayName);
                 Assert.That(badge.transform.GetSiblingIndex(), Is.EqualTo(badge.transform.parent.childCount - 1));
                 Assert.That(badge.text, Is.EqualTo(path.State == UnlockCardState.Owned ? "OWNED" : "LOCKED"));
+                Assert.That(badge.alignment, Is.EqualTo(TextAlignmentOptions.Center));
+                Assert.That(badge.rectTransform.offsetMin.y, Is.EqualTo(5f));
+                Assert.That(badge.rectTransform.offsetMax.y, Is.EqualTo(29f));
+                var name = (TMP_Text)typeof(UnlockCardView).GetField("_nameText", privateFields).GetValue(path);
+                Assert.That(name.alignment, Is.EqualTo(TextAlignmentOptions.Center));
+                Assert.That(name.rectTransform.offsetMin.y - badge.rectTransform.offsetMax.y, Is.EqualTo(3f));
+                name.ForceMeshUpdate(true);
+                Assert.That(name.isTextOverflowing, Is.False, path.DisplayName);
                 badge.ForceMeshUpdate(true);
                 Assert.That(badge.isTextOverflowing, Is.False, path.DisplayName);
             }
@@ -262,7 +278,7 @@ public class ObjectivesMenuUIPresenterTests
 
             foreach (var card in cards.Where(card => card.State == UnlockCardState.Owned))
             {
-                card.OnPointerEnter(null);
+                Click(card);
                 Assert.That(overview.text, Does.Contain("Active ability:"), card.DisplayName);
                 Assert.That(overview.raycastTarget, Is.False);
                 overview.ForceMeshUpdate(true);
@@ -272,10 +288,21 @@ public class ObjectivesMenuUIPresenterTests
             string headHunterId = "WeaponPath_AutomaticCannon_PathB";
             UnlockCardView HeadHunter() => cards.Single(card => card.Item.UnlockId == headHunterId);
             var cannon = cards.Single(card => card.Item is WeaponData weapon && weapon.WeaponType == WeaponType.AutomaticCannon);
-            HeadHunter().OnPointerEnter(null);
+            Click(cannon);
+            string cannonOverview = overview.text;
+            UnityEngine.EventSystems.ExecuteEvents.Execute(HeadHunter().gameObject, cardClick,
+                UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(HeadHunter().gameObject,
+                new UnityEngine.EventSystems.BaseEventData(null), UnityEngine.EventSystems.ExecuteEvents.selectHandler);
+            Assert.That(overview.text, Is.EqualTo(cannonOverview));
+            Click(HeadHunter());
             Assert.That(overview.text, Is.EqualTo("Complete \"<link=weapon-challenge><b><u>Automatic Cannon challenge</u></b></link>\" to unlock."));
             Assert.That(purchase.gameObject.activeSelf, Is.False);
-            Assert.That(HeadHunter().Button.image.color, Is.Not.EqualTo(cannon.Button.image.color));
+            var lockedColor = HeadHunter().Button.image.color;
+            var ownedColor = cannon.Button.image.color;
+            Assert.That(new Vector3(lockedColor.r, lockedColor.g, lockedColor.b),
+                Is.EqualTo(new Vector3(ownedColor.r, ownedColor.g, ownedColor.b)));
+            Assert.That(lockedColor.a, Is.LessThan(ownedColor.a));
 
             Canvas.ForceUpdateCanvases();
             overview.ForceMeshUpdate(true);
@@ -305,7 +332,7 @@ public class ObjectivesMenuUIPresenterTests
 
             _saveData.UnlockedAchievementIds.Add("test_AutomaticCannon");
             menu.ShowWeaponsTab();
-            HeadHunter().OnSelect(null);
+            Click(HeadHunter());
             Assert.That(overview.text, Does.Contain("infinitely piercing bullet"));
             overview.ForceMeshUpdate(true);
             Assert.That(overview.isTextOverflowing, Is.False);
