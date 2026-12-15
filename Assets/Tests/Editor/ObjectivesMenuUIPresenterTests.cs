@@ -159,6 +159,173 @@ public class ObjectivesMenuUIPresenterTests
     }
 
     [Test]
+    public void OwnedItemsWithoutUpgradeTracksShowAnExplanationInTheTrack()
+    {
+        var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/TitleScreen.unity");
+        try
+        {
+            const string shield = "Shop_Core_ElectromagneticShield";
+            var shop = scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<MetaUpgradeShopUI>(true))
+                .First(component => component != null);
+            var cards = (UnlockCardView[])typeof(MetaUpgradeShopUI)
+                .GetField("_authoredCards", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(shop);
+            UpgradeTrackView Track(string id) => cards.Single(card => card.gameObject.activeSelf &&
+                card.CustomPayload != null &&
+                (string)card.CustomPayload.GetType().GetField("Id").GetValue(card.CustomPayload) == $"item:{id}")
+                .GetComponentInChildren<UpgradeTrackView>(true);
+            bool HasLabel(UpgradeTrackView track) => track.transform.Find("No Upgrades") is Transform label &&
+                label.gameObject.activeSelf;
+
+            shop.SetItemsMode(true);
+            shop.Rebuild();
+            Assert.That(HasLabel(Track(shield)), Is.False);
+
+            _saveData.UnlockedIds.Add(shield);
+            shop.Rebuild();
+            foreach (string id in new[] { "Shop_Leg_HeelCharges", "Shop_Leg_ExplosiveBoosters", shield })
+            {
+                var track = Track(id);
+                Assert.That(HasLabel(track), Is.True, id);
+                Assert.That(track.transform.Find("No Upgrades").GetComponent<TMP_Text>().text,
+                    Is.EqualTo("Nothing to upgrade"), id);
+                Assert.That(track.transform.Find("LevelLine").gameObject.activeSelf, Is.False, id);
+            }
+
+            var upgradable = Resources.Load<UnlockCatalog>("Meta/UnlockCatalog").PassiveItems
+                .First(item => item.UnlockedFromStart && item.CanMetaUpgrade);
+            Assert.That(HasLabel(Track(upgradable.UnlockId)), Is.False);
+            Assert.That(Track(upgradable.UnlockId).transform.Find("LevelLine").gameObject.activeSelf, Is.True);
+
+            shop.SetItemsMode(false);
+            shop.Rebuild();
+            Assert.That(cards.Where(card => card.gameObject.activeSelf).Select(card =>
+                HasLabel(card.GetComponentInChildren<UpgradeTrackView>(true))), Is.All.EqualTo(false));
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    [Test]
+    public void WeaponsOverviewBrowsesFifteenEntriesAndLinksToTheExactChallenge()
+    {
+        var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/TitleScreen.unity");
+        try
+        {
+            var menu = scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<ObjectivesMenuUI>(true))
+                .First(component => component != null);
+            var catalog = Own(UnityEngine.Object.Instantiate(Resources.Load<UnlockCatalog>("Meta/UnlockCatalog")));
+            var challenges = new List<AchievementDefinition>();
+            foreach (WeaponData weapon in catalog.Weapons)
+            {
+                var achievement = CreateAchievement($"test_{weapon.WeaponId}", $"{weapon.DisplayName} challenge",
+                    "Complete the specific weapon challenge.", 50f, 0);
+                challenges.Add(achievement);
+                catalog.RegisterRuntimePathUnlock(Own(WeaponPathUnlockData.CreateRuntime(weapon,
+                    WeaponUpgradePath.PathB, achievement, 50)));
+            }
+            SetPrivate(_saveManager, "_achievementCatalog", challenges);
+            SetPrivate(menu, "_catalog", catalog);
+            _saveData.Scrap = 100;
+            menu.Show();
+            menu.ShowWeaponsTab();
+
+            const BindingFlags privateFields = BindingFlags.Instance | BindingFlags.NonPublic;
+            T Field<T>(string name) => (T)typeof(ObjectivesMenuUI).GetField(name, privateFields).GetValue(menu);
+            var count = Field<TMP_Text>("_arsenalCount");
+            var overview = Field<TMP_Text>("_unlockDescriptionText");
+            Canvas canvas = overview.canvas.rootCanvas;
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler != null) scaler.enabled = false;
+            canvas.renderMode = RenderMode.WorldSpace;
+            var canvasRect = (RectTransform)canvas.transform;
+            canvasRect.localScale = Vector3.one;
+            canvasRect.sizeDelta = new Vector2(1920, 1080);
+            Canvas.ForceUpdateCanvases();
+
+            var purchase = Field<Button>("_purchaseButton");
+            var cards = Field<List<UnlockCardView>>("_unlockCards");
+            var panel = Field<WeaponPathsPanel>("_weaponPathsPanel");
+            Assert.That(count.text, Is.EqualTo("10 / 15 unlocked"));
+            Assert.That(cards.Count, Is.EqualTo(15));
+            TMP_Text Badge(UnlockCardView card) =>
+                (TMP_Text)typeof(UnlockCardView).GetField("_statusText", privateFields).GetValue(card);
+            foreach (var path in cards.Where(card => card.ItemType == "PATH"))
+            {
+                TMP_Text badge = Badge(path);
+                Assert.That(badge.gameObject.activeInHierarchy, Is.True, path.DisplayName);
+                Assert.That(badge.transform.GetSiblingIndex(), Is.EqualTo(badge.transform.parent.childCount - 1));
+                Assert.That(badge.text, Is.EqualTo(path.State == UnlockCardState.Owned ? "OWNED" : "LOCKED"));
+                badge.ForceMeshUpdate(true);
+                Assert.That(badge.isTextOverflowing, Is.False, path.DisplayName);
+            }
+            Assert.That((typeof(WeaponPathsPanel).GetField("_tabs", privateFields).GetValue(panel) as GameObject).activeSelf, Is.False);
+            Assert.That((typeof(WeaponPathsPanel).GetField("_paths", privateFields).GetValue(panel) as GameObject).activeSelf, Is.False);
+
+            foreach (var card in cards.Where(card => card.State == UnlockCardState.Owned))
+            {
+                card.OnPointerEnter(null);
+                Assert.That(overview.text, Does.Contain("Active ability:"), card.DisplayName);
+                Assert.That(overview.raycastTarget, Is.False);
+                overview.ForceMeshUpdate(true);
+                Assert.That(overview.isTextOverflowing, Is.False, card.DisplayName);
+            }
+
+            string headHunterId = "WeaponPath_AutomaticCannon_PathB";
+            UnlockCardView HeadHunter() => cards.Single(card => card.Item.UnlockId == headHunterId);
+            var cannon = cards.Single(card => card.Item is WeaponData weapon && weapon.WeaponType == WeaponType.AutomaticCannon);
+            HeadHunter().OnPointerEnter(null);
+            Assert.That(overview.text, Is.EqualTo("Complete \"<link=weapon-challenge><b><u>Automatic Cannon challenge</u></b></link>\" to unlock."));
+            Assert.That(purchase.gameObject.activeSelf, Is.False);
+            Assert.That(HeadHunter().Button.image.color, Is.Not.EqualTo(cannon.Button.image.color));
+
+            Canvas.ForceUpdateCanvases();
+            overview.ForceMeshUpdate(true);
+            Assert.That(overview.textInfo.linkCount, Is.EqualTo(1));
+            var link = overview.textInfo.linkInfo[0];
+            Assert.That(link.GetLinkID(), Is.EqualTo("weapon-challenge"));
+            Assert.That(Field<string>("_weaponAchievementId"), Is.EqualTo("test_AutomaticCannon"));
+            var character = overview.textInfo.characterInfo[link.linkTextfirstCharacterIndex + 1];
+            var screenPoint = RectTransformUtility.WorldToScreenPoint(null,
+                overview.transform.TransformPoint((character.bottomLeft + character.topRight) * .5f));
+            Assert.That(TMP_TextUtilities.FindIntersectingLink(overview, screenPoint, null), Is.EqualTo(0),
+                $"Hit box: {overview.rectTransform.rect}; scale {overview.transform.lossyScale}; character {character.character} at {character.bottomLeft} to {character.topRight}; screen {screenPoint}");
+            var click = new UnityEngine.EventSystems.PointerEventData(null)
+            {
+                position = screenPoint,
+                button = UnityEngine.EventSystems.PointerEventData.InputButton.Left
+            };
+            var trigger = overview.GetComponent<UnityEngine.EventSystems.EventTrigger>();
+            click.position = screenPoint + Vector2.one * 10000f;
+            trigger.OnPointerClick(click);
+            Assert.That(menu.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Weapons));
+            click.position = screenPoint;
+            trigger.OnPointerClick(click);
+
+            Assert.That(menu.ActiveTab, Is.EqualTo(ObjectivesMenuTab.Objectives));
+            Assert.That(menu.SelectedAchievementId, Is.EqualTo("test_AutomaticCannon"));
+
+            _saveData.UnlockedAchievementIds.Add("test_AutomaticCannon");
+            menu.ShowWeaponsTab();
+            HeadHunter().OnSelect(null);
+            Assert.That(overview.text, Does.Contain("infinitely piercing bullet"));
+            overview.ForceMeshUpdate(true);
+            Assert.That(overview.isTextOverflowing, Is.False);
+            Assert.That(overview.raycastTarget, Is.False);
+            Assert.That(purchase.interactable, Is.True);
+            Assert.That(Badge(HeadHunter()).text, Is.EqualTo("LOCKED"));
+            Assert.That(count.text, Is.EqualTo("10 / 15 unlocked"));
+            purchase.onClick.Invoke();
+            Assert.That(_saveManager.Scrap, Is.EqualTo(50));
+            Assert.That(count.text, Is.EqualTo("11 / 15 unlocked"));
+            Assert.That(HeadHunter().State, Is.EqualTo(UnlockCardState.Owned));
+            Assert.That(Badge(HeadHunter()).text, Is.EqualTo("OWNED"));
+            Assert.That(HeadHunter().Button.image.color, Is.EqualTo(cannon.Button.image.color));
+            menu.Hide();
+        }
+        finally { EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+
+    [Test]
     public void AuthoredUnlockListsHaveDraggableOverflowScrollbars()
     {
         var scene = EditorSceneManager.OpenScene("Assets/Scenes/TitleScreen.unity", OpenSceneMode.Additive);

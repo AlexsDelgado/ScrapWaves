@@ -15,7 +15,7 @@ public enum UnlockCardState
 
 /// <summary>Presentation and focus behavior for one authored unlock-card prefab.</summary>
 [DisallowMultipleComponent]
-public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler
+public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, ISelectHandler
 {
     [SerializeField] private Button _button;
     [SerializeField] private TextMeshProUGUI _nameText;
@@ -32,6 +32,7 @@ public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler
     private Action<UnlockCardView> _selected;
     private Action<string> _openAchievement;
     private string _achievementId;
+    private bool _previewOnFocus;
 
     public IUnlockable Item { get; private set; }
     public object CustomPayload { get; private set; }
@@ -62,6 +63,52 @@ public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler
             GetStateLabel(state),
             selected);
     }
+
+    public void BindArsenal(IUnlockable item, string name, string kind, UnlockCardState state,
+        Action<UnlockCardView> selected, Color ownedColor)
+    {
+        BindInternal(item, null, name, kind, state, string.Empty, string.Empty,
+            state == UnlockCardState.Owned ? "OWNED" : kind != "PATH" && state == UnlockCardState.Purchasable ? "AVAILABLE" : "LOCKED",
+            selected);
+        EnableFocusPreview();
+        if (_button != null && _button.image != null)
+            _button.image.color = state == UnlockCardState.Owned ? ownedColor : new Color(.09f, .105f, .11f);
+        if (_nameText != null && kind == "PATH")
+        {
+            _nameText.enableAutoSizing = true;
+            _nameText.fontSizeMin = 15f;
+            _nameText.fontSizeMax = 23f;
+            _nameText.rectTransform.anchorMin = new Vector2(.06f, .34f);
+        }
+        if (_statusText != null && kind == "PATH")
+        {
+            _statusText.gameObject.SetActive(true);
+            _statusText.transform.SetAsLastSibling();
+            _statusText.alignment = TextAlignmentOptions.Center;
+            _statusText.fontStyle = FontStyles.Bold;
+            _statusText.color = state == UnlockCardState.Owned ? new Color(.83f, .92f, .76f) : new Color(.90f, .88f, .83f);
+            _statusText.enableAutoSizing = true;
+            _statusText.fontSizeMin = 14f;
+            _statusText.fontSizeMax = 19f;
+            _statusText.rectTransform.anchorMin = new Vector2(.06f, .05f);
+            _statusText.rectTransform.anchorMax = new Vector2(.94f, .34f);
+        }
+    }
+
+    public void EnableFocusPreview() => _previewOnFocus = true;
+
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        if (_previewOnFocus)
+            HandleActivated();
+    }
+
+    public void OnSelect(BaseEventData eventData)
+    {
+        if (_previewOnFocus)
+            HandleActivated();
+    }
+
 
     public void BindCustom(
         object payload,
@@ -161,6 +208,7 @@ public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler
         if (_button != null)
             _button.onClick.RemoveListener(HandleActivated);
         _selected = null;
+        _previewOnFocus = false;
         if (_openAchievement != null && _requirementText != null)
             _requirementText.raycastTarget = false;
         _openAchievement = null;

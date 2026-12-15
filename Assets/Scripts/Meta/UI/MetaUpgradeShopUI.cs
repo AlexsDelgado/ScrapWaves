@@ -459,7 +459,7 @@ public class MetaUpgradeShopUI : MonoBehaviour
             card.SetShopLock(locked, offer.UnlockAchievement, _openAchievement);
             var track = card.GetComponentInChildren<UpgradeTrackView>(true);
             if (track != null)
-                track.Bind(offer.Level, locked ? 0 : offer.MaxLevel);
+                track.Bind(offer.Level, offer.MaxLevel, locked);
             _cards.Add(card);
         }
 

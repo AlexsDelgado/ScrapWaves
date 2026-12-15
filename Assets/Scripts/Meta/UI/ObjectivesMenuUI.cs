@@ -96,7 +96,33 @@ public class ObjectivesMenuUI : MonoBehaviour
     [SerializeField] private UnlockCardView[] _arsenalCards = Array.Empty<UnlockCardView>();
     [SerializeField] private WeaponPathsPanel _weaponPathsPanel;
     private bool _usingArsenal;
-    private bool _showWeaponPaths;
+    private readonly Dictionary<(int, WeaponUpgradePath), UnlockCardView> _arsenalPaths = new();
+    private Color? _arsenalOwnedColor;
+    private string _weaponAchievementId;
+    private EventTrigger.Entry _weaponLinkClick;
+    private bool _weaponOverviewSized;
+    private Vector2 _originalOverviewMin;
+    private Vector2 _originalOverviewMax;
+
+    private sealed class ArsenalPath : IUnlockable
+    {
+        public WeaponData Weapon { get; }
+        public WeaponUpgradePath Path { get; }
+        public string UnlockId => WeaponPathUnlockData.BuildUnlockId(Weapon, Path);
+        public bool UnlockedFromStart => false;
+        public UnlockRequirement Requirement => Path == WeaponUpgradePath.PathA ? Weapon.Requirement : null;
+
+        public ArsenalPath(WeaponData weapon, WeaponUpgradePath path) => (Weapon, Path) = (weapon, path);
+    }
+
+    private static readonly (Vector2 Weapon, Vector2 PathA, Vector2 PathB)[] ArsenalPositions =
+    {
+        (new(.50f, .84f), new(.31f, .94f), new(.69f, .94f)),
+        (new(.65f, .20f), new(.84f, .27f), new(.83f, .075f)),
+        (new(.35f, .20f), new(.16f, .27f), new(.17f, .075f)),
+        (new(.74f, .60f), new(.92f, .73f), new(.92f, .50f)),
+        (new(.26f, .60f), new(.08f, .73f), new(.08f, .50f))
+    };
     [SerializeField] private Button _purchaseButton;
     [SerializeField] private TextMeshProUGUI _purchaseButtonLabel;
     [SerializeField] private TextMeshProUGUI _purchaseFeedbackText;
@@ -472,11 +498,6 @@ public class ObjectivesMenuUI : MonoBehaviour
         WireButton(_itemsTabButton, ShowItemsTab);
         WireButton(_upgradesTabButton, ShowUpgradesTab);
         WireButton(_purchaseButton, HandlePurchaseRequested);
-        if (_weaponPathsPanel != null)
-        {
-            _weaponPathsPanel.TabRequested += ShowWeaponDetailsTab;
-            _weaponPathsPanel.UnlockRequested += HandlePathPurchaseRequested;
-        }
         RefreshDevButtons();
     }
 
@@ -490,11 +511,6 @@ public class ObjectivesMenuUI : MonoBehaviour
         UnwireButton(_itemsTabButton, ShowItemsTab);
         UnwireButton(_upgradesTabButton, ShowUpgradesTab);
         UnwireButton(_purchaseButton, HandlePurchaseRequested);
-        if (_weaponPathsPanel != null)
-        {
-            _weaponPathsPanel.TabRequested -= ShowWeaponDetailsTab;
-            _weaponPathsPanel.UnlockRequested -= HandlePathPurchaseRequested;
-        }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         UnwireButton(_devResetProgressButton, HandleDevResetProgressRequested);
         UnwireButton(_devMaxUpgradesButton, HandleDevMaxUpgradesRequested);
@@ -749,7 +765,7 @@ public class ObjectivesMenuUI : MonoBehaviour
 
         bool dataAvailable = saveManager != null && _catalog != null;
         int validCount = dataAvailable ? CountCatalogItems(_catalog) : 0;
-        bool arsenalAvailable = dataAvailable && _arsenalRoot != null && _catalog.Weapons.Count <= _arsenalCards.Length;
+        bool arsenalAvailable = dataAvailable && _arsenalRoot != null && _catalog.Weapons.Count <= Mathf.Min(_arsenalCards.Length, ArsenalPositions.Length);
         _usingArsenal = arsenalAvailable && _activeTab == ObjectivesMenuTab.Weapons;
         SetActive(_arsenalRoot, _usingArsenal);
         Transform unlockGrid = ResolveFilterBarParent(_unlocksScrollRect, _unlocksTabRoot);
@@ -774,33 +790,20 @@ public class ObjectivesMenuUI : MonoBehaviour
                     CreateUnlockCard(item, item.DisplayName, "PASSIVE", saveManager);
             }
         }
+        else if (_usingArsenal)
+        {
+            RefreshArsenal(saveManager);
+        }
         else
         {
-            for (int i = 0; i < _catalog.Weapons.Count; i++)
-            {
-                WeaponData weapon = _catalog.Weapons[i];
+            foreach (WeaponData weapon in _catalog.Weapons)
                 if (weapon != null)
                     CreateUnlockCard(weapon, weapon.DisplayName, "WEAPON", saveManager);
-            }
 
-            for (int i = 0; _weaponPathsPanel == null && !_usingArsenal && i < _catalog.WeaponPathUnlocks.Count; i++)
-            {
-                WeaponPathUnlockData path = _catalog.WeaponPathUnlocks[i];
-                if (path != null)
-                    CreateUnlockCard(path, path.DisplayName, "PATH", saveManager);
-            }
-        }
-
-        if (_usingArsenal && _arsenalCount != null)
-        {
-            int owned = 0, total = 0;
-            foreach (WeaponData weapon in _catalog.Weapons)
-            {
-                if (weapon == null) continue;
-                total++;
-                if (saveManager.IsUnlocked(weapon)) owned++;
-            }
-            _arsenalCount.text = $"{owned} / {total} unlocked";
+            if (_activeTab == ObjectivesMenuTab.Weapons)
+                foreach (WeaponPathUnlockData path in _catalog.WeaponPathUnlocks)
+                    if (path != null)
+                        CreateUnlockCard(path, GetPathName(path.Weapon, path.Path, path.DisplayName), "PATH", saveManager);
         }
         SetActive(_unlocksEmptyState, _unlockCards.Count == 0);
         if (_unlockCards.Count == 0 && _unlocksEmptyState != null)
@@ -822,6 +825,82 @@ public class ObjectivesMenuUI : MonoBehaviour
 
     }
 
+    private void RefreshArsenal(SaveManager save)
+    {
+        _weaponPathsPanel?.ShowOverview();
+        if (_arsenalCards.Length > 0)
+            _arsenalOwnedColor ??= _arsenalCards[0].Button.image.color;
+        for (int i = 0; i < _catalog.Weapons.Count; i++)
+        {
+            WeaponData weapon = _catalog.Weapons[i];
+            if (weapon == null)
+                continue;
+
+            UnlockCardView root = _arsenalCards[i];
+            var positions = ArsenalPositions[i];
+            PlaceArsenalCard(root, positions.Weapon, new Vector2(.18f, .13f));
+            BindArsenalCard(root, weapon, weapon.DisplayName, "WEAPON", ResolveUnlockState(weapon, save));
+            AddArsenalPath(i, weapon, WeaponUpgradePath.PathA, weapon.PathA, positions.PathA, save);
+            AddArsenalPath(i, weapon, WeaponUpgradePath.PathB, weapon.PathB, positions.PathB, save);
+        }
+
+        if (_arsenalCount != null)
+        {
+            int owned = 0;
+            foreach (UnlockCardView card in _unlockCards)
+                if (card.State == UnlockCardState.Owned)
+                    owned++;
+            _arsenalCount.text = $"{owned} / {_unlockCards.Count} unlocked";
+        }
+
+        ArsenalRingGraphic lines = _arsenalRoot.GetComponentInChildren<ArsenalRingGraphic>(true);
+        if (lines != null)
+            lines.SetArsenalCards(_arsenalCards, _arsenalPaths);
+    }
+
+    private void AddArsenalPath(int index, WeaponData weapon, WeaponUpgradePath path,
+        WeaponUpgradePathData branch, Vector2 position, SaveManager save)
+    {
+        if (branch == null)
+            return;
+
+        var key = (index, path);
+        if (!_arsenalPaths.TryGetValue(key, out UnlockCardView card))
+        {
+            card = Instantiate(_arsenalCards[index], _arsenalRoot.transform);
+            card.name = $"Weapon {index + 1} {path}";
+            _arsenalPaths.Add(key, card);
+        }
+
+        WeaponPathUnlockData unlock = FindPathUnlock(weapon, path);
+        IUnlockable item = unlock != null ? unlock : new ArsenalPath(weapon, path);
+        UnlockCardState state = unlock != null ? ResolveUnlockState(unlock, save) :
+            save.IsUnlocked(weapon) && save.IsPathUnlocked(weapon, path) ? UnlockCardState.Owned :
+            path == WeaponUpgradePath.PathA && ResolveUnlockState(weapon, save) == UnlockCardState.AchievementLocked
+                ? UnlockCardState.AchievementLocked : UnlockCardState.Unavailable;
+        PlaceArsenalCard(card, position, new Vector2(.15f, .105f));
+        BindArsenalCard(card, item, branch.PathName, "PATH", state);
+    }
+
+    private static void PlaceArsenalCard(UnlockCardView card, Vector2 center, Vector2 size)
+    {
+        var rect = (RectTransform)card.transform;
+        rect.anchorMin = center - size * .5f;
+        rect.anchorMax = center + size * .5f;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+    }
+
+    private void BindArsenalCard(UnlockCardView card, IUnlockable item, string name, string kind, UnlockCardState state)
+    {
+        card.gameObject.SetActive(true);
+        card.BindArsenal(item, name, kind, state, HandleUnlockFocused, _arsenalOwnedColor ?? Color.white);
+        _unlockCards.Add(card);
+    }
+
+    private static string GetPathName(WeaponData weapon, WeaponUpgradePath path, string fallback)
+        => (path == WeaponUpgradePath.PathA ? weapon?.PathA?.PathName : weapon?.PathB?.PathName) ?? fallback;
+
+
     private void CreateUnlockCard(IUnlockable item, string displayName, string itemType, SaveManager saveManager)
     {
         UnlockCardState state = ResolveUnlockState(item, saveManager);
@@ -833,6 +912,8 @@ public class ObjectivesMenuUI : MonoBehaviour
         UnlockCardView card = slots[_unlockCards.Count];
         card.gameObject.SetActive(true);
         card.Bind(item, displayName, itemType, state, HandleUnlockFocused);
+        if (_activeTab == ObjectivesMenuTab.Weapons)
+            card.EnableFocusPreview();
         _unlockCards.Add(card);
     }
 
@@ -1025,50 +1106,97 @@ public class ObjectivesMenuUI : MonoBehaviour
 
         IUnlockable item = _selectedUnlockCard.Item;
         UnlockRequirement requirement = item.Requirement;
+        bool weapons = _activeTab == ObjectivesMenuTab.Weapons;
+        UnlockCardState state = _selectedUnlockCard.State;
+        bool owned = state == UnlockCardState.Owned;
+        bool achievementLocked = weapons && state == UnlockCardState.AchievementLocked;
         SetActive(_unlockDetailRoot, true);
         SetActive(_unlockDetailEmptyState, false);
         SetText(_unlockNameText, _selectedUnlockCard.DisplayName);
-        SetText(_unlockTypeText, _selectedUnlockCard.ItemType);
-        SetText(_unlockStatusText, GetUnlockStateLabel(_selectedUnlockCard.State));
-        bool owned = _selectedUnlockCard.State == UnlockCardState.Owned;
-        SetText(_unlockRequirementText, owned ? string.Empty : BuildRequirementText(requirement));
-        SetText(_unlockDescriptionText, DescribeUnlock(item));
-        RefreshWeaponPaths(_activeTab == ObjectivesMenuTab.Weapons ? item as WeaponData : null);
+        SetText(_unlockTypeText, weapons ? string.Empty : _selectedUnlockCard.ItemType);
+        SetText(_unlockStatusText, weapons ? string.Empty : GetUnlockStateLabel(state));
+        SetText(_unlockRequirementText, weapons || owned ? string.Empty : BuildRequirementText(requirement));
+        _weaponPathsPanel?.ShowOverview();
+        ConfigureWeaponOverview(weapons);
+        AchievementDefinition achievement = achievementLocked ? requirement?.RequiredAchievement : null;
+        SetWeaponAchievementLink(achievement?.AchievementId);
+        SetText(_unlockDescriptionText, achievement != null
+            ? $"Complete \"<link=weapon-challenge><b><u>{achievement.DisplayName}</u></b></link>\" to unlock."
+            : achievementLocked || (weapons && state == UnlockCardState.Unavailable)
+                ? "Unlock requirement unavailable."
+                : DescribeUnlock(item));
 
         if (_purchaseButton == null)
             return;
 
-        _purchaseButton.gameObject.SetActive(!owned);
-        _purchaseButton.interactable = _selectedUnlockCard.State == UnlockCardState.Purchasable;
+        _purchaseButton.gameObject.SetActive(!owned && !achievementLocked && (!weapons || state != UnlockCardState.Unavailable));
+        _purchaseButton.interactable = state == UnlockCardState.Purchasable;
 
-        string actionLabel = _selectedUnlockCard.State switch
+        string actionLabel = state switch
         {
             UnlockCardState.Owned => "OWNED",
             UnlockCardState.AchievementLocked => "LOCKED",
             UnlockCardState.InsufficientScrap => requirement != null ? $"NEED {requirement.ScrapPrice} SCRAP" : "LOCKED",
             UnlockCardState.Unavailable => "UNAVAILABLE",
-            _ when requirement != null && requirement.ScrapPrice > 0 => $"PURCHASE — {requirement.ScrapPrice} SCRAP",
+            _ when requirement != null && requirement.ScrapPrice > 0 => $"PURCHASE - {requirement.ScrapPrice} SCRAP",
             _ => "UNLOCK"
         };
         SetText(_purchaseButtonLabel, actionLabel);
     }
 
+    private void ConfigureWeaponOverview(bool weapons)
+    {
+        if (_unlockDescriptionText == null)
+            return;
+        RectTransform rect = _unlockDescriptionText.rectTransform;
+        if (!_weaponOverviewSized)
+        {
+            _originalOverviewMin = rect.anchorMin;
+            _originalOverviewMax = rect.anchorMax;
+            _weaponOverviewSized = true;
+        }
+        rect.anchorMin = weapons ? new Vector2(_originalOverviewMin.x, .28f) : _originalOverviewMin;
+        rect.anchorMax = _originalOverviewMax;
+    }
+
+    private void SetWeaponAchievementLink(string achievementId)
+    {
+        _weaponAchievementId = achievementId;
+        if (_unlockDescriptionText == null)
+            return;
+        _unlockDescriptionText.raycastTarget = !string.IsNullOrEmpty(achievementId);
+        if (!_unlockDescriptionText.raycastTarget || _weaponLinkClick != null)
+            return;
+
+        var trigger = _unlockDescriptionText.GetComponent<EventTrigger>() ??
+            _unlockDescriptionText.gameObject.AddComponent<EventTrigger>();
+        _weaponLinkClick = new EventTrigger.Entry { eventID = EventTriggerType.PointerClick };
+        _weaponLinkClick.callback.AddListener(HandleWeaponLinkClick);
+        trigger.triggers.Add(_weaponLinkClick);
+    }
+
+    private void HandleWeaponLinkClick(BaseEventData data)
+    {
+        if (_activeTab != ObjectivesMenuTab.Weapons || string.IsNullOrEmpty(_weaponAchievementId) ||
+            data is not PointerEventData pointer || pointer.button != PointerEventData.InputButton.Left)
+            return;
+
+        int link = TMP_TextUtilities.FindIntersectingLink(
+            _unlockDescriptionText, pointer.position, pointer.pressEventCamera);
+        if (link >= 0 && _unlockDescriptionText.textInfo.linkInfo[link].GetLinkID() == "weapon-challenge")
+            ShowAchievement(_weaponAchievementId);
+    }
+
     private static string DescribeUnlock(IUnlockable item) => item switch
     {
-        WeaponData weapon => weapon.WeaponType switch
-        {
-            WeaponType.AutomaticCannon => "Rapid-fire weapon for sustained damage.",
-            WeaponType.Flamethrower => "Sweeps nearby enemies with a stream of fire.",
-            WeaponType.RocketLauncher => "Launches a rocket that damages enemies around its impact.",
-            WeaponType.Mortar => "Lobs shells into a targeted area.",
-            WeaponType.RotatingBlade => "Cuts through enemies at close range.",
-            _ => string.Empty
-        },
-        WeaponPathUnlockData path when path.Weapon != null =>
-            $"Adds an advanced tinkering path for {path.Weapon.DisplayName}.",
+        WeaponData weapon => WeaponPathsPanel.Describe(weapon.WeaponType, WeaponUpgradePath.None),
+        WeaponPathUnlockData path when path.Weapon != null => WeaponPathsPanel.Describe(path.Weapon.WeaponType, path.Path),
+        ArsenalPath path => WeaponPathsPanel.Describe(path.Weapon.WeaponType, path.Path),
         PassiveItemData passive => DescribePassive(passive),
         _ => string.Empty
     };
+
+
 
     internal static string DescribePassive(PassiveItemData item)
     {
@@ -1123,7 +1251,8 @@ public class ObjectivesMenuUI : MonoBehaviour
     {
         _selectedUnlockCard = null;
         _selectedUnlockId = null;
-        _weaponPathsPanel?.Show(false, false);
+        _weaponPathsPanel?.ShowOverview();
+        SetWeaponAchievementLink(null);
         SetActive(_unlockDetailRoot, false);
         SetActive(_unlockDetailEmptyState, true);
         SetText(_unlockNameText, string.Empty);
@@ -1135,14 +1264,6 @@ public class ObjectivesMenuUI : MonoBehaviour
         SetPurchaseFeedback(string.Empty);
         if (_purchaseButton != null)
             _purchaseButton.interactable = false;
-    }
-
-    private void ShowWeaponDetailsTab(bool paths)
-    {
-        if (!_isVisible || _activeTab != ObjectivesMenuTab.Weapons || _selectedUnlockCard?.Item is not WeaponData weapon)
-            return;
-        _showWeaponPaths = paths;
-        RefreshWeaponPaths(weapon);
     }
 
     private WeaponPathUnlockData FindPathUnlock(WeaponData weapon, WeaponUpgradePath path)
@@ -1157,68 +1278,9 @@ public class ObjectivesMenuUI : MonoBehaviour
         return null;
     }
 
-    private void RefreshWeaponPaths(WeaponData weapon)
-    {
-        if (_weaponPathsPanel == null)
-            return;
-        _weaponPathsPanel.Show(weapon != null, _showWeaponPaths);
-        if (weapon == null || !_showWeaponPaths)
-            return;
-
-        SaveManager save = SaveManager.Instance;
-        var unlockB = FindPathUnlock(weapon, WeaponUpgradePath.PathB);
-        BindPath(weapon, WeaponUpgradePath.PathA, weapon.PathA, save);
-        BindPath(weapon, WeaponUpgradePath.PathB, weapon.PathB, save);
-
-        var required = unlockB?.Requirement?.RequiredAchievement;
-        bool achievementMissing = required != null && ResolveUnlockState(unlockB, save) == UnlockCardState.AchievementLocked;
-        _weaponPathsPanel.SetHint(achievementMissing ? $"Requires: {required.DisplayName}" : string.Empty);
-    }
-
-    private void BindPath(WeaponData weapon, WeaponUpgradePath path, WeaponUpgradePathData branch, SaveManager save)
-    {
-        var unlock = FindPathUnlock(weapon, path);
-        var state = branch == null ? UnlockCardState.Unavailable :
-            unlock != null ? ResolveUnlockState(unlock, save) :
-            path == WeaponUpgradePath.PathA || (save != null && save.IsPathUnlocked(weapon, path))
-                ? UnlockCardState.Owned : UnlockCardState.Unavailable;
-        string note = state switch
-        {
-            UnlockCardState.Owned => "Owned",
-            UnlockCardState.AchievementLocked => string.Empty,
-            UnlockCardState.InsufficientScrap => "Not enough Scrap",
-            UnlockCardState.Purchasable => string.Empty,
-            _ => "Unavailable"
-        };
-        bool hasPrice = state is UnlockCardState.AchievementLocked or UnlockCardState.Purchasable or UnlockCardState.InsufficientScrap;
-        string action = hasPrice ? (unlock.Requirement.ScrapPrice > 0
-            ? $"Unlock · {unlock.Requirement.ScrapPrice} Scrap" : "Unlock") : null;
-        _weaponPathsPanel.Bind(path, branch?.PathName, WeaponPathsPanel.Describe(weapon.WeaponType, path), note,
-            action, state == UnlockCardState.Purchasable);
-    }
-
-    private void HandlePathPurchaseRequested(WeaponUpgradePath path)
-    {
-        if (_handlingPurchase || !_isVisible || !_showWeaponPaths || _activeTab != ObjectivesMenuTab.Weapons ||
-            _selectedUnlockCard?.Item is not WeaponData weapon || SaveManager.Instance == null)
-            return;
-
-        var unlock = FindPathUnlock(weapon, path);
-        if (ResolveUnlockState(unlock, SaveManager.Instance) != UnlockCardState.Purchasable)
-            return;
-
-        bool purchased;
-        _handlingPurchase = true;
-        try { purchased = SaveManager.Instance.TryPurchase(unlock); }
-        finally { _handlingPurchase = false; }
-        RequestRefresh();
-        if (purchased) _weaponPathsPanel.FocusPathsTab();
-    }
-
     private void SetActiveTab(ObjectivesMenuTab tab, bool focus)
     {
         bool categoryChanged = tab != _activeTab;
-        if (categoryChanged) _showWeaponPaths = false;
         _activeTab = tab;
         ApplyTabVisibility();
         if (categoryChanged && (tab == ObjectivesMenuTab.Weapons || tab == ObjectivesMenuTab.Items))
