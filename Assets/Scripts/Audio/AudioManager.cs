@@ -40,6 +40,21 @@ public class AudioManager : MonoBehaviour
     [SerializeField, Tooltip("Golpe de caída al aterrizar. Apagado: para sonar bien tendría que adaptarse a la superficie.")]
     private bool _playLandSfx;
 
+    [SerializeField, Tooltip("Sonido al saltar (incluye doble salto). Apagado: no quedaba bien.")]
+    private bool _playJumpSfx;
+
+    [Header("SFX — armas")]
+    [SerializeField, Tooltip("Sonidos de la habilidad (Q) y de su daño. Apagado: ninguna arma suena distinto al usarla.")]
+    private bool _playWeaponAbilitySfx;
+
+    [SerializeField, Range(0f, 1f), Tooltip("Volumen de las armas secundarias (disparo automático) respecto del arma manual: disparos, impactos, explosiones y loops.")]
+    private float _secondaryWeaponSfxVolume = DefaultSecondaryWeaponSfxVolume;
+
+    private const float DefaultSecondaryWeaponSfxVolume = 0.25f;
+    public static bool WeaponAbilitySfxEnabled => Instance != null && Instance._playWeaponAbilitySfx;
+    public static float SecondaryWeaponSfxVolume =>
+        Instance != null ? Instance._secondaryWeaponSfxVolume : DefaultSecondaryWeaponSfxVolume;
+
     [SerializeField, Tooltip("Alarma repetida al estar en el nivel superior durante Overheat. Apagada a pedido de diseño.")]
     private bool _playUpperAlarmSfx;
 
@@ -418,7 +433,11 @@ public class AudioManager : MonoBehaviour
 
     public void PlayOverheatEnd() => PlaySfx(Resolve(Synth("overheat_end"), Resolve(_library != null ? _library.PickOverheatEnd() : null, _overheatEnd)));
 
-    public void PlayJump() => PlaySfx(Resolve(Synth("jump"), _library != null ? _library.PickJump() : null));
+    public void PlayJump()
+    {
+        if (_playJumpSfx)
+            PlaySfx(Resolve(Synth("jump"), _library != null ? _library.PickJump() : null));
+    }
 
     public void PlayLand()
     {

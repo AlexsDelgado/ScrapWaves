@@ -153,7 +153,7 @@ MonoBehaviour:
   - Cue: 34
     OverrideBasicAudio: 1
     BasicAttackClip: {fileID: 8300000, guid: c275e2d1a58a467ebd916ef6880fe668, type: 3}
-    LoopStartClip: {fileID: 8300000, guid: 92fc945e3e4647b3ad047bcadcec77e6, type: 3}
+    LoopStartClip: {fileID: 0}
     VfxPrefab: {fileID: 0}
     AudioClips: []
     LayerAudioClips: 0
@@ -208,7 +208,7 @@ MonoBehaviour:
   - Cue: 35
     OverrideBasicAudio: 1
     BasicAttackClip: {fileID: 8300000, guid: c275e2d1a58a467ebd916ef6880fe668, type: 3}
-    LoopStartClip: {fileID: 8300000, guid: 92fc945e3e4647b3ad047bcadcec77e6, type: 3}
+    LoopStartClip: {fileID: 0}
     VfxPrefab: {fileID: 0}
     AudioClips: []
     LayerAudioClips: 0
@@ -263,7 +263,7 @@ MonoBehaviour:
   - Cue: 36
     OverrideBasicAudio: 1
     BasicAttackClip: {fileID: 8300000, guid: c275e2d1a58a467ebd916ef6880fe668, type: 3}
-    LoopStartClip: {fileID: 8300000, guid: 92fc945e3e4647b3ad047bcadcec77e6, type: 3}
+    LoopStartClip: {fileID: 0}
     VfxPrefab: {fileID: 0}
     AudioClips: []
     LayerAudioClips: 0
@@ -318,7 +318,7 @@ MonoBehaviour:
   - Cue: 37
     OverrideBasicAudio: 1
     BasicAttackClip: {fileID: 8300000, guid: c275e2d1a58a467ebd916ef6880fe668, type: 3}
-    LoopStartClip: {fileID: 8300000, guid: 92fc945e3e4647b3ad047bcadcec77e6, type: 3}
+    LoopStartClip: {fileID: 0}
     VfxPrefab: {fileID: 0}
     AudioClips: []
     LayerAudioClips: 0

@@ -127,7 +127,7 @@ public sealed class GameFeelFoundationTests
         if (family == "Flamethrower")
         {
             Assert.That(cue.Loop, Is.True);
-            Assert.That(cue.LoopStartClip.name, Is.EqualTo("21_lanzallamas_inicio"));
+            Assert.That(cue.LoopStartClip, Is.Null); // intro quitado: sonaba mal
         }
         var normal = new WeaponFeedbackContext(null, WeaponFeedbackMode.Manual, 0f, Vector3.zero, Vector3.forward);
         var active = new WeaponFeedbackContext(null, WeaponFeedbackMode.Active, 0f, Vector3.zero, Vector3.forward);
@@ -281,6 +281,32 @@ public sealed class GameFeelFoundationTests
             Object.DestroyImmediate(root);
             Object.DestroyImmediate(shot);
             Object.DestroyImmediate(mechanical);
+        }
+    }
+
+    [TestCase(WeaponFeedbackMode.Active, false)]
+    [TestCase(WeaponFeedbackMode.Manual, true)]
+    public void WeaponAudioDirector_SilencesAbilityAudio(WeaponFeedbackMode mode, bool audible)
+    {
+        GameObject root = new("Ability audio test");
+        AudioClip shot = AudioClip.Create("shot", 64, 1, 44100, false);
+        try
+        {
+            WeaponPresentationCueData cue = new()
+            {
+                AudioClips = new List<AudioClip> { shot }, Volume = 1f, PitchMin = 1f, PitchMax = 1f
+            };
+            WeaponAudioDirector director = new(root.transform, 2, 1f,
+                new WeaponHeatPresentationSettings(), new GameFeelRuntimeOptions());
+            WeaponFeedbackContext context = new(null, mode, 0f, Vector3.zero, Vector3.forward);
+
+            Assert.That(director.TryPlayOneShot(cue, in context, 1f, 0f, out _), Is.EqualTo(audible));
+            director.ReleaseAll();
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+            Object.DestroyImmediate(shot);
         }
     }
 
