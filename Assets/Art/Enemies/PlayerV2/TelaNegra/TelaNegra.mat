@@ -85,8 +85,16 @@ Material:
         m_Texture: {fileID: 2800000, guid: c13b896f9d48a6249b0d6806f3479106, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SampleTexture2D_341a1d8778f04d7aafe15e9fbf32333a_Texture_1_Texture2D:
+        m_Texture: {fileID: 2800000, guid: 141e5f88c3a670e4882d093dbdeb8f04, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SampleTexture2D_43a5fa3ad2b248c2b70ae2c0042c9f67_Texture_1_Texture2D:
         m_Texture: {fileID: 2800000, guid: baf2788550ba18249853781f1442d8d3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SampleTexture2D_4ead028633a245898d7d700a13bd1a92_Texture_1_Texture2D:
+        m_Texture: {fileID: 2800000, guid: 21be2ad51d049194db67c1df4c7c3475, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SampleTexture2D_5dff63b1d31549ff985440032819d9df_Texture_1_Texture2D:
@@ -105,8 +113,16 @@ Material:
         m_Texture: {fileID: 2800000, guid: 7c753be2bb9edd84b8c625b7c153d0e9, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SampleTexture2D_9480460ad31442a6a00339ae6d4a22d1_Texture_1_Texture2D:
+        m_Texture: {fileID: 2800000, guid: baf2788550ba18249853781f1442d8d3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _SampleTexture2D_b1f8685eca6c4b19804fdc6c84c120c7_Texture_1_Texture2D:
         m_Texture: {fileID: 2800000, guid: 3377791b8e2173547a646e7229f5255a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SampleTexture2D_cd1259716e374686abd787c0564f17a0_Texture_1_Texture2D:
+        m_Texture: {fileID: 2800000, guid: c9c1ab559f0d593428386d0d7cfb0ea0, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SpecGlossMap:
