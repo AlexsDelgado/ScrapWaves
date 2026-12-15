@@ -68,17 +68,20 @@ public sealed class WeaponAudioVoicePool
         }
     }
 
-    /// <summary>Volumen del cue; sin volumen autorado (0) usa la ganancia de la familia sintética, y las armas automáticas bajan por <see cref="SynthSfxLibrary.AutomaticWeaponGain"/>.</summary>
+    /// <summary>Volumen del cue; sin volumen autorado (0) usa la ganancia de la familia sintética, El volumen de las secundarias lo aplica <see cref="WeaponAudioDirector"/>.</summary>
     public static float ResolveCueVolume(WeaponPresentationCueData cueData)
     {
         if (cueData == null)
             return 0f;
 
+        if (cueData.OverrideBasicAudio && cueData.BasicAttackClip != null)
+            return cueData.Volume;
+
         SynthSfxLibrary synth = SynthSfxLibrary.Active;
         string key = synth != null ? SynthSfxLibrary.WeaponKey(cueData.Cue) : null;
         bool hasSynth = key != null && synth.Has(key);
         float volume = cueData.Volume > 0f ? cueData.Volume : hasSynth ? SynthSfxLibrary.DefaultGain(key) : 0f;
-        return hasSynth ? volume * SynthSfxLibrary.WeaponRoleGain(cueData.Cue) * SynthSfxLibrary.KeyGain(key) : volume;
+        return hasSynth ? volume * SynthSfxLibrary.KeyGain(key) : volume;
     }
 
     public bool TryPlayOneShot(
@@ -131,10 +134,11 @@ public sealed class WeaponAudioVoicePool
         WeaponPresentationCueData cueData,
         Vector3 position,
         float globalVolume,
-        out WeaponAudioVoiceHandle handle)
+        out WeaponAudioVoiceHandle handle,
+        AudioClip clip = null)
     {
         handle = default;
-        if (!TrySelectClip(cueData, out AudioClip clip) || !TryAcquire(out int voiceIndex))
+        if (cueData == null || (clip == null && !TrySelectClip(cueData, out clip)) || !TryAcquire(out int voiceIndex))
             return false;
 
         VoiceSlot voice = _voices[voiceIndex];

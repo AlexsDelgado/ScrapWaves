@@ -40,6 +40,21 @@ public class AudioManager : MonoBehaviour
     [SerializeField, Tooltip("Golpe de caída al aterrizar. Apagado: para sonar bien tendría que adaptarse a la superficie.")]
     private bool _playLandSfx;
 
+    [SerializeField, Tooltip("Sonido al saltar (incluye doble salto). Apagado: no quedaba bien.")]
+    private bool _playJumpSfx;
+
+    [Header("SFX — armas")]
+    [SerializeField, Tooltip("Sonidos de la habilidad (Q) y de su daño. Apagado: ninguna arma suena distinto al usarla.")]
+    private bool _playWeaponAbilitySfx;
+
+    [SerializeField, Range(0f, 1f), Tooltip("Volumen de las armas secundarias (disparo automático) respecto del arma manual: disparos, impactos, explosiones y loops.")]
+    private float _secondaryWeaponSfxVolume = DefaultSecondaryWeaponSfxVolume;
+
+    private const float DefaultSecondaryWeaponSfxVolume = 0.25f;
+    public static bool WeaponAbilitySfxEnabled => Instance != null && Instance._playWeaponAbilitySfx;
+    public static float SecondaryWeaponSfxVolume =>
+        Instance != null ? Instance._secondaryWeaponSfxVolume : DefaultSecondaryWeaponSfxVolume;
+
     [SerializeField, Tooltip("Alarma repetida al estar en el nivel superior durante Overheat. Apagada a pedido de diseño.")]
     private bool _playUpperAlarmSfx;
 
@@ -47,12 +62,26 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip _enemyHit;
     [SerializeField] private AudioClip _enemyDeath;
     [SerializeField] private AudioClip _levelUp;
+    [SerializeField] private AudioClip _abilityReady;
+    [SerializeField] private AudioClip _dashOverride;
     [SerializeField] private AudioClip _overheatStart;
+    [SerializeField] private AudioClip _overheatStartOverride;
     [SerializeField] private AudioClip _overheatEnd;
     [SerializeField] private AudioClip _playerHurt;
+    [SerializeField] private AudioClip _playerHurtOverride;
+    [SerializeField] private AudioClip _shieldBlock;
+    [SerializeField] private AudioClip _shieldBreak;
+    [SerializeField] private AudioClip _burnA;
+    [SerializeField] private AudioClip _burnB;
+    private bool _useBurnB;
     [SerializeField, Min(0f), Tooltip("Mínimo entre hurts. El daño puede llegar más seguido; el SFX no se apila.")]
     private float _playerHurtCooldown = 1f;
     private float _nextPlayerHurtTime;
+
+    [Header("Gameplay Foley")]
+    [SerializeField] private AudioClip _lowAmmo;
+    [SerializeField] private AudioClip _itemPickup;
+    private float _nextItemPickupTime;
 
     [SerializeField, Range(0f, 1f)] private float _sfxVolumeScale = UserSettingsData.DefaultSfxVolume;
 
@@ -377,6 +406,8 @@ public class AudioManager : MonoBehaviour
 
     public void PlayShoot() => PlaySfx(Resolve(Synth("shot"), Resolve(_library != null ? _library.PickShoot() : null, _shoot)));
 
+    public void PlayAbilityReady() => PlaySfx(_abilityReady);
+
     public void PlayEnemyHit() => PlaySfx(_enemyHit);
 
     public void PlayEnemyDeath()
@@ -398,11 +429,15 @@ public class AudioManager : MonoBehaviour
             PlaySfx(Resolve(Synth("levelup"), Resolve(_library != null ? _library.PickLevelUp() : null, _levelUp)));
     }
 
-    public void PlayOverheatStart() => PlaySfx(Resolve(Synth("overheat_start"), Resolve(_library != null ? _library.PickOverheatStart() : null, _overheatStart)));
+    public void PlayOverheatStart() => PlaySfx(Resolve(_overheatStartOverride, Resolve(Synth("overheat_start"), Resolve(_library != null ? _library.PickOverheatStart() : null, _overheatStart))));
 
     public void PlayOverheatEnd() => PlaySfx(Resolve(Synth("overheat_end"), Resolve(_library != null ? _library.PickOverheatEnd() : null, _overheatEnd)));
 
-    public void PlayJump() => PlaySfx(Resolve(Synth("jump"), _library != null ? _library.PickJump() : null));
+    public void PlayJump()
+    {
+        if (_playJumpSfx)
+            PlaySfx(Resolve(Synth("jump"), _library != null ? _library.PickJump() : null));
+    }
 
     public void PlayLand()
     {
@@ -410,6 +445,16 @@ public class AudioManager : MonoBehaviour
             return;
 
         PlaySfx(Resolve(Synth("land"), _library != null ? _library.PickLand() : null));
+    }
+
+    public void PlayLowAmmo() => PlaySfx(_lowAmmo);
+
+    public void PlayItemPickup()
+    {
+        if (_itemPickup == null || Time.unscaledTime < _nextItemPickupTime)
+            return;
+        _nextItemPickupTime = Time.unscaledTime + 0.09f;
+        PlaySfx(_itemPickup, 0.7f);
     }
 
     public void PlayXp()
@@ -435,27 +480,51 @@ public class AudioManager : MonoBehaviour
 
     public void PlayDefeat() => PlaySfx(_library != null ? _library.PickDefeat() : null);
 
+    public void PlayPlayerShieldHit(bool lastCharge, bool burning)
+    {
+        PlaySfx(lastCharge && _shieldBreak != null ? _shieldBreak : _shieldBlock);
+        if (burning)
+            PlayPlayerBurn(shielded: true);
+    }
+
+    public void PlayPlayerBurn(bool shielded = false)
+    {
+        AudioClip clip = _useBurnB ? _burnB : _burnA;
+        if (clip == null)
+            clip = _burnA != null ? _burnA : _burnB;
+        if (clip == null)
+        {
+            if (!shielded) PlayPlayerHurt();
+            return;
+        }
+
+        _useBurnB = !_useBurnB;
+        PlaySfx(clip, shielded ? 0.65f : 1f);
+    }
+
     public void PlayPlayerHurt()
     {
         if (Time.unscaledTime < _nextPlayerHurtTime)
             return;
 
-        // El daño del jugador usa el banco PSX (o el clip original): sonaba mejor que la versión sintética.
-        AudioClip clip = Resolve(_library != null ? _library.PickHurt() : null, _playerHurt);
+        AudioClip clip = _playerHurtOverride;
+        if (clip == null)
+            clip = Resolve(_library != null ? _library.PickHurt() : null, _playerHurt);
         if (clip == null)
             return;
 
         _nextPlayerHurtTime = Time.unscaledTime + _playerHurtCooldown;
         PlaySfx(clip);
-        // Capa de golpe físico sintetizada: suma peso sin reemplazar el sonido de daño.
-        PlaySfx(Synth("hurt_impact"), HurtImpactGain);
+        // The new Foley already includes the impact. Keep the extra layer only for legacy scenes.
+        if (_playerHurtOverride == null)
+            PlaySfx(Synth("hurt_impact"), HurtImpactGain);
     }
 
     private static AudioClip Resolve(AudioClip variation, AudioClip fallback) => variation != null ? variation : fallback;
 
     private AudioClip Synth(string key) => _synth != null ? _synth.Pick(key) : null;
 
-    public void PlayDash() => PlaySfx(Synth("dash"), DashGain);
+    public void PlayDash() => PlaySfx(_dashOverride != null ? _dashOverride : Synth("dash"), DashGain);
 
     public void PlaySlide()
     {

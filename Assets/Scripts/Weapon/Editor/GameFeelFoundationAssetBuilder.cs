@@ -352,7 +352,7 @@ public static class GameFeelFoundationAssetBuilder
 
         SetPrivate(profile, "_weaponType", WeaponType.AutomaticCannon);
         SetPrivate(profile, "_defaultQuality", GameFeelQualityLevel.High);
-        SetPrivate(profile, "_cues", cues);
+        profile.SetGeneratedCues(cues);
         SetPrivate(profile, "_feedbackBindings", bindings);
         SetPrivate(profile, "_projectileArchetypes", archetypes);
         SetPrivate(profile, "_qualitySettings", assets.Quality);

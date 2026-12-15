@@ -107,6 +107,26 @@ public sealed class WeaponPresentationProfile : ScriptableObject
         return _projectileLookup.TryGetValue(archetype, out presentation);
     }
 
+#if UNITY_EDITOR
+    // Regenerating the presentation prefabs must keep the sound designer's assignments.
+    public void SetGeneratedCues(List<WeaponPresentationCueData> generated)
+    {
+        foreach (WeaponPresentationCueData cue in generated)
+        {
+            if (!TryGetCueData(cue.Cue, out var previous) || !previous.OverrideBasicAudio)
+                continue;
+
+            cue.OverrideBasicAudio = true;
+            cue.BasicAttackClip = previous.BasicAttackClip;
+            cue.LoopStartClip = previous.LoopStartClip;
+            cue.Volume = previous.Volume;
+            cue.MinimumDistance = previous.MinimumDistance;
+        }
+        _cues = generated;
+        _cacheReady = false;
+    }
+#endif
+
     public void RebuildCache()
     {
         _cueLookup ??= new Dictionary<WeaponPresentationCue, WeaponPresentationCueData>();

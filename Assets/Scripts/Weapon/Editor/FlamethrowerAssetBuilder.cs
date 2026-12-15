@@ -416,7 +416,7 @@ public static class FlamethrowerAssetBuilder
         };
         SetPrivate(profile, "_weaponType", WeaponType.Flamethrower);
         SetPrivate(profile, "_defaultQuality", GameFeelQualityLevel.High);
-        SetPrivate(profile, "_cues", cues);
+        profile.SetGeneratedCues(cues);
         SetPrivate(profile, "_feedbackBindings", bindings);
         SetPrivate(profile, "_projectileArchetypes", new List<ProjectileArchetypePresentation>());
         SetPrivate(profile, "_flamethrower", settings);

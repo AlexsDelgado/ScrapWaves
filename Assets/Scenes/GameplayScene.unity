@@ -118671,10 +118671,19 @@ MonoBehaviour:
   _enemyHit: {fileID: 0}
   _enemyDeath: {fileID: 0}
   _levelUp: {fileID: 8300000, guid: 436781a4dfc38554d8573dafae2c04e7, type: 3}
+  _dashOverride: {fileID: 8300000, guid: 4433439def764c6ab8524d2f368ed78c, type: 3}
+  _abilityReady: {fileID: 8300000, guid: bfe355ed110b4d88aaee7a5e80a4e327, type: 3}
   _overheatStart: {fileID: 8300000, guid: 8903ae293dd106f468dd3f4a464518bc, type: 3}
   _overheatEnd: {fileID: 8300000, guid: 8903ae293dd106f468dd3f4a464518bc, type: 3}
   _playerHurt: {fileID: 8300000, guid: 515aeae675683fe4386479086cde493b, type: 3}
+  _playerHurtOverride: {fileID: 8300000, guid: 264c313010ff41fdb5f12704ec73f822, type: 3}
+  _shieldBlock: {fileID: 8300000, guid: 2c4c7e0320004a9f950fbdc15b836956, type: 3}
+  _shieldBreak: {fileID: 8300000, guid: 08623a26dba2450680f8a856c567f371, type: 3}
+  _burnA: {fileID: 8300000, guid: 46855ad0fbe34486a1efd1363bd65c6f, type: 3}
+  _burnB: {fileID: 8300000, guid: 62e6108834eb4a629122192db02cfd48, type: 3}
   _playerHurtCooldown: 1
+  _lowAmmo: {fileID: 8300000, guid: 364de84d0b904fe2ae808c110900d1b8, type: 3}
+  _itemPickup: {fileID: 8300000, guid: 5c60e6210ece454fb26e26d0478ff1f7, type: 3}
   _sfxVolumeScale: 0.2
   _bgmTracks:
   - {fileID: 8300000, guid: dd071c814dcb4f14197dedf2eef6c46f, type: 3}

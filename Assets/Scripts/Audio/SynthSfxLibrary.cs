@@ -58,9 +58,6 @@ public class SynthSfxLibrary : ScriptableObject
         return clips[index];
     }
 
-    /// <summary>Las armas automáticas (secundarias) suenan a esta fracción del volumen del arma manual.</summary>
-    public const float AutomaticWeaponGain = 0.25f;
-
     /// <summary>Ajuste fino de volumen por familia, sobre el volumen del cue. 1 = sin cambio.</summary>
     public static float KeyGain(string key)
     {
@@ -69,24 +66,6 @@ public class SynthSfxLibrary : ScriptableObject
             case "shot": return 1.6f;
             case "cannon_ability": return 1.3f;
             default: return 1f;
-        }
-    }
-
-    public static float WeaponRoleGain(WeaponPresentationCue cue)
-    {
-        switch (cue)
-        {
-            case WeaponPresentationCue.AutomaticCannonAutoBurst:
-            case WeaponPresentationCue.AutomaticCannonAutoShot:
-            case WeaponPresentationCue.AutomaticCannonHeadHunterAutomatic:
-            case WeaponPresentationCue.RocketAutomaticLaunch:
-            case WeaponPresentationCue.MortarAutomaticLaunch:
-            case WeaponPresentationCue.FlamethrowerAutomaticLoop:
-            case WeaponPresentationCue.FlamethrowerJellifiedAutomaticLoop:
-            case WeaponPresentationCue.FlamethrowerNitrogenAutomaticLoop:
-                return AutomaticWeaponGain;
-            default:
-                return 1f;
         }
     }
 

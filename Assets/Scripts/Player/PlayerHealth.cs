@@ -347,12 +347,12 @@ public class PlayerHealth : MonoBehaviour
 
     /// <summary>Upper-level heat bypasses all i-frames, retaining shields and normal hit handling.</summary>
     public int TakeUpperLevelOverheatDamage(int amount) =>
-        TakeDamageInternal(amount, bypassInvulnerability: true);
+        TakeDamageInternal(amount, bypassInvulnerability: true, burning: true);
 
     public int TakeEndlessFissureDamage() =>
         TakeDamageInternal(Mathf.Max(1, _currentHealth / 2), bypassInvulnerability: true, bypassDefense: true);
 
-    private int TakeDamageInternal(int amount, bool bypassInvulnerability, bool bypassDefense = false)
+    private int TakeDamageInternal(int amount, bool bypassInvulnerability, bool bypassDefense = false, bool burning = false)
     {
 #if UNITY_EDITOR
         if (_debugDamageImmune) return 0;
@@ -374,6 +374,7 @@ public class PlayerHealth : MonoBehaviour
             SyncEnemyCollisionIgnores();
             RegisterDamageTaken(Time.time);
             ChallengeProgressTracker.NotifyPlayerDamaged(this, _currentHealth, _currentHealth);
+            AudioManager.Instance?.PlayPlayerShieldHit(_shieldCharges == 0, burning);
             OnShieldChanged?.Invoke();
             OnShieldHit?.Invoke();
             return 0;
@@ -391,7 +392,11 @@ public class PlayerHealth : MonoBehaviour
         RegisterDamageTaken(Time.time);
         ChallengeProgressTracker.NotifyPlayerDamaged(this, healthBefore, _currentHealth);
 
-        AudioManager.TryPlayPlayerHurt();
+        if (healthLost > 0)
+        {
+            if (burning) AudioManager.Instance?.PlayPlayerBurn();
+            else AudioManager.TryPlayPlayerHurt();
+        }
         OnHitDamageTaken?.Invoke();
         if (healthLost > 0) OnHealthLost?.Invoke(healthLost);
         OnHealthChanged?.Invoke();

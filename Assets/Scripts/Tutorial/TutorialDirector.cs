@@ -59,6 +59,8 @@ public sealed class TutorialDirector : MonoBehaviour
         && _world != null && _spawn != null && _markerCenter != null && _marker != null && _station != null && _vent != null
         && _player != null && _weapons != null && _crafting != null && _craftingUi != null && _inventory != null && _xp != null && _levels != null;
 
+    [SerializeField] private bool _skipTutorialForAudioPreview;
+
     private void Awake()
     {
         Instance = this;
@@ -66,7 +68,7 @@ public sealed class TutorialDirector : MonoBehaviour
         // Do this before normal stations select their first active destination in Start.
         _station?.ConfigureForTutorial();
         bool requested = _replayRequested; _replayRequested = false;
-        _active = requested || (SaveManager.Instance != null && SaveManager.Instance.ShouldAutoPlayTutorial);
+        _active = !_skipTutorialForAudioPreview && (requested || (SaveManager.Instance != null && SaveManager.Instance.ShouldAutoPlayTutorial));
         if (!_active) { if (_world != null) _world.SetActive(false); return; }
         if (!HasReferences)
         {

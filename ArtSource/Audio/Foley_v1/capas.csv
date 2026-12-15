@@ -1,0 +1,87 @@
+familia,evento,pista,fuentes
+01_Jugador,01_vida_A,golpe,hit17
+01_Jugador,01_vida_A,cuerpo,hit22
+01_Jugador,01_vida_A,arnes,m06 + g01
+01_Jugador,01_vida_B,golpe,hit10
+01_Jugador,01_vida_B,cuerpo,hit29
+01_Jugador,01_vida_B,arnes,m04 + g01
+01_Jugador,01_vida_C,golpe,hit15
+01_Jugador,01_vida_C,cuerpo,hit37
+01_Jugador,01_vida_C,arnes,m01 + g01
+01_Jugador,02_bloqueo,placa,m12 + m09
+01_Jugador,02_bloqueo,flexion,w04 + cl
+01_Jugador,03_ultimo_escudo,placa,m12 + m09
+01_Jugador,03_ultimo_escudo,flexion,w04 + cl
+01_Jugador,03_ultimo_escudo,fractura,m05 + g01 + hit31
+01_Jugador,03_ultimo_escudo,fragmentos,chain + r + m08
+01_Jugador,04_quemadura_A,fuego,fire
+01_Jugador,04_quemadura_A,vapor,g02
+01_Jugador,04_quemadura_A,calor,fire
+01_Jugador,04_quemadura_B,fuego,fire
+01_Jugador,04_quemadura_B,vapor,g02
+01_Jugador,04_quemadura_B,calor,fire
+02_Enemigos,05_dron_carga,servo,g02
+02_Enemigos,05_dron_carga,rotor,w08 + w01
+02_Enemigos,05_dron_carga,mira,k + l + sq
+02_Enemigos,06_dron_disparo,resorte,m03 + w07
+02_Enemigos,06_dron_disparo,escape,fire + m06
+02_Enemigos,07_stalker_emergencia,subsuelo,hit08 + g01
+02_Enemigos,07_stalker_emergencia,escombros,m01 + m04 + m06 + m12 + m05
+02_Enemigos,07_stalker_emergencia,chapa,w03
+02_Enemigos,08_destroyer_succion,mandibula,m07 + r + m13
+02_Enemigos,08_destroyer_succion,arrastre,g02
+02_Enemigos,08_destroyer_succion,turbina,w05 + fire
+03_Armas,09_canon_automatico,golpe,hit10 + hit22
+03_Armas,09_canon_automatico,chatarra,m05
+03_Armas,09_canon_automatico,presion,fire
+03_Armas,10_canon_impacto,contacto,m04
+03_Armas,10_canon_impacto,esquirlas,chain
+03_Armas,11_canon_habilidad,embrague,k
+03_Armas,11_canon_habilidad,rafaga,m06 + m06 + m06
+03_Armas,11_canon_habilidad,cuerpo,hit17 + hit10 + hit31
+03_Armas,12_cohete_salida,acople,m07 + l
+03_Armas,12_cohete_salida,propulsion,fire + g02
+03_Armas,13_cohete_impacto,golpe,hit26 + hit22
+03_Armas,13_cohete_impacto,chatarra,m01
+03_Armas,13_cohete_impacto,presion,fire
+03_Armas,14_cohete_habilidad,apertura,r + m06
+03_Armas,14_cohete_habilidad,descarga,fire + g01
+03_Armas,14_cohete_habilidad,empuje,hit17
+03_Armas,15_mortero_salida,camara,m13 + w01
+03_Armas,15_mortero_salida,aire,hit24 + fire
+03_Armas,16_mortero_impacto,onda,hit08 + hit10
+03_Armas,16_mortero_impacto,tierra,fire + g01
+03_Armas,16_mortero_impacto,restos,chain
+03_Armas,17_mortero_marca,cierre,k + l
+03_Armas,17_mortero_marca,resonancia,m08
+03_Armas,18_cuchilla_barrido,filo,g02
+03_Armas,18_cuchilla_barrido,giro,w10
+03_Armas,18_cuchilla_barrido,bisagra,m09
+03_Armas,19_cuchilla_impacto,corte,m03 + g01
+03_Armas,19_cuchilla_impacto,tope,hit12 + m09
+03_Armas,20_cuchilla_habilidad,filo,g02
+03_Armas,20_cuchilla_habilidad,giro,w10
+03_Armas,20_cuchilla_habilidad,arranque,r + chain + m12
+03_Armas,21_lanzallamas_inicio,valvula,sq + k
+03_Armas,21_lanzallamas_inicio,ignicion,fire
+03_Armas,22_lanzallamas_loop,llama,fire
+03_Armas,22_lanzallamas_loop,chorro,g02
+03_Armas,22_lanzallamas_loop,horno,fire
+03_Armas,23_lanzallamas_impacto,brasa,fire
+03_Armas,23_lanzallamas_impacto,chispa,m14
+03_Armas,24_lanzallamas_habilidad,liberacion,m04 + sq
+03_Armas,24_lanzallamas_habilidad,oleada,fire + g02
+03_Armas,24_lanzallamas_habilidad,cuerpo,hit25
+04_Run,25_municion_baja,trinquete,l + l
+04_Run,25_municion_baja,hueco,m13 + m13
+04_Run,26_pickup,pieza,m09 + cl
+04_Run,26_pickup,iman,w06
+04_Run,27_level_up,ascenso,g01 + w03
+04_Run,27_level_up,anclaje,m06 + m12 + hit17
+04_Run,27_level_up,brillo,m11
+04_Run,28_mejora_crafting,ajuste,r + g01
+04_Run,28_mejora_crafting,yunque,m01 + cl + m07
+04_Run,29_bateria_insertada,guia,g01
+04_Run,29_bateria_insertada,encastre,k + m06 + l
+04_Run,30_salida_lista,pestillos,m07 + r + m12
+04_Run,30_salida_lista,apertura,w03 + m11

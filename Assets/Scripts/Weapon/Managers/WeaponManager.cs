@@ -243,11 +243,13 @@ public class WeaponManager : MonoBehaviour
         return ammoCost <= 0f || weapon.CurrentAmmo > 0f;
     }
 
-    private static void TickAbilityCooldown(WeaponInstance weapon, float deltaTime)
+    private void TickAbilityCooldown(WeaponInstance weapon, float deltaTime)
     {
         if (weapon == null || weapon.AbilityCooldownTimer <= 0f)
             return;
         weapon.AbilityCooldownTimer = Mathf.Max(0f, weapon.AbilityCooldownTimer - deltaTime);
+        if (weapon.AbilityCooldownTimer <= 0f && CanUseAbility())
+            AudioManager.Instance?.PlayAbilityReady();
     }
 
     // Creates starter inventory from configured weapon assets.

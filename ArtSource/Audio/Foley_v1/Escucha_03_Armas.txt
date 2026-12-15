@@ -1,0 +1,16 @@
+0.000	0.132	09_canon_automatico
+0.632	0.822	10_canon_impacto
+1.322	1.712	11_canon_habilidad
+2.212	2.782	12_cohete_salida
+3.282	4.042	13_cohete_impacto
+4.542	5.152	14_cohete_habilidad
+5.652	6.142	15_mortero_salida
+6.642	7.582	16_mortero_impacto
+8.082	8.472	17_mortero_marca
+8.972	9.282	18_cuchilla_barrido
+9.782	10.052	19_cuchilla_impacto
+10.552	11.162	20_cuchilla_habilidad
+11.662	11.962	21_lanzallamas_inicio
+12.462	16.462	22_lanzallamas_loop
+16.962	17.242	23_lanzallamas_impacto
+17.742	18.472	24_lanzallamas_habilidad

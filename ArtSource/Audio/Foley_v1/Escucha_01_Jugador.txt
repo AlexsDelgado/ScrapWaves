@@ -1,0 +1,7 @@
+0.000	0.330	01_vida_A
+0.830	1.160	01_vida_B
+1.660	1.990	01_vida_C
+2.490	2.780	02_bloqueo
+3.280	4.030	03_ultimo_escudo
+4.530	5.140	04_quemadura_A
+5.640	6.250	04_quemadura_B
