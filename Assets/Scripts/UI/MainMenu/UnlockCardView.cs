@@ -63,6 +63,50 @@ public sealed class UnlockCardView : MonoBehaviour, IPointerClickHandler
             selected);
     }
 
+    public void BindArsenal(IUnlockable item, string name, string kind, UnlockCardState state,
+        Action<UnlockCardView> selected, Color ownedColor)
+    {
+        BindInternal(item, null, name, kind, state, string.Empty, string.Empty,
+            state == UnlockCardState.Owned ? "OWNED" : kind != "PATH" && state == UnlockCardState.Purchasable ? "AVAILABLE" : "LOCKED",
+            selected);
+        bool owned = state == UnlockCardState.Owned;
+        SetActive(_ownedState, false);
+        SetActive(_lockedState, false);
+        SetActive(_purchasableState, false);
+        if (_button != null && _button.image != null)
+        {
+            ownedColor.a *= owned ? 1f : .55f;
+            _button.image.color = ownedColor;
+        }
+        if (_nameText != null)
+        {
+            _nameText.alignment = TextAlignmentOptions.Center;
+            _nameText.enableAutoSizing = true;
+            _nameText.fontSizeMin = 15f;
+            _nameText.fontSizeMax = kind == "PATH" ? 23f : 26f;
+            var rect = _nameText.rectTransform;
+            rect.anchorMin = new Vector2(.06f, 0f);
+            rect.anchorMax = new Vector2(.94f, 1f);
+            rect.offsetMin = new Vector2(0f, 32f);
+            rect.offsetMax = new Vector2(0f, -5f);
+        }
+        if (_statusText != null)
+        {
+            _statusText.gameObject.SetActive(true);
+            _statusText.transform.SetAsLastSibling();
+            _statusText.alignment = TextAlignmentOptions.Center;
+            _statusText.fontStyle = FontStyles.Bold;
+            _statusText.color = owned ? new Color(.83f, .92f, .76f) : new Color(.90f, .88f, .83f);
+            _statusText.enableAutoSizing = false;
+            _statusText.fontSize = 17f;
+            var rect = _statusText.rectTransform;
+            rect.anchorMin = new Vector2(.06f, 0f);
+            rect.anchorMax = new Vector2(.94f, 0f);
+            rect.offsetMin = new Vector2(0f, 5f);
+            rect.offsetMax = new Vector2(0f, 29f);
+        }
+    }
+
     public void BindCustom(
         object payload,
         string displayName,
